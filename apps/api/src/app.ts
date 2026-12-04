@@ -104,7 +104,7 @@ export function buildApp(db: Db, opts: { logger?: boolean; secureCookies?: boole
       return reply.status(400).send({ error: { code: "invalid", message: "Please check the highlighted fields", fields } });
     }
     if (err instanceof HttpError) {
-      return reply.status(err.status).send({ error: { code: err.code, message: err.message, fields: err.fields } });
+      return reply.status(err.status).send({ error: { code: err.code, message: err.message, template: err.template, params: err.params, fields: err.fields } });
     }
     // Postgres unique violation (e.g. two people saving the same code at once).
     if ((err as { code?: string }).code === "23505") {

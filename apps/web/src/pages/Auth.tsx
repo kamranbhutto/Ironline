@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { BRAND } from "@ironline/shared";
 import { api, ApiError } from "../api.ts";
+import { LangSwitch } from "../components/LangSwitch.tsx";
 import { Mark } from "../components/Shell.tsx";
 import { Button, ErrorNote, Field, Input } from "../components/ui.tsx";
 
@@ -59,7 +60,8 @@ export function AuthPage() {
         <div className="relative text-sm text-white/70">Shop management for machining and fabrication.</div>
       </div>
 
-      <div className="flex items-center justify-center p-6">
+      <div className="relative flex items-center justify-center p-6">
+        <LangSwitch className="absolute right-4 top-4" />
         <form onSubmit={submit} className="w-full max-w-sm space-y-4">
           <div>
             <h2 className="text-2xl font-semibold">{mode === "login" ? "Log in" : "Create your shop"}</h2>

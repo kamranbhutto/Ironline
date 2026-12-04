@@ -7,21 +7,32 @@ export interface Ctx {
   role: Role;
 }
 
+/** Values put into a message's {placeholders}. */
+export type MessageParams = Record<string, string | number>;
+
+/**
+ * An error the user sees. The message is English with {placeholders}; the response also
+ * carries the template and its values so the browser can show it in the user's language
+ * (apps/web/src/i18n). Put names, numbers and codes in params, never into the template.
+ */
 export class HttpError extends Error {
+  public template: string;
   constructor(
     public status: number,
     public code: string,
-    message: string,
+    template: string,
     public fields?: Record<string, string>,
+    public params?: MessageParams,
   ) {
-    super(message);
+    super(params ? template.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m)) : template);
+    this.template = template;
   }
 }
 
 export const notFound = (what: string) => new HttpError(404, "not_found", `${what} not found`);
-export const conflict = (message: string) => new HttpError(409, "conflict", message);
-export const badRequest = (message: string, fields?: Record<string, string>) =>
-  new HttpError(400, "invalid", message, fields);
+export const conflict = (message: string, params?: MessageParams) => new HttpError(409, "conflict", message, undefined, params);
+export const badRequest = (message: string, params?: MessageParams, fields?: Record<string, string>) =>
+  new HttpError(400, "invalid", message, fields, params);
 
 /** Roles allowed to change commercial data (quotes, orders, master data). */
 export const EDITORS: Role[] = ["owner", "admin", "estimator", "planner"];

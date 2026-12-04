@@ -6,6 +6,7 @@ import { api, ApiError, type Me } from "./api.ts";
 import { Shell } from "./components/Shell.tsx";
 import { Loading } from "./components/ui.tsx";
 import { setCurrency } from "./format.ts";
+import { useLang } from "./i18n/index.ts";
 import { AuthPage } from "./pages/Auth.tsx";
 import { CustomerDetailPage, CustomersPage } from "./pages/Customers.tsx";
 import { DashboardPage } from "./pages/Dashboard.tsx";
@@ -79,11 +80,17 @@ function App() {
   );
 }
 
+/** Re-mounts the app when the language changes, so every tr() call reads the new language. */
+function Root() {
+  const lang = useLang();
+  return <App key={lang} />;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <App />
+        <Root />
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

@@ -35,6 +35,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { BRAND } from "@ironline/shared";
 import { api, type Me } from "../api.ts";
+import { LangSwitch } from "./LangSwitch.tsx";
 import { cx } from "./ui.tsx";
 
 type NavItem = { to: string; label: string; icon: LucideIcon; soon?: boolean };
@@ -460,6 +461,7 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
             <Link to="/soon/assistant" title={`Ask ${BRAND.assistantName}`} className="hidden rounded-lg p-2 text-muted hover:bg-panel-2 hover:text-ink sm:block">
               <Sparkles className="h-4 w-4" />
             </Link>
+            <LangSwitch />
             <button type="button" onClick={toggle} aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"} className="rounded-lg p-2 text-muted hover:bg-panel-2 hover:text-ink">
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>

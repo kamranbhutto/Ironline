@@ -1,3 +1,5 @@
+import { tr, trServer } from "./i18n/index.ts";
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -20,7 +22,9 @@ export async function api<T = unknown>(path: string, method: Method = "GET", bod
   if (res.status === 204) return null as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error?.message ?? `Request failed (${res.status})`, data?.error?.fields);
+    const e = data?.error;
+    const fields = e?.fields ? Object.fromEntries(Object.entries(e.fields as Record<string, string>).map(([k, v]) => [k, trServer(v)])) : undefined;
+    throw new ApiError(res.status, e?.message ? trServer(e.message, e.template, e.params) : tr("Request failed ({status})", { status: res.status }), fields);
   }
   return data as T;
 }
