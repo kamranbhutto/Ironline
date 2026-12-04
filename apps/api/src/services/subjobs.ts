@@ -79,7 +79,7 @@ export async function spawnChildren(tx: Tx, ctx: Ctx, parent: Job, seen: Set<str
     if (seen.has(l.mat.itemId!)) continue;
     const [already] = await tx.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.parentJobId, parent.id), eq(jobs.parentMaterialId, l.mat.id)));
     if (already) continue;
-    if (budget.left <= 0) throw badRequest(`This assembly would need more than ${MAX_PIECE_JOBS} piece jobs. Split it into smaller assemblies.`);
+    if (budget.left <= 0) throw badRequest("This assembly would need more than {max} piece jobs. Split it into smaller assemblies.", { max: MAX_PIECE_JOBS });
     budget.left -= 1;
     n += 1;
     const [child] = await tx

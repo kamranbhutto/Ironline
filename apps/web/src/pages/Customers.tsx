@@ -6,6 +6,7 @@ import { api, ApiError, qs, type Contact, type Customer, type QuoteSummary, type
 import { Button, ButtonLink, Card, cx, DetailTitle, ErrorNote, Field, InsetField, Input, Loading, MetricCard, Modal, PageHeader, PillTabs, recordCard, SearchBox, Select, Status, TabPanel, Table, Td, Textarea, R, ListBar, ViewTabs } from "../components/ui.tsx";
 import { FilesPanel } from "../components/Files.tsx";
 import { date, money } from "../format.ts";
+import { tr, trn } from "../i18n/index.ts";
 
 type CustomerForm = { name: string; code: string; status: string; email: string; phone: string; website: string; paymentTermsDays: string; notes: string };
 const blank: CustomerForm = { name: "", code: "", status: "active", email: "", phone: "", website: "", paymentTermsDays: "30", notes: "" };
@@ -15,34 +16,34 @@ function CustomerFields({ form, setForm, fields }: { form: CustomerForm; setForm
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="sm:col-span-2">
-        <Field label="Company name" error={fields.name}>
+        <Field label={tr("Company name")} error={fields.name}>
           <Input value={form.name} onChange={set("name")} required autoFocus />
         </Field>
       </div>
-      <Field label="Code" hint="Leave empty to number automatically" error={fields.code}>
+      <Field label={tr("Code")} hint={tr("Leave empty to number automatically")} error={fields.code}>
         <Input value={form.code} onChange={set("code")} />
       </Field>
-      <Field label="Status">
+      <Field label={tr("Status")}>
         <Select value={form.status} onChange={set("status")}>
-          <option value="prospect">Prospect</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
+          <option value="prospect">{tr("Prospect")}</option>
+          <option value="active">{tr("Active")}</option>
+          <option value="inactive">{tr("Inactive")}</option>
         </Select>
       </Field>
-      <Field label="E-mail" error={fields.email}>
+      <Field label={tr("E-mail")} error={fields.email}>
         <Input type="email" value={form.email} onChange={set("email")} />
       </Field>
-      <Field label="Phone">
+      <Field label={tr("Phone")}>
         <Input value={form.phone} onChange={set("phone")} />
       </Field>
-      <Field label="Website">
+      <Field label={tr("Website")}>
         <Input value={form.website} onChange={set("website")} />
       </Field>
-      <Field label="Payment terms (days)" error={fields.paymentTermsDays}>
+      <Field label={tr("Payment terms (days)")} error={fields.paymentTermsDays}>
         <Input type="number" min={0} value={form.paymentTermsDays} onChange={set("paymentTermsDays")} />
       </Field>
       <div className="sm:col-span-2">
-        <Field label="Notes">
+        <Field label={tr("Notes")}>
           <Textarea value={form.notes} onChange={set("notes")} />
         </Field>
       </div>
@@ -75,25 +76,25 @@ export function CustomersPage() {
   return (
     <>
       <PageHeader
-        title="Customers"
-        sub="Companies you quote and sell to"
+        title={tr("Customers")}
+        sub={tr("Companies you quote and sell to")}
         actions={
           <Button variant="primary" onClick={() => (setForm(blank), create.reset(), setOpen(true))}>
-            <Plus className="h-4 w-4" /> Add customer
+            <Plus className="h-4 w-4" /> {tr("Add customer")}
           </Button>
         }
       />
       <Card pad={false}>
         <ListBar>
-          <ViewTabs views={[{ key: "", label: "All" }, { key: "active", label: "Active" }, { key: "prospect", label: "Prospects" }, { key: "inactive", label: "Inactive" }]} value={status} onChange={setStatus} />
+          <ViewTabs views={[{ key: "", label: tr("All") }, { key: "active", label: tr("Active") }, { key: "prospect", label: tr("Prospects") }, { key: "inactive", label: tr("Inactive") }]} value={status} onChange={setStatus} />
           <div className="ml-auto w-full sm:w-72">
-            <SearchBox value={q} onChange={setQ} placeholder="Search name or code" />
+            <SearchBox value={q} onChange={setQ} placeholder={tr("Search name or code")} />
           </div>
         </ListBar>
         {list.isLoading ? (
           <Loading />
         ) : (
-          <Table head={["Code", "Name", "Contact", R("Open quotes"), R("Open orders"), "Status"]} empty="No customers yet. Add your first one.">
+          <Table head={[tr("Code"), tr("Name"), tr("Contact"), R(tr("Open quotes")), R(tr("Open orders")), tr("Status")]} empty={tr("No customers yet. Add your first one.")}>
             {(list.data ?? []).map((c) => (
               <tr key={c.id} className="cursor-pointer hover:bg-panel-2" onClick={() => nav(`/customers/${c.id}`)}>
                 <Td className="num text-muted">{c.code}</Td>
@@ -107,13 +108,13 @@ export function CustomersPage() {
           </Table>
         )}
       </Card>
-      <Modal open={open} title="Add customer" onClose={() => setOpen(false)}>
+      <Modal open={open} title={tr("Add customer")} onClose={() => setOpen(false)}>
         <form onSubmit={(e) => (e.preventDefault(), create.mutate())} className="space-y-4">
           <CustomerFields form={form} setForm={setForm} fields={fields} />
           {!Object.keys(fields).length && <ErrorNote error={create.error} />}
           <div className="flex justify-end gap-2">
-            <Button onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="primary" disabled={create.isPending}>Save customer</Button>
+            <Button onClick={() => setOpen(false)}>{tr("Cancel")}</Button>
+            <Button type="submit" variant="primary" disabled={create.isPending}>{tr("Save customer")}</Button>
           </div>
         </form>
       </Modal>
@@ -176,85 +177,85 @@ export function CustomerDetailPage() {
   return (
     <>
       <DetailTitle
-        parent={{ to: "/customers", label: "Customers" }}
+        parent={{ to: "/customers", label: tr("Customers") }}
         title={d.name}
         badge={<Status value={d.status} />}
         sub={<><span className="num">{d.code}</span>{primary && <> · {primary.name}{primary.email && ` (${primary.email})`}</>}</>}
         actions={
           <>
-            <Button onClick={startEdit}><Pencil className="h-4 w-4" /> Edit</Button>
-            <ButtonLink to={`/quotes/new?customer=${d.id}`} variant="primary"><Plus className="h-4 w-4" /> New quote</ButtonLink>
+            <Button onClick={startEdit}><Pencil className="h-4 w-4" /> {tr("Edit")}</Button>
+            <ButtonLink to={`/quotes/new?customer=${d.id}`} variant="primary"><Plus className="h-4 w-4" /> {tr("New quote")}</ButtonLink>
           </>
         }
       />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-5">
-        <MetricCard label="Open quotes" value={openQuotes.length} tone="accent" note={`${money(openQuotes.reduce((a, q) => a + q.totalPrice, 0), 0)} quoted`} />
-        <MetricCard label="Win rate" value={decided ? `${Math.round((won / decided) * 100)}%` : "—"} tone={decided && won / decided < 0.25 ? "warn" : "ok"} note={decided ? `${won} won of ${decided} decided` : "No quotes decided yet"} />
-        <MetricCard label="Open orders" value={openOrders.length} tone="ok" note={`${money(openOrders.reduce((a, o) => a + o.totalPrice, 0), 0)} in backlog`} />
-        <MetricCard label="Ordered to date" value={money(lifetime, 0)} tone="line" note={`${d.salesOrders.length} ${d.salesOrders.length === 1 ? "order" : "orders"}`} />
-        <MetricCard label="Payment terms" value={`${d.paymentTermsDays} days`} tone="line" note="From invoice date" />
+        <MetricCard label={tr("Open quotes")} value={openQuotes.length} tone="accent" note={tr("{amount} quoted", { amount: money(openQuotes.reduce((a, q) => a + q.totalPrice, 0), 0) })} />
+        <MetricCard label={tr("Win rate")} value={decided ? `${Math.round((won / decided) * 100)}%` : "—"} tone={decided && won / decided < 0.25 ? "warn" : "ok"} note={decided ? tr("{won} won of {decided} decided", { won, decided }) : tr("No quotes decided yet")} />
+        <MetricCard label={tr("Open orders")} value={openOrders.length} tone="ok" note={tr("{amount} in backlog", { amount: money(openOrders.reduce((a, o) => a + o.totalPrice, 0), 0) })} />
+        <MetricCard label={tr("Ordered to date")} value={money(lifetime, 0)} tone="line" note={trn(d.salesOrders.length, "{n} order", "{n} orders")} />
+        <MetricCard label={tr("Payment terms")} value={tr("{n} days", { n: d.paymentTermsDays })} tone="line" note={tr("From invoice date")} />
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
         <section className={recordCard}>
-          <div className="text-[15px] font-medium">Customer {d.code}</div>
+          <div className="text-[15px] font-medium">{tr("Customer {code}", { code: d.code })}</div>
           <div className="mt-1 text-[26px] font-semibold leading-tight">{d.name}</div>
           <div className="mt-4 space-y-3">
-            <InsetField label="E-mail">{d.email ? <a href={`mailto:${d.email}`} className="block truncate text-[15px] text-accent hover:underline">{d.email}</a> : <div className="text-[15px] text-muted">—</div>}</InsetField>
+            <InsetField label={tr("E-mail")}>{d.email ? <a href={`mailto:${d.email}`} className="block truncate text-[15px] text-accent hover:underline">{d.email}</a> : <div className="text-[15px] text-muted">—</div>}</InsetField>
             <div className="grid grid-cols-2 gap-3">
-              <InsetField label="Phone"><div className="truncate text-[15px]">{d.phone || "—"}</div></InsetField>
-              <InsetField label="Website"><div className="truncate text-[15px]">{d.website || "—"}</div></InsetField>
+              <InsetField label={tr("Phone")}><div className="truncate text-[15px]">{d.phone || "—"}</div></InsetField>
+              <InsetField label={tr("Website")}><div className="truncate text-[15px]">{d.website || "—"}</div></InsetField>
             </div>
-            {d.notes && <InsetField label="Notes"><div className="whitespace-pre-wrap text-sm leading-relaxed">{d.notes}</div></InsetField>}
+            {d.notes && <InsetField label={tr("Notes")}><div className="whitespace-pre-wrap text-sm leading-relaxed">{d.notes}</div></InsetField>}
           </div>
           <div className="mt-5 flex items-center justify-between">
-            <h3 className="font-semibold">Contacts</h3>
-            {!addingContact && <Button variant="ghost" onClick={() => setAddingContact(true)}><Plus className="h-4 w-4" /> Add</Button>}
+            <h3 className="font-semibold">{tr("Contacts")}</h3>
+            {!addingContact && <Button variant="ghost" onClick={() => setAddingContact(true)}><Plus className="h-4 w-4" /> {tr("Add")}</Button>}
           </div>
           <ul className="mt-2 space-y-2">
             {d.contacts.map((ct) => (
               <li key={ct.id} className={cx("flex items-start gap-3 rounded-lg px-3 py-2 ring-1", ct.isPrimary ? "bg-accent-soft/50 ring-accent/40" : "ring-line")}>
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-panel-2 text-xs font-semibold">{ct.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
                 <div className="min-w-0 flex-1 text-sm">
-                  <div className="font-medium">{ct.name} {ct.isPrimary && <span className="ml-1 text-xs font-normal text-accent">Primary</span>}</div>
+                  <div className="font-medium">{ct.name} {ct.isPrimary && <span className="ml-1 text-xs font-normal text-accent">{tr("Primary")}</span>}</div>
                   {[ct.title, ct.email, ct.phone].some(Boolean) && <div className="truncate text-xs text-muted">{[ct.title, ct.email, ct.phone].filter(Boolean).join(" · ")}</div>}
                 </div>
                 <div className="flex shrink-0 gap-1">
                   {!ct.isPrimary && (
-                    <button type="button" title="Make primary" aria-label={`Make ${ct.name} the primary contact`} onClick={() => makePrimary.mutate(ct.id)} className="rounded p-1 text-muted hover:text-accent"><Star className="h-4 w-4" /></button>
+                    <button type="button" title={tr("Make primary")} aria-label={tr("Make {name} the primary contact", { name: ct.name })} onClick={() => makePrimary.mutate(ct.id)} className="rounded p-1 text-muted hover:text-accent"><Star className="h-4 w-4" /></button>
                   )}
-                  <button type="button" title="Remove" aria-label={`Remove ${ct.name}`} onClick={() => removeContact.mutate(ct.id)} className="rounded p-1 text-muted hover:text-bad"><Trash2 className="h-4 w-4" /></button>
+                  <button type="button" title={tr("Remove")} aria-label={tr("Remove {name}", { name: ct.name })} onClick={() => removeContact.mutate(ct.id)} className="rounded p-1 text-muted hover:text-bad"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </li>
             ))}
           </ul>
-          {d.contacts.length === 0 && !addingContact && <p className="py-2 text-sm text-muted">No contacts yet.</p>}
+          {d.contacts.length === 0 && !addingContact && <p className="py-2 text-sm text-muted">{tr("No contacts yet.")}</p>}
           {addingContact && (
             <form onSubmit={onAddContact} className="mt-3 grid gap-2 border-t border-line pt-3">
-              <Input aria-label="Contact name" placeholder="Name" value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} required />
+              <Input aria-label={tr("Contact name")} placeholder={tr("Name")} value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} required />
               <div className="grid grid-cols-2 gap-2">
-                <Input aria-label="Title" placeholder="Title" value={contact.title} onChange={(e) => setContact({ ...contact, title: e.target.value })} />
-                <Input aria-label="Phone" placeholder="Phone" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+                <Input aria-label={tr("Title")} placeholder={tr("Title")} value={contact.title} onChange={(e) => setContact({ ...contact, title: e.target.value })} />
+                <Input aria-label={tr("Phone")} placeholder={tr("Phone")} value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
               </div>
-              <Input type="email" aria-label="E-mail" placeholder="E-mail" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
+              <Input type="email" aria-label={tr("E-mail")} placeholder={tr("E-mail")} value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
               <ErrorNote error={addContact.error} />
               <div className="flex justify-end gap-2">
-                <Button onClick={() => setAddingContact(false)}>Cancel</Button>
-                <Button type="submit" variant="primary" disabled={addContact.isPending}>Save contact</Button>
+                <Button onClick={() => setAddingContact(false)}>{tr("Cancel")}</Button>
+                <Button type="submit" variant="primary" disabled={addContact.isPending}>{tr("Save contact")}</Button>
               </div>
             </form>
           )}
         </section>
 
         <TabPanel
-          title="Details"
+          title={tr("Details")}
           tabs={
             <PillTabs
               tabs={[
-                { key: "quotes" as const, label: "Quotes", count: d.quotes.length },
-                { key: "orders" as const, label: "Orders", count: d.salesOrders.length },
-                { key: "files" as const, label: "Attachments", count: fileCount },
+                { key: "quotes" as const, label: tr("Quotes"), count: d.quotes.length },
+                { key: "orders" as const, label: tr("Orders"), count: d.salesOrders.length },
+                { key: "files" as const, label: tr("Attachments"), count: fileCount },
               ]}
               value={tab}
               onChange={setTab}
@@ -262,7 +263,7 @@ export function CustomerDetailPage() {
           }
         >
           {tab === "quotes" && (
-            <Table head={["Quote", "Date", R("Value"), "Status"]} empty="No quotes for this customer yet.">
+            <Table head={[tr("Quote"), tr("Date"), R(tr("Value")), tr("Status")]} empty={tr("No quotes for this customer yet.")}>
               {d.quotes.map((q) => (
                 <tr key={q.id} className="cursor-pointer hover:bg-panel-2" onClick={() => nav(`/quotes/${q.id}`)}>
                   <Td className="num font-medium">{q.number}{q.revision > 0 && <span className="text-muted"> r{q.revision}</span>}</Td>
@@ -274,7 +275,7 @@ export function CustomerDetailPage() {
             </Table>
           )}
           {tab === "orders" && (
-            <Table head={["Order", "Date", R("Value"), "Status"]} empty="No orders yet.">
+            <Table head={[tr("Order"), tr("Date"), R(tr("Value")), tr("Status")]} empty={tr("No orders yet.")}>
               {d.salesOrders.map((o) => (
                 <tr key={o.id} className="cursor-pointer hover:bg-panel-2" onClick={() => nav(`/sales-orders/${o.id}`)}>
                   <Td className="num font-medium">{o.number}</Td>
@@ -288,13 +289,13 @@ export function CustomerDetailPage() {
           {tab === "files" && <FilesPanel entity="customer" entityId={d.id} onCount={setFileCount} height={420} />}
         </TabPanel>
       </div>
-      <Modal open={editing} title="Edit customer" onClose={() => setEditing(false)}>
+      <Modal open={editing} title={tr("Edit customer")} onClose={() => setEditing(false)}>
         <form onSubmit={(e) => (e.preventDefault(), save.mutate())} className="space-y-4">
           <CustomerFields form={form} setForm={setForm} fields={fields} />
           {!Object.keys(fields).length && <ErrorNote error={save.error} />}
           <div className="flex justify-end gap-2">
-            <Button onClick={() => setEditing(false)}>Cancel</Button>
-            <Button type="submit" variant="primary" disabled={save.isPending}>Save</Button>
+            <Button onClick={() => setEditing(false)}>{tr("Cancel")}</Button>
+            <Button type="submit" variant="primary" disabled={save.isPending}>{tr("Save")}</Button>
           </div>
         </form>
       </Modal>

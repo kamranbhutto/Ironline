@@ -43,7 +43,7 @@ export async function listLocations(db: Db, ctx: Ctx) {
 export async function saveLocation(db: Db, ctx: Ctx, input: z.infer<typeof locationSchema>, id?: string) {
   requireRole(ctx, STOCK_ROLES);
   const [clash] = await db.select({ id: stockLocations.id }).from(stockLocations).where(and(eq(stockLocations.orgId, ctx.orgId), eq(stockLocations.code, input.code)));
-  if (clash && clash.id !== id) throw conflict(`Location ${input.code} already exists`);
+  if (clash && clash.id !== id) throw conflict("Location {code} already exists", { code: input.code });
   if (id) {
     const [row] = await db.update(stockLocations).set(input).where(and(eq(stockLocations.orgId, ctx.orgId), eq(stockLocations.id, id))).returning();
     if (!row) throw notFound("Location");
@@ -207,7 +207,7 @@ export async function saveRemnant(db: Db, ctx: Ctx, jobMaterialId: string, input
     const [m] = await tx.select().from(jobMaterials).where(and(eq(jobMaterials.orgId, ctx.orgId), eq(jobMaterials.id, jobMaterialId))).for("update");
     if (!m) throw notFound("Material");
     if (!m.itemId) throw badRequest("Remnants can only be saved for catalogue materials");
-    if (input.quantity > m.quantityIssued + 1e-9) throw badRequest(`Only ${m.quantityIssued} has been picked for this job`);
+    if (input.quantity > m.quantityIssued + 1e-9) throw badRequest("Only {quantity} has been picked for this job", { quantity: m.quantityIssued });
     await assertOwned(tx, stockLocations, [input.locationId], ctx.orgId, "location");
     const [held] = await heldByLot(tx, m);
     const [parent] = held ? await tx.select().from(stockLots).where(eq(stockLots.id, held.lot_id)) : [];

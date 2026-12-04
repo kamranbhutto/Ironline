@@ -43,14 +43,24 @@ type OrgTable = PgTable & { id: PgColumn; orgId: PgColumn };
  * Make sure every referenced id belongs to this shop. Stops a request from linking a
  * record in another organization by guessing its id.
  */
-export async function assertOwned(tx: Tx, table: OrgTable, ids: (string | null | undefined)[], orgId: string, what: string) {
+/** The message for an id that is not in this shop, per kind of record. */
+const UNKNOWN = {
+  customer: "Unknown customer",
+  item: "Unknown item",
+  "component item": "Unknown component item",
+  "work center": "Unknown work center",
+  location: "Unknown location",
+  vendor: "Unknown vendor",
+} as const;
+
+export async function assertOwned(tx: Tx, table: OrgTable, ids: (string | null | undefined)[], orgId: string, what: keyof typeof UNKNOWN) {
   const wanted = [...new Set(ids.filter((v): v is string => !!v))];
   if (!wanted.length) return;
   const found = await tx
     .select({ id: table.id })
     .from(table as PgTable)
     .where(and(eq(table.orgId, orgId), inArray(table.id, wanted)));
-  if (found.length !== wanted.length) throw badRequest(`Unknown ${what}`);
+  if (found.length !== wanted.length) throw badRequest(UNKNOWN[what]);
 }
 
 export const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;

@@ -151,7 +151,7 @@ export async function createJobFromOrderLine(db: Db, ctx: Ctx, salesOrderLineId:
       .select({ number: jobs.number })
       .from(jobs)
       .where(and(eq(jobs.orgId, ctx.orgId), eq(jobs.salesOrderLineId, salesOrderLineId), sql`${jobs.status} <> 'cancelled'`));
-    if (existing.length) throw conflict(`Job ${existing[0]!.number} already exists for this line`);
+    if (existing.length) throw conflict("Job {number} already exists for this line", { number: existing[0]!.number });
     return createJobForOrderLine(tx, ctx, salesOrderLineId);
   });
 }
@@ -253,6 +253,16 @@ export async function getJob(db: Db | Tx, ctx: Ctx, id: string) {
   };
 }
 
+/** The refusal for a move out of each status; {status} is the status asked for. */
+const CANNOT_MOVE: Record<JobStatus, string> = {
+  planned: "A planned job cannot move to {status}",
+  released: "A released job cannot move to {status}",
+  in_progress: "A in progress job cannot move to {status}",
+  complete: "A complete job cannot move to {status}",
+  closed: "A closed job cannot move to {status}",
+  cancelled: "A cancelled job cannot move to {status}",
+};
+
 const JOB_FLOW: Record<JobStatus, JobStatus[]> = {
   planned: ["released", "cancelled"],
   released: ["planned", "in_progress", "cancelled"],
@@ -268,7 +278,7 @@ export async function setJobStatus(db: Db, ctx: Ctx, id: string, status: JobStat
     const [job] = await tx.select().from(jobs).where(and(eq(jobs.orgId, ctx.orgId), eq(jobs.id, id))).for("update");
     if (!job) throw notFound("Job");
     const from = job.status as JobStatus;
-    if (!JOB_FLOW[from].includes(status)) throw conflict(`A ${from.replace("_", " ")} job cannot move to ${status.replace("_", " ")}`);
+    if (!JOB_FLOW[from].includes(status)) throw conflict(CANNOT_MOVE[from], { status: status.replace("_", " ") });
     if (status === "released") {
       const ops = await tx.select({ id: jobOperations.id }).from(jobOperations).where(eq(jobOperations.jobId, id)).orderBy(asc(jobOperations.sequence));
       if (!ops.length) throw badRequest("Add at least one operation before releasing the job");

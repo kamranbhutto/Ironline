@@ -60,7 +60,7 @@ export default {
   Pallet: "Palette",
   Vehicle: "Véhicule",
   // file entities
-  Item: "Pièce",
+  Item: "Article",
   Job: "OF",
   Quote: "Devis",
   Customer: "Client",

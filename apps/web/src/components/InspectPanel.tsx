@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Ruler, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, type InspectionResult, type JobCharacteristic, type JobInspection } from "../api.ts";
+import { tr } from "../i18n/index.ts";
 import type { BalloonMark } from "./Drawing.tsx";
 import { kindOf, nominalText, samplingText, targetText } from "./InspectionPlan.tsx";
 import { cx, ErrorNote } from "./ui.tsx";
@@ -46,7 +47,7 @@ export function balloonMarks(chars: JobCharacteristic[], results: InspectionResu
     .map((c) => {
       const r = resultOf(results, c.id, piece);
       const tone = r?.passed === false ? "bad" : r ? "ok" : c.due.includes(piece) ? (selected === c.id ? "selected" : "due") : "muted";
-      return { key: c.id, number: c.number, x: c.x!, y: c.y!, tone, tag: r ? (r.value != null ? String(r.value) : r.passed ? "OK" : "NG") : undefined };
+      return { key: c.id, number: c.number, x: c.x!, y: c.y!, tone, tag: r ? (r.value != null ? String(r.value) : r.passed ? tr("OK") : tr("NG")) : undefined };
     });
 }
 
@@ -123,8 +124,8 @@ export function InspectPanel({
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
         <Ruler className="h-8 w-8 text-muted" />
-        <p className="text-lg">Nothing to measure at this step.</p>
-        <p className="text-sm text-muted">The part's inspection plan has no balloons for this operation.</p>
+        <p className="text-lg">{tr("Nothing to measure at this step.")}</p>
+        <p className="text-sm text-muted">{tr("The part's inspection plan has no balloons for this operation.")}</p>
       </div>
     );
   }
@@ -133,18 +134,18 @@ export function InspectPanel({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 border-b border-line bg-panel px-3 py-2.5">
         <button type="button" disabled={idx <= 0} onClick={() => onPiece(pieces[idx - 1]!)} className="flex items-center gap-1 rounded-xl px-2 py-2 text-[15px] hover:bg-panel-2 disabled:opacity-30">
-          <ChevronLeft className="h-5 w-5" /> Prev
+          <ChevronLeft className="h-5 w-5" /> {tr("Prev")}
         </button>
         <div className="flex-1 text-center">
-          <div className="text-xs text-muted">{piece === 1 ? "First piece" : "Sampled piece"}</div>
+          <div className="text-xs text-muted">{piece === 1 ? tr("First piece") : tr("Sampled piece")}</div>
           <div className="num text-xl font-semibold">
-            Piece {piece} <span className="text-base font-normal text-muted">of {insp.job.quantity}</span>
+            {tr("Piece {n}", { n: piece })} <span className="text-base font-normal text-muted">{tr("of {n}", { n: insp.job.quantity })}</span>
           </div>
         </div>
         <button type="button" disabled={idx < 0 || idx >= pieces.length - 1} onClick={() => onPiece(pieces[idx + 1]!)} className="flex items-center gap-1 rounded-xl px-2 py-2 text-[15px] hover:bg-panel-2 disabled:opacity-30">
-          Next <ChevronRight className="h-5 w-5" />
+          {tr("Next")} <ChevronRight className="h-5 w-5" />
         </button>
-        <button type="button" onClick={() => onExpand(!expanded)} className="rounded-xl p-2 hover:bg-panel-2" aria-label={expanded ? "Show one piece" : "Show all pieces"} title={expanded ? "Show one piece" : "Show all pieces"}>
+        <button type="button" onClick={() => onExpand(!expanded)} className="rounded-xl p-2 hover:bg-panel-2" aria-label={expanded ? tr("Show one piece") : tr("Show all pieces")} title={expanded ? tr("Show one piece") : tr("Show all pieces")}>
           {expanded ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
         </button>
       </div>
@@ -153,7 +154,7 @@ export function InspectPanel({
         <HistoryGrid chars={chars} results={insp.results} pieces={pieces} current={piece} onPiece={(p) => (onPiece(p), onExpand(false))} />
       ) : (
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
-          {!due.length && <p className="rounded-xl bg-panel p-4 text-center text-muted">Nothing is due on piece {piece}.</p>}
+          {!due.length && <p className="rounded-xl bg-panel p-4 text-center text-muted">{tr("Nothing is due on piece {n}.", { n: piece })}</p>}
           {due.map((c) => {
             const v = draft[c.id] ?? "";
             const ok = c.kind === "note" ? pass[c.id] : v.trim() ? inTolerance(c, Number(v)) : null;
@@ -172,11 +173,13 @@ export function InspectPanel({
                 <div className="min-w-0 flex-1">
                   <div className="num flex items-center gap-1.5 text-[17px] font-semibold">
                     <span className="truncate">{c.kind === "note" ? c.requirement : targetText(c)}</span>
-                    {c.critical && <Star className="h-4 w-4 shrink-0 fill-warn text-warn" aria-label="Critical" />}
+                    {c.critical && <Star className="h-4 w-4 shrink-0 fill-warn text-warn" aria-label={tr("Critical")} />}
                   </div>
                   <div className="num truncate text-sm text-muted">
-                    {c.kind !== "note" && (c.lower != null || c.upper != null) ? `${c.lower == null ? "no min" : nominalText({ ...c, nominal: c.lower })} to ${c.upper == null ? "no max" : nominalText({ ...c, nominal: c.upper })} · ` : ""}
-                    {c.gauge ?? kindOf(c.kind).label}
+                    {c.kind !== "note" && (c.lower != null || c.upper != null)
+                      ? `${tr("{min} to {max}", { min: c.lower == null ? tr("no min") : nominalText({ ...c, nominal: c.lower }), max: c.upper == null ? tr("no max") : nominalText({ ...c, nominal: c.upper }) })} · `
+                      : ""}
+                    {c.gauge ?? tr(kindOf(c.kind).label)}
                   </div>
                 </div>
                 {c.kind === "note" ? (
@@ -195,7 +198,7 @@ export function InspectPanel({
                           pass[c.id] === val ? (val ? "bg-ok text-white ring-ok" : "bg-bad text-white ring-bad") : "bg-panel-2 ring-line",
                         )}
                       >
-                        {label as string}
+                        {tr(label as string)}
                       </button>
                     ))}
                   </div>
@@ -203,7 +206,7 @@ export function InspectPanel({
                   <input
                     inputMode="decimal"
                     disabled={!canRecord}
-                    aria-label={`Reading for balloon ${c.number}`}
+                    aria-label={tr("Reading for balloon {n}", { n: c.number })}
                     placeholder={nominalText(c)}
                     value={v}
                     onFocus={() => onFocus(c.id)}
@@ -223,14 +226,14 @@ export function InspectPanel({
       {!expanded && due.length > 0 && (
         <div className="border-t border-line bg-panel p-3">
           <ErrorNote error={save.error} />
-          {bad && <p className="mb-2 text-sm text-bad">Out of tolerance. Save the reading, then tell the office from Chat or send the part to rework or scrap.</p>}
+          {bad && <p className="mb-2 text-sm text-bad">{tr("Out of tolerance. Save the reading, then tell the office from Chat or send the part to rework or scrap.")}</p>}
           <button
             type="button"
             disabled={!canRecord || !changed || save.isPending}
             onClick={() => save.mutate()}
             className="w-full rounded-xl bg-[#1f7ae0] py-3.5 text-lg font-semibold uppercase tracking-wide text-white disabled:opacity-40"
           >
-            {save.isPending ? "Saving…" : changed ? `Save piece ${piece}` : "Saved"}
+            {save.isPending ? tr("Saving…") : changed ? tr("Save piece {n}", { n: piece }) : tr("Saved")}
           </button>
           <p className="mt-1.5 text-center text-xs text-muted">{chars.map((c) => `${c.number}: ${samplingText(c).toLowerCase()}`).join(" · ")}</p>
         </div>
@@ -249,11 +252,11 @@ function HistoryGrid({ chars, results, pieces: all, current, onPiece }: { chars:
       <table className="num w-full border-separate border-spacing-y-1 text-sm">
         <thead>
           <tr className="text-left text-xs text-muted">
-            <th className="sticky left-0 min-w-[210px] bg-[#f4f5f7] px-2 py-1 font-medium">Balloon</th>
+            <th className="sticky left-0 min-w-[210px] bg-[#f4f5f7] px-2 py-1 font-medium">{tr("Balloon")}</th>
             {pieces.map((p) => (
               <th key={p} className="whitespace-nowrap px-2 py-1 text-right font-medium">
                 <button type="button" onClick={() => onPiece(p)} className={cx("rounded px-1.5 py-0.5 hover:bg-panel", p === current && "bg-accent text-white hover:bg-accent")}>
-                  Piece {p}
+                  {tr("Piece {n}", { n: p })}
                 </button>
               </th>
             ))}
@@ -264,7 +267,7 @@ function HistoryGrid({ chars, results, pieces: all, current, onPiece }: { chars:
             <tr key={c.id} className="bg-panel">
               <td className="sticky left-0 min-w-[210px] whitespace-nowrap rounded-l-xl bg-panel px-2 py-2">
                 <div className="font-semibold">
-                  {c.number} · {c.kind === "note" ? "Note" : targetText(c)}
+                  {c.number} · {c.kind === "note" ? tr("Note") : targetText(c)}
                 </div>
                 <div className="text-xs text-muted">{c.gauge ?? samplingText(c)}</div>
               </td>
@@ -276,9 +279,9 @@ function HistoryGrid({ chars, results, pieces: all, current, onPiece }: { chars:
                     {!due ? (
                       <span className="text-line">·</span>
                     ) : r ? (
-                      <span className={cx("rounded-md px-1.5 py-0.5 font-semibold", r.passed === false ? "bg-bad-soft text-bad" : "text-ink")}>{r.value ?? (r.passed ? "OK" : "NG")}</span>
+                      <span className={cx("rounded-md px-1.5 py-0.5 font-semibold", r.passed === false ? "bg-bad-soft text-bad" : "text-ink")}>{r.value ?? (r.passed ? tr("OK") : tr("NG"))}</span>
                     ) : (
-                      <span className="text-warn">due</span>
+                      <span className="text-warn">{tr("due")}</span>
                     )}
                   </td>
                 );

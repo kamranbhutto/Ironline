@@ -80,14 +80,14 @@ async function codeTaken(db: Db, ctx: Ctx, code: string, exceptId?: string) {
 
 export async function createAsset(db: Db, ctx: Ctx, input: PackAssetInput) {
   requireRole(ctx, EDITORS);
-  if (await codeTaken(db, ctx, input.code)) throw conflict(`${input.code} is already in the packaging library`);
+  if (await codeTaken(db, ctx, input.code)) throw conflict("{code} is already in the packaging library", { code: input.code });
   const [row] = await db.insert(packAssets).values({ ...input, grade: input.kind === "carton" ? input.grade ?? null : null, orgId: ctx.orgId }).returning();
   return row!;
 }
 
 export async function updateAsset(db: Db, ctx: Ctx, id: string, input: PackAssetInput) {
   requireRole(ctx, EDITORS);
-  if (await codeTaken(db, ctx, input.code, id)) throw conflict(`${input.code} is already in the packaging library`);
+  if (await codeTaken(db, ctx, input.code, id)) throw conflict("{code} is already in the packaging library", { code: input.code });
   const [row] = await db
     .update(packAssets)
     .set({ ...input, grade: input.kind === "carton" ? input.grade ?? null : null, updatedAt: new Date() })

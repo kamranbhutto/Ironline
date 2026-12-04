@@ -53,7 +53,7 @@ export async function listVendors(db: Db, ctx: Ctx) {
 export async function saveVendor(db: Db, ctx: Ctx, input: z.infer<typeof vendorSchema>, id?: string) {
   requireRole(ctx, BUYERS);
   const [clash] = await db.select({ id: vendors.id }).from(vendors).where(and(eq(vendors.orgId, ctx.orgId), eq(vendors.name, input.name)));
-  if (clash && clash.id !== id) throw conflict(`A vendor called ${input.name} already exists`);
+  if (clash && clash.id !== id) throw conflict("A vendor called {name} already exists", { name: input.name });
   const values = { ...input, email: input.email ?? null, phone: input.phone ?? null, notes: input.notes ?? null };
   if (id) {
     const [row] = await db.update(vendors).set(values).where(and(eq(vendors.orgId, ctx.orgId), eq(vendors.id, id))).returning();
@@ -262,7 +262,7 @@ async function writeLines(tx: Tx, ctx: Ctx, poId: string, lines: z.infer<typeof 
   await tx.insert(purchaseOrderLines).values(
     lines.map((l, i) => {
       const it = known.find((k) => k.id === l.itemId);
-      if (!it && !l.description) throw badRequest(`Line ${i + 1} needs an item or a description`);
+      if (!it && !l.description) throw badRequest("Line {line} needs an item or a description", { line: i + 1 });
       return { orgId: ctx.orgId, purchaseOrderId: poId, sequence: (i + 1) * 10, itemId: l.itemId ?? null, description: l.description || `${it!.partNumber} ${it!.description}`, quantity: r4(l.quantity), unitCost: l.unitCost, dueDate: l.dueDate ?? null };
     }),
   );
@@ -341,6 +341,12 @@ export async function getOrder(db: Db | Tx, ctx: Ctx, id: string) {
 }
 
 export const statusSchema = z.object({ status: z.enum(["sent", "cancelled", "draft"]) });
+/** The refusal for each status asked for; {status} is the order's current status. */
+const CANNOT_MARK: Record<z.infer<typeof statusSchema>["status"], string> = {
+  sent: "A {status} order cannot be marked sent",
+  cancelled: "A {status} order cannot be marked cancelled",
+  draft: "A {status} order cannot be marked draft",
+};
 
 export async function setOrderStatus(db: Db, ctx: Ctx, id: string, input: z.infer<typeof statusSchema>) {
   requireRole(ctx, BUYERS);
@@ -353,7 +359,7 @@ export async function setOrderStatus(db: Db, ctx: Ctx, id: string, input: z.infe
       (input.status === "sent" && po.status === "draft") ||
       (input.status === "draft" && po.status === "sent" && !anyReceived) ||
       (input.status === "cancelled" && ["draft", "sent"].includes(po.status) && !anyReceived);
-    if (!ok) throw conflict(input.status === "cancelled" && anyReceived ? "Part of this order has been received, so it cannot be cancelled" : `A ${po.status} order cannot be marked ${input.status}`);
+    if (!ok) throw conflict(input.status === "cancelled" && anyReceived ? "Part of this order has been received, so it cannot be cancelled" : CANNOT_MARK[input.status], { status: po.status });
     await tx
       .update(purchaseOrders)
       .set({ status: input.status, orderDate: input.status === "sent" ? (po.orderDate ?? today()) : po.orderDate, updatedAt: new Date() })
@@ -387,14 +393,14 @@ export async function receiveOrder(db: Db, ctx: Ctx, id: string, input: z.infer<
   await db.transaction(async (tx) => {
     const [po] = await tx.select().from(purchaseOrders).where(and(eq(purchaseOrders.orgId, ctx.orgId), eq(purchaseOrders.id, id))).for("update");
     if (!po) throw notFound("Purchase order");
-    if (!["sent", "partial"].includes(po.status)) throw conflict(po.status === "draft" ? "Mark the order as sent before receiving it" : `A ${po.status} order cannot be received`);
+    if (!["sent", "partial"].includes(po.status)) throw conflict(po.status === "draft" ? "Mark the order as sent before receiving it" : "A {status} order cannot be received", { status: po.status });
     const [vendor] = await tx.select({ name: vendors.name }).from(vendors).where(eq(vendors.id, po.vendorId));
     const lines = await tx.select().from(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, id)).for("update");
     for (const r of input.lines) {
       const line = lines.find((l) => l.id === r.lineId);
       if (!line) throw badRequest("A received line is not on this order");
       const left = r4(line.quantity - line.quantityReceived);
-      if (r.quantity > left + 1e-9) throw badRequest(`${line.description}: only ${left} left to receive`);
+      if (r.quantity > left + 1e-9) throw badRequest("{description}: only {quantity} left to receive", { description: line.description, quantity: left });
       if (line.itemId) {
         await receiveStock(tx, ctx, {
           itemId: line.itemId,

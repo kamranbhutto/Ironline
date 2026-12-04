@@ -77,6 +77,16 @@ export function tr(en: string, vars?: Vars): string {
 }
 
 /**
+ * The same English word can need different French by context: "Receive" is a button
+ * (Réceptionner) and a stock-move label (Réception). trc("verb", "Receive") looks up
+ * "verb|Receive" first and falls back to tr("Receive"). English always shows the plain text.
+ */
+export function trc(context: string, en: string, vars?: Vars): string {
+  if (lang === "fr" && FR[`${context}|${en}`]) return fill(FR[`${context}|${en}`]!, vars);
+  return tr(en, vars);
+}
+
+/**
  * Singular or plural by count. Give both English forms; each is its own key in the
  * dictionaries. French uses the singular for 0 and 1, English only for 1. {n} is the count.
  */

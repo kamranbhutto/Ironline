@@ -125,3 +125,12 @@ adapts.
     short cycles (injection moulding, punching) stay exact. Times saved before this change
     were rounded to 4 decimals of an hour (12 s became 11.88 s); re-type them on the part to
     make them exact. Jobs already created keep the time they were made with.
+49. **Two languages, English and French (France).** Each person picks the language with the
+    switch in the top bar or on the log-in page; the choice is kept in that browser (it is not
+    stored on the account). The French is standard France French, also read in Morocco; the shop
+    words are listed in apps/web/src/i18n/GLOSSARY.md. Only the app's own text is translated:
+    what people type (part descriptions, names, notes, quote terms already saved, report names)
+    stays as typed. A new quote's default terms follow the language of the person creating it.
+    Server messages are sent as English templates with their values and shown in the reader's
+    language. Numbers and dates follow the language (1 234,50 in French); the currency stays the
+    shop's currency.

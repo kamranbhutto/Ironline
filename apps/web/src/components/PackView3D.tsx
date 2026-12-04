@@ -7,6 +7,7 @@
 import type { PackOption } from "@ironline/shared";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { tr } from "../i18n/index.ts";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 export type PackViewMode = "box" | "pallet" | "truck";
@@ -368,7 +369,7 @@ export function PackView3D({ option, mode, explode = 0, dunnage = true, look, cl
     };
   }, [option, mode, explode, dunnage, look]);
 
-  return <div ref={host} className={className} role="img" aria-label={mode === "box" ? "Parts inside the container" : mode === "pallet" ? "Containers on the pallet" : "Pallets in the truck"} />;
+  return <div ref={host} className={className} role="img" aria-label={mode === "box" ? tr("Parts inside the container") : mode === "pallet" ? tr("Containers on the pallet") : tr("Pallets in the truck")} />;
 }
 
 /**

@@ -7,6 +7,7 @@ import { FilesPanel, type FileRow } from "../components/Files.tsx";
 import { useThumb } from "../thumbs.ts";
 import { Badge, Button, Card, cx, DetailTitle, ErrorNote, InsetField, ListBar, Loading, MetricCard, Modal, MoreMenu, PageHeader, PillTabs, R, recordCard, SearchBox, StageTimeline, Status, TabPanel, Table, Td, ViewTabs } from "../components/ui.tsx";
 import { date, isPast, label, money, num } from "../format.ts";
+import { locale, tr, trn, trJsx } from "../i18n/index.ts";
 
 /** Sales orders; the Shipping menu opens the same list on the orders ready to ship. */
 export function SalesOrdersPage({ shipping = false }: { shipping?: boolean }) {
@@ -16,16 +17,16 @@ export function SalesOrdersPage({ shipping = false }: { shipping?: boolean }) {
   const list = useQuery({ queryKey: ["sales-orders", status, q], queryFn: () => api<SalesOrderSummary[]>(`/sales-orders${qs({ q, status })}`) });
   return (
     <>
-      <PageHeader title={shipping ? "Shipping" : "Sales orders"} sub={shipping ? "Orders whose jobs are finished, ready to ship. Open one and click Ship." : "Confirmed customer orders. Create them from won quotes."} />
+      <PageHeader title={shipping ? tr("Shipping") : tr("Sales orders")} sub={shipping ? tr("Orders whose jobs are finished, ready to ship. Open one and click Ship.") : tr("Confirmed customer orders. Create them from won quotes.")} />
       <Card pad={false}>
         <ListBar>
-          <ViewTabs views={[{ key: "open", label: "Open" }, { key: "confirmed", label: "Confirmed" }, { key: "in_production", label: "In production" }, { key: "ready", label: "Ready to ship" }, { key: "shipped", label: "Shipped" }, { key: "closed", label: "Closed" }, { key: "", label: "All" }]} value={status} onChange={setStatus} />
+          <ViewTabs views={[{ key: "open", label: tr("Open") }, { key: "confirmed", label: tr("Confirmed") }, { key: "in_production", label: tr("In production") }, { key: "ready", label: tr("Ready to ship") }, { key: "shipped", label: tr("Shipped") }, { key: "closed", label: tr("Closed") }, { key: "", label: tr("All") }]} value={status} onChange={setStatus} />
           <div className="ml-auto w-full sm:w-72">
-            <SearchBox value={q} onChange={setQ} placeholder="Search order, customer or PO" />
+            <SearchBox value={q} onChange={setQ} placeholder={tr("Search order, customer or PO")} />
           </div>
         </ListBar>
         {list.isLoading ? <Loading /> : (
-          <Table head={["Order", "Customer", "Customer PO", "Ordered", "Due", R("Value"), "Status"]} empty="No sales orders. Convert a won quote to create one.">
+          <Table head={[tr("Order"), tr("Customer"), tr("Customer PO"), tr("Ordered"), tr("Due"), R(tr("Value")), tr("Status")]} empty={tr("No sales orders. Convert a won quote to create one.")}>
             {(list.data ?? []).map((o) => (
               <tr key={o.id} className="cursor-pointer hover:bg-panel-2" onClick={() => nav(`/sales-orders/${o.id}`)}>
                 <Td className="font-medium">{o.number}</Td>
@@ -82,65 +83,65 @@ export function SalesOrderPage() {
   return (
     <>
       <DetailTitle
-        parent={{ to: "/sales-orders", label: "Sales orders" }}
+        parent={{ to: "/sales-orders", label: tr("Sales orders") }}
         title={d.number}
         badge={late ? <Status value="late" /> : <Status value={d.status} text={orderStatusText(d.status)} />}
         actions={
           <>
-            {open && ordered > shipped && <Button variant="primary" onClick={() => setShipOpen(true)}><Truck className="h-4 w-4" /> Ship</Button>}
-            {d.status === "shipped" && <Button variant="primary" onClick={() => setStatus.mutate("closed")} disabled={setStatus.isPending}>Close order</Button>}
-            {shipments.length > 0 && <Button onClick={() => printSlip(d, shipments[0]!)}><Printer className="h-4 w-4" /> Packing slip</Button>}
-            {open && shipped === 0 && <MoreMenu items={[{ label: "Cancel order", danger: true, onClick: () => setConfirmCancel(true) }]} />}
+            {open && ordered > shipped && <Button variant="primary" onClick={() => setShipOpen(true)}><Truck className="h-4 w-4" /> {tr("Ship")}</Button>}
+            {d.status === "shipped" && <Button variant="primary" onClick={() => setStatus.mutate("closed")} disabled={setStatus.isPending}>{tr("Close order")}</Button>}
+            {shipments.length > 0 && <Button onClick={() => printSlip(d, shipments[0]!)}><Printer className="h-4 w-4" /> {tr("Packing slip")}</Button>}
+            {open && shipped === 0 && <MoreMenu items={[{ label: tr("Cancel order"), danger: true, onClick: () => setConfirmCancel(true) }]} />}
           </>
         }
         sub={
           <>
             {d.customerName}
-            {d.customerPo && <> · PO {d.customerPo}</>}
-            {d.quoteNumber && <> · from <Link className="text-accent hover:underline" to={`/quotes/${d.quoteId}`}>{d.quoteNumber}</Link></>}
+            {d.customerPo && <> · {tr("PO {po}", { po: d.customerPo })}</>}
+            {d.quoteNumber && <> · {trJsx("from {quote}", { quote: <Link className="text-accent hover:underline" to={`/quotes/${d.quoteId}`}>{d.quoteNumber}</Link> })}</>}
           </>
         }
       />
       <ErrorNote error={makeJob.error ?? setStatus.error} />
       {d.status === "ready" && (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-ok-soft px-4 py-3 text-sm text-ok ring-1 ring-ok/30">
-          <Truck className="h-4 w-4" /> <span className="text-ink">Every job on this order is finished. It is ready to ship.</span>
+          <Truck className="h-4 w-4" /> <span className="text-ink">{tr("Every job on this order is finished. It is ready to ship.")}</span>
         </div>
       )}
       <ShipDialog open={shipOpen} order={d} onClose={() => setShipOpen(false)} />
-      <Modal open={confirmCancel} title={`Cancel ${d.number}?`} onClose={() => setConfirmCancel(false)}>
-        <p className="text-sm">The order is cancelled, and its jobs that have not started are cancelled too. This cannot be undone.</p>
+      <Modal open={confirmCancel} title={tr("Cancel {number}?", { number: d.number })} onClose={() => setConfirmCancel(false)}>
+        <p className="text-sm">{tr("The order is cancelled, and its jobs that have not started are cancelled too. This cannot be undone.")}</p>
         <ErrorNote error={setStatus.error} />
         <div className="mt-4 flex justify-end gap-2">
-          <Button onClick={() => setConfirmCancel(false)}>Keep the order</Button>
-          <Button variant="primary" className="bg-bad" onClick={() => setStatus.mutate("cancelled", { onSuccess: () => setConfirmCancel(false) })} disabled={setStatus.isPending}>Cancel order</Button>
+          <Button onClick={() => setConfirmCancel(false)}>{tr("Keep the order")}</Button>
+          <Button variant="primary" className="bg-bad" onClick={() => setStatus.mutate("cancelled", { onSuccess: () => setConfirmCancel(false) })} disabled={setStatus.isPending}>{tr("Cancel order")}</Button>
         </div>
       </Modal>
 
       <div className="mb-5 px-1">
         {d.status === "cancelled" ? (
-          <div className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">This order was cancelled.</div>
+          <div className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{tr("This order was cancelled.")}</div>
         ) : (
-          <StageTimeline stages={SO_STAGES} current={d.status} dates={dates} />
+          <StageTimeline stages={SO_STAGES.map((s) => ({ ...s, label: tr(s.label) }))} current={d.status} dates={dates} />
         )}
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-5">
-        <MetricCard label="Order value" value={money(d.totalPrice)} note={`${d.lines.length} ${d.lines.length === 1 ? "line" : "lines"}`} tone="accent" />
+        <MetricCard label={tr("Order value")} value={money(d.totalPrice)} note={trn(d.lines.length, "{n} line", "{n} lines")} tone="accent" />
         <MetricCard
-          label="Jobs complete"
+          label={tr("Jobs complete")}
           value={`${jobsDone} / ${jobs.length}`}
           tone={noJob ? "warn" : "ok"}
-          badge={noJob ? <Badge tone="warn">{noJob} without a job</Badge> : undefined}
-          note={noJob ? "Create jobs to start production" : "Every line has a job"}
+          badge={noJob ? <Badge tone="warn">{tr("{n} without a job", { n: noJob })}</Badge> : undefined}
+          note={noJob ? tr("Create jobs to start production") : tr("Every line has a job")}
         />
-        <MetricCard label="Made" value={`${num(made, 4)} / ${num(ordered, 4)}`} tone="line" note={ordered ? `${Math.round((made / ordered) * 100)}% of the order` : undefined} />
-        <MetricCard label="Shipped" value={`${num(shipped, 4)} / ${num(ordered, 4)}`} tone="line" note={ordered ? `${Math.round((shipped / ordered) * 100)}% shipped` : undefined} />
+        <MetricCard label={tr("Made")} value={`${num(made, 4)} / ${num(ordered, 4)}`} tone="line" note={ordered ? tr("{pct}% of the order", { pct: Math.round((made / ordered) * 100) }) : undefined} />
+        <MetricCard label={tr("Shipped")} value={`${num(shipped, 4)} / ${num(ordered, 4)}`} tone="line" note={ordered ? tr("{pct}% shipped", { pct: Math.round((shipped / ordered) * 100) }) : undefined} />
         <MetricCard
-          label="Due"
+          label={tr("Due")}
           value={date(d.dueDate)}
           tone={late ? "bad" : daysLeft != null && daysLeft <= 3 && open ? "warn" : "ok"}
-          note={!open || daysLeft == null ? "Earliest line due date" : late ? `${-daysLeft} days late` : daysLeft === 0 ? "Due today" : `${daysLeft} days left`}
+          note={!open || daysLeft == null ? tr("Earliest line due date") : late ? trn(-daysLeft, "{n} day late", "{n} days late") : daysLeft === 0 ? tr("Due today") : trn(daysLeft, "{n} day left", "{n} days left")}
         />
       </div>
 
@@ -149,34 +150,34 @@ export function SalesOrderPage() {
           <div className="text-[15px] font-medium">{d.customerName}</div>
           <div className="num mt-1 text-[28px] font-semibold leading-tight">{d.number}</div>
           <div className="mt-4 space-y-3">
-            <InsetField label="Status" tone={late ? "bad" : open ? "ok" : undefined}>
+            <InsetField label={tr("Status")} tone={late ? "bad" : open ? "ok" : undefined}>
               <div className="text-[17px] font-medium">{orderStatusText(d.status)}</div>
             </InsetField>
             <div className="grid grid-cols-2 gap-3">
-              <InsetField label="Customer PO"><div className="text-[15px]">{d.customerPo ?? "—"}</div></InsetField>
-              <InsetField label="From quote">
+              <InsetField label={tr("Customer PO")}><div className="text-[15px]">{d.customerPo ?? "—"}</div></InsetField>
+              <InsetField label={tr("From quote")}>
                 {d.quoteNumber ? <Link to={`/quotes/${d.quoteId}`} className="text-[15px] text-accent hover:underline">{d.quoteNumber}</Link> : <div className="text-[15px]">—</div>}
               </InsetField>
-              <InsetField label="Ordered"><div className="num text-[15px]">{date(d.orderDate)}</div></InsetField>
-              <InsetField label="Due" tone={late ? "bad" : undefined}><div className={cx("num text-[15px]", late && "text-bad")}>{date(d.dueDate)}</div></InsetField>
+              <InsetField label={tr("Ordered")}><div className="num text-[15px]">{date(d.orderDate)}</div></InsetField>
+              <InsetField label={tr("Due")} tone={late ? "bad" : undefined}><div className={cx("num text-[15px]", late && "text-bad")}>{date(d.dueDate)}</div></InsetField>
             </div>
-            <InsetField label="Customer">
+            <InsetField label={tr("Customer")}>
               <Link to={`/customers/${d.customerId}`} className="text-[15px] text-accent hover:underline">{d.customerName}</Link>
             </InsetField>
             {d.notes && (
-              <InsetField label="Notes"><div className="whitespace-pre-wrap text-sm leading-relaxed">{d.notes}</div></InsetField>
+              <InsetField label={tr("Notes")}><div className="whitespace-pre-wrap text-sm leading-relaxed">{d.notes}</div></InsetField>
             )}
           </div>
         </section>
 
         <TabPanel
-          title="Details"
+          title={tr("Details")}
           tabs={
             <PillTabs
               tabs={[
-                { key: "lines" as const, label: "Lines", count: d.lines.length },
-                { key: "files" as const, label: "Attachments", count: fileCount },
-                { key: "log" as const, label: "Log", count: d.log.length },
+                { key: "lines" as const, label: tr("Lines"), count: d.lines.length },
+                { key: "files" as const, label: tr("Attachments"), count: fileCount },
+                { key: "log" as const, label: tr("Log"), count: d.log.length },
               ]}
               value={tab}
               onChange={setTab}
@@ -189,7 +190,7 @@ export function SalesOrderPage() {
                 <OrderLine key={l.id} l={l} onMakeJob={() => makeJob.mutate(l.id)} busy={makeJob.isPending} />
               ))}
               <div className="flex justify-end gap-4 pt-1 text-sm">
-                <span className="text-muted">Order total</span>
+                <span className="text-muted">{tr("Order total")}</span>
                 <span className="num font-semibold">{money(d.totalPrice)}</span>
               </div>
             </div>
@@ -203,13 +204,13 @@ export function SalesOrderPage() {
                   <div>
                     <div>{logText(e)}</div>
                     <div className="text-xs text-muted">
-                      {new Date(e.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                      {new Date(e.createdAt).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })}
                       {e.userName && ` · ${e.userName}`}
                     </div>
                   </div>
                 </li>
               ))}
-              {!d.log.length && <li className="py-8 text-center text-sm text-muted">Nothing recorded yet.</li>}
+              {!d.log.length && <li className="py-8 text-center text-sm text-muted">{tr("Nothing recorded yet.")}</li>}
             </ol>
           )}
         </TabPanel>
@@ -228,12 +229,15 @@ const SO_STAGES = [
 
 function logText(e: SalesOrderDetail["log"][number]) {
   const d = e.data;
-  if (e.entity === "job") return e.action === "created" ? `Job ${e.jobNumber} created` : `Job ${e.jobNumber}: ${label(String(d.from))} → ${label(String(d.to))}`;
-  if (e.action === "created") return d.fromQuote ? `Order created from quote ${d.fromQuote}` : "Order created";
-  if (e.action === "shipped") return `Shipped ${(d.lines as { lineNo: number; quantity: number }[]).map((l) => `${num(l.quantity, 4)} on line ${l.lineNo}`).join(", ")}${d.note ? ` (${d.note})` : ""}`;
-  if (e.action === "status") return d.auto ? `${orderStatusText(String(d.to))} (all jobs finished)` : `Order ${orderStatusText(String(d.from)).toLowerCase()} → ${orderStatusText(String(d.to)).toLowerCase()}`;
-  if (e.action === "file_added") return `Added file ${d.file}`;
-  if (e.action === "file_removed") return `Removed file ${d.file}`;
+  if (e.entity === "job") return e.action === "created" ? tr("Job {job} created", { job: e.jobNumber }) : tr("Job {job}: {from} → {to}", { job: e.jobNumber, from: label(String(d.from)), to: label(String(d.to)) });
+  if (e.action === "created") return d.fromQuote ? tr("Order created from quote {quote}", { quote: String(d.fromQuote) }) : tr("Order created");
+  if (e.action === "shipped") {
+    const lines = (d.lines as { lineNo: number; quantity: number }[]).map((l) => tr("{qty} on line {line}", { qty: num(l.quantity, 4), line: l.lineNo })).join(", ");
+    return d.note ? tr("Shipped {lines} ({note})", { lines, note: String(d.note) }) : tr("Shipped {lines}", { lines });
+  }
+  if (e.action === "status") return d.auto ? tr("{status} (all jobs finished)", { status: orderStatusText(String(d.to)) }) : tr("Order {from} → {to}", { from: orderStatusText(String(d.from)).toLowerCase(), to: orderStatusText(String(d.to)).toLowerCase() });
+  if (e.action === "file_added") return tr("Added file {file}", { file: String(d.file) });
+  if (e.action === "file_removed") return tr("Removed file {file}", { file: String(d.file) });
   return label(e.action);
 }
 
@@ -250,12 +254,12 @@ function OrderLine({ l, onMakeJob, busy }: { l: SalesOrderDetail["lines"][number
           {thumb ? <img src={thumb} alt="" className="h-full w-full object-cover" /> : <Box className="h-7 w-7 text-muted" aria-hidden />}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-xs text-muted">Line {l.lineNo}</div>
+          <div className="text-xs text-muted">{tr("Line {n}", { n: l.lineNo })}</div>
           {l.itemId ? (
-            <Link to={`/items/${l.itemId}`} className="num block truncate text-[17px] font-semibold hover:text-accent hover:underline">{l.partNumber}{l.revision && <span className="font-normal text-muted"> rev {l.revision}</span>}</Link>
+            <Link to={`/items/${l.itemId}`} className="num block truncate text-[17px] font-semibold hover:text-accent hover:underline">{l.partNumber}{l.revision && <span className="font-normal text-muted"> {tr("rev {rev}", { rev: l.revision })}</span>}</Link>
           ) : null}
           <div className={cx("truncate", l.itemId ? "text-muted" : "text-[17px] font-semibold")}>{l.description}</div>
-          <span className={cx("mt-1 inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium", custom || !l.itemId ? "bg-ok-soft text-ok" : "bg-accent-soft text-accent")}>{custom || !l.itemId ? "Custom" : "Catalogue part"}</span>
+          <span className={cx("mt-1 inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium", custom || !l.itemId ? "bg-ok-soft text-ok" : "bg-accent-soft text-accent")}>{custom || !l.itemId ? tr("Custom") : tr("Catalogue part")}</span>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
@@ -265,7 +269,7 @@ function OrderLine({ l, onMakeJob, busy }: { l: SalesOrderDetail["lines"][number
             ["Due", date(l.dueDate)],
           ].map(([k, v]) => (
             <div key={k} className={cx("min-w-24 rounded-lg px-3 py-2 text-center", k === "Due" && late ? "bg-bad-soft text-bad" : "bg-panel-2")}>
-              <div className="text-xs text-muted">{k}</div>
+              <div className="text-xs text-muted">{tr(k!)}</div>
               <div className="num mt-0.5 font-semibold">{v}</div>
             </div>
           ))}
@@ -282,24 +286,24 @@ function OrderLine({ l, onMakeJob, busy }: { l: SalesOrderDetail["lines"][number
                 <span className="h-1.5 w-20 overflow-hidden rounded-full bg-panel-2">
                   <span className={cx("block h-full", j.status === "in_progress" ? "bg-live" : "bg-ok")} style={{ width: `${pct}%` }} />
                 </span>
-                <span className="num text-xs text-muted">{num(j.quantityCompleted, 4)} / {num(j.quantity, 4)} made</span>
+                <span className="num text-xs text-muted">{tr("{done} / {total} made", { done: num(j.quantityCompleted, 4), total: num(j.quantity, 4) })}</span>
               </Link>
             );
           })
         ) : (
           <>
-            <span className="text-sm text-warn">No job yet</span>
-            <Button onClick={onMakeJob} disabled={busy}>Create job</Button>
+            <span className="text-sm text-warn">{tr("No job yet")}</span>
+            <Button onClick={onMakeJob} disabled={busy}>{tr("Create job")}</Button>
           </>
         )}
-        <span className="num ml-auto text-xs text-muted">{num(l.quantityShipped, 4)} shipped</span>
+        <span className="num ml-auto text-xs text-muted">{tr("{n} shipped", { n: num(l.quantityShipped, 4) })}</span>
       </div>
     </div>
   );
 }
 
 /** An order's status in words ("ready" means ready to ship). */
-export const orderStatusText = (s: string) => (s === "ready" ? "Ready to ship" : label(s));
+export const orderStatusText = (s: string) => (s === "ready" ? tr("Ready to ship") : label(s));
 
 /** Record a delivery: how many of each line go out now (what is left, by default). */
 function ShipDialog({ open, order, onClose }: { open: boolean; order: SalesOrderDetail; onClose: () => void }) {
@@ -326,29 +330,29 @@ function ShipDialog({ open, order, onClose }: { open: boolean; order: SalesOrder
   });
   const any = order.lines.some((l) => Number(qty[l.id] || 0) > 0);
   return (
-    <Modal open={open} title={`Ship ${order.number}`} onClose={onClose}>
+    <Modal open={open} title={tr("Ship {number}", { number: order.number })} onClose={onClose}>
       <form className="space-y-3" onSubmit={(e) => (e.preventDefault(), ship.mutate())}>
-        <p className="text-sm text-muted">Enter how many of each line go out now. A packing slip opens to print when you ship.</p>
-        <Table head={["Line", R("Ordered"), R("Shipped"), R("Ship now")]}>
+        <p className="text-sm text-muted">{tr("Enter how many of each line go out now. A packing slip opens to print when you ship.")}</p>
+        <Table head={[tr("Line"), R(tr("Ordered")), R(tr("Shipped")), R(tr("Ship now"))]}>
           {order.lines.map((l) => (
             <tr key={l.id}>
-              <Td><span className="font-medium">{l.partNumber ?? `Line ${l.lineNo}`}</span><div className="max-w-56 truncate text-xs text-muted">{l.description}</div></Td>
+              <Td><span className="font-medium">{l.partNumber ?? tr("Line {n}", { n: l.lineNo })}</span><div className="max-w-56 truncate text-xs text-muted">{l.description}</div></Td>
               <Td right>{num(l.quantity, 4)}</Td>
               <Td right>{num(l.quantityShipped, 4)}</Td>
               <Td right>
-                <input type="number" min={0} max={left(l)} step="any" aria-label={`Ship now, line ${l.lineNo}`} value={qty[l.id] ?? ""} onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })} disabled={left(l) <= 0} className="num w-24 rounded-md bg-panel-2 px-2 py-1 text-right ring-1 ring-line" />
+                <input type="number" min={0} max={left(l)} step="any" aria-label={tr("Ship now, line {n}", { n: l.lineNo })} value={qty[l.id] ?? ""} onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })} disabled={left(l) <= 0} className="num w-24 rounded-md bg-panel-2 px-2 py-1 text-right ring-1 ring-line" />
               </Td>
             </tr>
           ))}
         </Table>
         <label className="block text-sm">
-          <span className="mb-1 block text-[13px] font-medium text-muted">Note (carrier, tracking number…)</span>
+          <span className="mb-1 block text-[13px] font-medium text-muted">{tr("Note (carrier, tracking number…)")}</span>
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} className="w-full rounded-lg bg-panel-2 px-3 py-2 ring-1 ring-line" />
         </label>
         <ErrorNote error={ship.error} />
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={!any || ship.isPending}><Truck className="h-4 w-4" /> {ship.isPending ? "Shipping…" : "Ship"}</Button>
+          <Button onClick={onClose}>{tr("Cancel")}</Button>
+          <Button type="submit" variant="primary" disabled={!any || ship.isPending}><Truck className="h-4 w-4" /> {ship.isPending ? tr("Shipping…") : tr("Ship")}</Button>
         </div>
       </form>
     </Modal>
@@ -364,15 +368,15 @@ function printSlip(o: SalesOrderDetail, shipment: SalesOrderDetail["log"][number
   const rows = sent
     .map((s) => {
       const l = o.lines.find((x) => x.lineNo === s.lineNo);
-      return `<tr><td>${s.lineNo}</td><td>${esc(l?.partNumber ?? "")}${l?.revision ? ` rev ${esc(l.revision)}` : ""}</td><td>${esc(l?.description ?? "")}</td><td class="r">${esc(num(l?.quantity ?? 0, 4))}</td><td class="r"><b>${esc(num(s.quantity, 4))}</b></td><td class="r">${esc(num(Math.max(0, (l?.quantity ?? 0) - (l?.quantityShipped ?? 0)), 4))}</td></tr>`;
+      return `<tr><td>${s.lineNo}</td><td>${esc(l?.partNumber ?? "")}${l?.revision ? ` ${esc(tr("rev {rev}", { rev: l.revision }))}` : ""}</td><td>${esc(l?.description ?? "")}</td><td class="r">${esc(num(l?.quantity ?? 0, 4))}</td><td class="r"><b>${esc(num(s.quantity, 4))}</b></td><td class="r">${esc(num(Math.max(0, (l?.quantity ?? 0) - (l?.quantityShipped ?? 0)), 4))}</td></tr>`;
     })
     .join("");
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Packing slip ${esc(o.number)}</title>
+  w.document.write(`<!doctype html><html lang="${locale().slice(0, 2)}"><head><meta charset="utf-8"><title>${esc(tr("Packing slip {number}", { number: o.number }))}</title>
 <style>@page{size:A4;margin:14mm}body{font:12px system-ui,sans-serif;color:#111}h1{font-size:22px;margin:0}.m{color:#555}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border-bottom:1px solid #ccc;padding:6px;text-align:left}th{font-size:11px;color:#555}.r{text-align:right}.g{display:flex;justify-content:space-between;gap:24px;margin-top:14px}.sig{margin-top:48px;display:flex;gap:40px}.sig div{flex:1;border-top:1px solid #999;padding-top:4px;color:#555}</style></head><body>
-<h1>Packing slip</h1><div class="m">Order ${esc(o.number)}${o.customerPo ? ` · Your PO ${esc(o.customerPo)}` : ""} · Shipped ${esc(new Date(shipment.createdAt).toLocaleDateString())}</div>
-<div class="g"><div><b>Ship to</b><br>${esc(o.customerName)}</div><div>${shipment.data.note ? `<b>Note</b><br>${esc(shipment.data.note)}` : ""}</div></div>
-<table><thead><tr><th>#</th><th>Part</th><th>Description</th><th class="r">Ordered</th><th class="r">This delivery</th><th class="r">Still to come</th></tr></thead><tbody>${rows}</tbody></table>
-<div class="sig"><div>Packed by</div><div>Received by</div></div></body></html>`);
+<h1>${esc(tr("Packing slip"))}</h1><div class="m">${esc(tr("Order {number}", { number: o.number }))}${o.customerPo ? ` · ${esc(tr("Your PO {po}", { po: o.customerPo }))}` : ""} · ${esc(tr("Shipped {date}", { date: new Date(shipment.createdAt).toLocaleDateString(locale()) }))}</div>
+<div class="g"><div><b>${esc(tr("Ship to"))}</b><br>${esc(o.customerName)}</div><div>${shipment.data.note ? `<b>${esc(tr("Note"))}</b><br>${esc(shipment.data.note)}` : ""}</div></div>
+<table><thead><tr><th>#</th><th>${esc(tr("Part"))}</th><th>${esc(tr("Description"))}</th><th class="r">${esc(tr("Ordered"))}</th><th class="r">${esc(tr("This delivery"))}</th><th class="r">${esc(tr("Still to come"))}</th></tr></thead><tbody>${rows}</tbody></table>
+<div class="sig"><div>${esc(tr("Packed by"))}</div><div>${esc(tr("Received by"))}</div></div></body></html>`);
   w.document.close();
   w.focus();
   setTimeout(() => w.print(), 300);

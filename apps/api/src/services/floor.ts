@@ -228,7 +228,7 @@ export async function startTimer(db: Db, ctx: Ctx, opId: string, kind: "setup" |
     if (!["released", "in_progress"].includes(job.status)) throw conflict("Release the job before starting work on it");
     if (!["ready", "running"].includes(op.status)) {
       const waiting = await openChildren(tx, job.id);
-      if (waiting.length && op.status === "pending") throw conflict(`Waiting for the pieces: ${waiting.map((w) => w.number).join(", ")} must be finished first`);
+      if (waiting.length && op.status === "pending") throw conflict("Waiting for the pieces: {jobs} must be finished first", { jobs: waiting.map((w) => w.number).join(", ") });
       throw conflict(op.status === "done" ? "This operation is already complete" : "This operation is not ready yet — the previous step is still open");
     }
     // Work cannot start on the job's first step until its material is picked: every material line
@@ -240,7 +240,7 @@ export async function startTimer(db: Db, ctx: Ctx, opId: string, kind: "setup" |
         .from(jobMaterials)
         .where(and(eq(jobMaterials.jobId, job.id), eq(jobMaterials.kind, "material"), sql`${jobMaterials.quantityIssued} < ${jobMaterials.quantityRequired}`));
       if (short.length) {
-        throw conflict(`Pick the material before starting: ${short.map((m) => `${m.description} (${m.issued} of ${m.required} picked)`).join(", ")}`);
+        throw conflict("Pick the material before starting: {materials}", { materials: short.map((m) => `${m.description} (${m.issued} of ${m.required} picked)`).join(", ") });
       }
     }
     // One person may run several machines or jobs at once (each timer costs its own work
@@ -386,7 +386,7 @@ export async function pickMaterial(db: Db, ctx: Ctx, jobMaterialId: string, quan
     const [m] = await tx.select().from(jobMaterials).where(and(eq(jobMaterials.orgId, ctx.orgId), eq(jobMaterials.id, jobMaterialId))).for("update");
     if (!m) throw notFound("Material");
     const issued = r4(m.quantityIssued + quantity);
-    if (issued < 0) throw badRequest(`Only ${m.quantityIssued} has been picked, so at most that can be returned`);
+    if (issued < 0) throw badRequest("Only {quantity} has been picked, so at most that can be returned", { quantity: m.quantityIssued });
     // Draw from stock (oldest lots first) or put back where it came from; never blocks the floor.
     const cost = quantity > 0 ? await consumeForJob(tx, ctx, m, quantity) : -(await returnFromJob(tx, ctx, m, -quantity));
     await tx

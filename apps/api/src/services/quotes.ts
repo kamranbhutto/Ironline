@@ -186,7 +186,7 @@ export async function updateQuote(db: Db, ctx: Ctx, id: string, input: QuoteInpu
   return db.transaction(async (tx) => {
     const [existing] = await tx.select().from(quotes).where(and(eq(quotes.orgId, ctx.orgId), eq(quotes.id, id))).for("update");
     if (!existing) throw notFound("Quote");
-    if (!EDITABLE_QUOTE.includes(existing.status)) throw conflict(`A ${existing.status} quote cannot be edited`);
+    if (!EDITABLE_QUOTE.includes(existing.status)) throw conflict("A {status} quote cannot be edited", { status: existing.status });
     await checkRefs(tx, ctx, input);
     const { lines, ...header } = input;
     await tx.delete(quoteLines).where(eq(quoteLines.quoteId, id));
@@ -200,6 +200,14 @@ export async function updateQuote(db: Db, ctx: Ctx, id: string, input: QuoteInpu
   });
 }
 
+/** The refusal for each action; {status} is the quote's status. */
+const CANNOT: Record<string, string> = {
+  send: "Cannot send a {status} quote",
+  reopen: "Cannot reopen a {status} quote",
+  lose: "Cannot lose a {status} quote",
+  cancel: "Cannot cancel a {status} quote",
+};
+
 const TRANSITIONS: Record<string, { from: string[]; to: string }> = {
   send: { from: ["draft"], to: "sent" },
   reopen: { from: ["sent", "lost", "expired"], to: "draft" },
@@ -211,11 +219,11 @@ export type QuoteAction = keyof typeof TRANSITIONS;
 export async function changeQuoteStatus(db: Db, ctx: Ctx, id: string, action: QuoteAction) {
   requireRole(ctx, EDITORS);
   const t = TRANSITIONS[action];
-  if (!t) throw badRequest(`Unknown action ${action}`);
+  if (!t) throw badRequest("Unknown action {action}", { action });
   return db.transaction(async (tx) => {
     const [q] = await tx.select().from(quotes).where(and(eq(quotes.orgId, ctx.orgId), eq(quotes.id, id))).for("update");
     if (!q) throw notFound("Quote");
-    if (!t.from.includes(q.status)) throw conflict(`Cannot ${action} a ${q.status} quote`);
+    if (!t.from.includes(q.status)) throw conflict(CANNOT[action]!, { status: q.status });
     if (action === "send") {
       const [line] = await tx.select({ id: quoteLines.id }).from(quoteLines).where(eq(quoteLines.quoteId, id)).limit(1);
       if (!line) throw badRequest("Add at least one line before sending the quote");
@@ -241,7 +249,7 @@ export async function convertQuote(db: Db, ctx: Ctx, id: string, input: ConvertQ
   return db.transaction(async (tx) => {
     const [q] = await tx.select().from(quotes).where(and(eq(quotes.orgId, ctx.orgId), eq(quotes.id, id))).for("update");
     if (!q) throw notFound("Quote");
-    if (!EDITABLE_QUOTE.includes(q.status)) throw conflict(`A ${q.status} quote cannot be converted`);
+    if (!EDITABLE_QUOTE.includes(q.status)) throw conflict("A {status} quote cannot be converted", { status: q.status });
     const allLines = await tx.select().from(quoteLines).where(eq(quoteLines.quoteId, id)).orderBy(asc(quoteLines.lineNo));
     const chosen = input.lineIds.length ? allLines.filter((l) => input.lineIds.includes(l.id)) : allLines;
     if (!chosen.length || chosen.length !== (input.lineIds.length || allLines.length)) {

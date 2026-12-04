@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { Link } from "react-router";
 import { label, money } from "../format.ts";
+import { tr, trJsx } from "../i18n/index.ts";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -83,7 +84,7 @@ export function PageHeader({ title, sub, actions, back, crumbs }: { title: React
   return (
     <div className="mb-6">
       {trail.length > 0 && (
-        <nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-1.5 text-sm text-muted">
+        <nav aria-label={tr("Breadcrumb")} className="mb-2 flex flex-wrap items-center gap-1.5 text-sm text-muted">
           {trail.map((c, i) => (
             <span key={c.to} className="flex items-center gap-1.5">
               {i > 0 && <span aria-hidden>/</span>}
@@ -151,7 +152,7 @@ const isHead = (h: Head): h is { label: ReactNode; right?: boolean } => typeof h
 
 export function Table({ head, children, empty }: { head: Head[]; children: ReactNode; empty?: ReactNode }) {
   const rows = Array.isArray(children) ? children.flat().filter(Boolean) : children ? [children] : [];
-  if (rows.length === 0) return <div className="px-4 py-12 text-center text-sm text-muted">{empty ?? "Nothing here yet."}</div>;
+  if (rows.length === 0) return <div className="px-4 py-12 text-center text-sm text-muted">{empty ?? tr("Nothing here yet.")}</div>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -181,7 +182,7 @@ export function ErrorNote({ error }: { error: unknown }) {
 
 export function Loading({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="space-y-3 p-4" role="status" aria-label="Loading">
+    <div className="space-y-3 p-4" role="status" aria-label={tr("Loading…")}>
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="h-10 animate-pulse rounded-lg bg-panel-2" style={{ opacity: 1 - i * 0.18 }} />
       ))}
@@ -210,11 +211,11 @@ export function CostTile({ label: text, estimate, actual, lowerIsBetter = true, 
   return (
     <div className="rounded-xl bg-panel p-4 shadow-panel ring-1 ring-line/70">
       <div className="text-[13px] text-muted">{text}</div>
-      <div className="num mt-1 text-xl font-semibold">{actual == null ? <span className="text-muted">Not started</span> : format(actual)}</div>
+      <div className="num mt-1 text-xl font-semibold">{actual == null ? <span className="text-muted">{tr("Not started")}</span> : format(actual)}</div>
       <div className="mt-1 flex items-center justify-between gap-2 text-xs">
-        <span className="text-muted">Est. {format(estimate)}</span>
+        <span className="text-muted">{tr("Est. {amount}", { amount: format(estimate) })}</span>
         {partial
-          ? used != null && <span className={cx("num font-medium", used > 100 ? "text-bad" : "text-muted")}>{used}% used</span>
+          ? used != null && <span className={cx("num font-medium", used > 100 ? "text-bad" : "text-muted")}>{tr("{pct}% used", { pct: used })}</span>
           : good != null && diff != null && (
               <span className={cx("num rounded px-1.5 py-0.5 font-medium", good ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad")}>
                 {diff > 0 ? "+" : "−"}
@@ -235,7 +236,7 @@ export function CostTile({ label: text, estimate, actual, lowerIsBetter = true, 
 export function StageTrack({ stages, current }: { stages: { key: string; label: string }[]; current: string }) {
   const idx = stages.findIndex((s) => s.key === current);
   return (
-    <ol className="flex gap-1.5" aria-label="Progress">
+    <ol className="flex gap-1.5" aria-label={tr("Progress")}>
       {stages.map((s, i) => (
         <li key={s.key} className="min-w-0 flex-1">
           <div className={cx("h-1.5 rounded-full", i < idx ? "bg-accent" : i === idx ? (current === "in_progress" ? "bg-live" : "bg-accent") : "bg-line")} />
@@ -306,7 +307,7 @@ export function Modal({ open, title, onClose, children, wide }: { open: boolean;
     >
       <div className="flex items-center justify-between px-5 pt-4">
         <h2 className="text-lg font-semibold">{title}</h2>
-        <button type="button" onClick={onClose} className="rounded-md p-1 text-muted hover:bg-panel-2 hover:text-ink" aria-label="Close">
+        <button type="button" onClick={onClose} className="rounded-md p-1 text-muted hover:bg-panel-2 hover:text-ink" aria-label={tr("Close")}>
           ✕
         </button>
       </div>
@@ -331,7 +332,7 @@ export function MoreMenu({ items }: { items: { label: string; onClick: () => voi
   return (
     <details ref={ref} className="relative">
       <summary className="inline-flex min-h-9 cursor-pointer list-none items-center rounded-lg px-3 text-sm font-medium text-ink ring-1 ring-inset ring-line hover:bg-panel-2 [&::-webkit-details-marker]:hidden">
-        More
+        {tr("More")}
       </summary>
       <div className="absolute right-0 top-full z-40 mt-1 w-52 rounded-xl bg-panel py-1 shadow-xl ring-1 ring-line">
         {items.map((it) => (
@@ -361,7 +362,7 @@ export function StageTimeline({ stages, current, dates = {} }: { stages: { key: 
   const idx = stages.findIndex((s) => s.key === current);
   const last = stages.length - 1;
   return (
-    <ol className="relative grid pt-1" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))` }} aria-label="Progress">
+    <ol className="relative grid pt-1" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))` }} aria-label={tr("Progress")}>
       {stages.map((s, i) => {
         const reached = i <= idx;
         const align = i === 0 ? "items-start text-left" : i === last ? "items-end text-right" : "items-center text-center";
@@ -414,18 +415,18 @@ export function VarianceCard({ label: text, actual, estimate, moreIsBetter = fal
       <div className="flex items-start justify-between gap-2">
         <div className="text-[13px] text-muted">{text}</div>
         {used != null && (
-          <span className={cx("num shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium", used > 100 ? "bg-bad-soft text-bad" : "bg-panel-2 text-muted")}>{used}% used</span>
+          <span className={cx("num shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium", used > 100 ? "bg-bad-soft text-bad" : "bg-panel-2 text-muted")}>{tr("{pct}% used", { pct: used })}</span>
         )}
         {show && (
           <span className={cx("num inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-medium", good ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad")}>
             <span aria-hidden>{diff! > 0 ? "▲" : "▼"}</span>
             {format(Math.abs(diff!))}
-            <span className="sr-only">{diff! > 0 ? "over" : "under"} the estimate</span>
+            <span className="sr-only">{diff! > 0 ? tr("over the estimate") : tr("under the estimate")}</span>
           </span>
         )}
       </div>
-      <div className="num mt-1 truncate text-[26px] font-semibold leading-tight tracking-tight">{actual == null ? <span className="text-lg text-muted">Not started</span> : format(actual)}</div>
-      <div className="mt-1.5 truncate text-[13px] text-muted">{note ?? <>Estimated <span className="num">{format(estimate)}</span></>}</div>
+      <div className="num mt-1 truncate text-[26px] font-semibold leading-tight tracking-tight">{actual == null ? <span className="text-lg text-muted">{tr("Not started")}</span> : format(actual)}</div>
+      <div className="mt-1.5 truncate text-[13px] text-muted">{note ?? trJsx("Estimated {amount}", { amount: <span className="num">{format(estimate)}</span> })}</div>
     </div>
   );
 }

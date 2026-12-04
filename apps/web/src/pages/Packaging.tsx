@@ -31,6 +31,7 @@ import { drawsRealParts, exportView, PackView3D, renderStills, type PackLook, ty
 import type { BufferGeometry } from "three";
 import { Badge, Button, Card, cx, ErrorNote, Field, Input, Loading, Modal, R, Select, Table, Td, Textarea, ViewTabs } from "../components/ui.tsx";
 import { money, num } from "../format.ts";
+import { locale, tr, trJsx, trn } from "../i18n/index.ts";
 
 const KIND_LABEL: Record<PackAsset["kind"], string> = { carton: "Carton", tote: "Tote", crate: "Crate", pallet: "Pallet", vehicle: "Truck or container" };
 const METHODS: [PackSettings["method"], string, string][] = [
@@ -39,6 +40,10 @@ const METHODS: [PackSettings["method"], string, string][] = [
   ["nest", "Nested stacks", "Parts that slide into each other, stacked in columns."],
 ];
 const LIMIT_LABEL: Record<string, string> = { space: "space", weight: "weight", height: "height", strength: "box strength", floor: "floor space" };
+/** Report section names for the picture colour buttons (translated where shown). */
+const SECTION_COLOUR: Record<"part" | "box" | "pallet" | "truck", string> = { part: "part colour", box: "box colour", pallet: "pallet colour", truck: "truck colour" };
+/** jsPDF's built-in fonts have no (narrow) no-break space, which French number formatting uses. */
+const pdfText = (s: string) => s.replace(/[\u00a0\u202f]/g, " ");
 const cost4 = (n: number | null | undefined) => money(n, n != null && Math.abs(n) < 1 ? 4 : 2);
 
 type Study = PackSettings & { containers: string[]; pallets: string[]; vehicles: string[]; winMin: number; winMax: number; annualParts: number; cycleDays: number };
@@ -58,11 +63,11 @@ export function PackagingPage() {
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Packaging</h1>
-          <p className="text-sm text-muted">Your containers, pallets and trucks. Open the studio to work out how to pack a part.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{tr("Packaging")}</h1>
+          <p className="text-sm text-muted">{tr("Your containers, pallets and trucks. Open the studio to work out how to pack a part.")}</p>
         </div>
         <Link to="/packaging/studio" className="ml-auto inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink hover:brightness-110">
-          <Boxes className="h-4 w-4" /> Open packing studio
+          <Boxes className="h-4 w-4" /> {tr("Open packing studio")}
         </Link>
       </div>
       <Library />
@@ -213,11 +218,11 @@ export function PackingStudio() {
     if (!model || partGeo?.id === model.id) return;
     if (model.kind === "cad" && model.preview !== "ready") return;
     let alive = true;
-    setGeoNote("Loading the part's 3D model…");
+    setGeoNote(tr("Loading the part's 3D model…"));
     import("../components/Viewer3D.tsx")
       .then(({ loadPartGeometry }) => loadPartGeometry(model.kind === "cad" ? `${fileUrl(model.id)}/preview` : fileUrl(model.id), model.fileName, model.kind === "cad"))
       .then((r) => alive && (setPartGeo({ id: model.id, geometry: r.geometry, triangles: r.triangles }), setGeoNote(null)))
-      .catch((e: Error) => alive && setGeoNote(`3D model not drawn: ${e.message}`));
+      .catch((e: Error) => alive && setGeoNote(tr("3D model not drawn: {error}", { error: e.message })));
     return () => {
       alive = false;
     };
@@ -238,14 +243,14 @@ export function PackingStudio() {
   };
   const measure = async () => {
     if (!model) return;
-    setMeasuring("Measuring the 3D model…");
+    setMeasuring(tr("Measuring the 3D model…"));
     try {
       const { measureModel } = await import("../components/Viewer3D.tsx");
       const prepared = model.kind === "cad" && model.preview === "ready";
       const m = await measureModel(prepared ? `${fileUrl(model.id)}/preview` : fileUrl(model.id), model.fileName, prepared);
       const r = (v: number) => String(Math.round(v * 10) / 10);
       setPart((p) => ({ ...p, l: r(m.dims[0]), w: r(m.dims[1]), h: r(m.dims[2]) }));
-      setMeasuring(`Measured ${model.fileName}: ${num(m.dims[0], 1)} × ${num(m.dims[1], 1)} × ${num(m.dims[2], 1)} mm. Check the units and which side is up.`);
+      setMeasuring(tr("Measured {file}: {l} × {w} × {h} mm. Check the units and which side is up.", { file: model.fileName, l: num(m.dims[0], 1), w: num(m.dims[1], 1), h: num(m.dims[2], 1) }));
     } catch (e) {
       setMeasuring((e as Error).message);
     }
@@ -277,22 +282,23 @@ export function PackingStudio() {
     <div className="flex h-dvh flex-col bg-bg text-ink">
       {/* Top bar */}
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
-        <Link to="/packaging" className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-muted hover:bg-panel-2 hover:text-ink" title="Back to Ironline">
+        <Link to="/packaging" className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-muted hover:bg-panel-2 hover:text-ink" title={tr("Back to Ironline")}>
+          {/* i18n-ignore: product name */}
           <ArrowLeft className="h-4 w-4" /> Ironline
         </Link>
         <div className="h-6 w-px bg-line" />
         <Boxes className="h-5 w-5 text-accent" />
-        <span className="hidden font-semibold sm:inline">Packing studio</span>
-        <select aria-label="Part" value={itemId} onChange={(e) => setParams(e.target.value ? { item: e.target.value } : {})} className="ml-2 max-w-[260px] truncate rounded-lg bg-panel-2 px-2.5 py-1.5 text-sm ring-1 ring-line">
-          <option value="">Part typed by size</option>
+        <span className="hidden font-semibold sm:inline">{tr("Packing studio")}</span>
+        <select aria-label={tr("Part")} value={itemId} onChange={(e) => setParams(e.target.value ? { item: e.target.value } : {})} className="ml-2 max-w-[260px] truncate rounded-lg bg-panel-2 px-2.5 py-1.5 text-sm ring-1 ring-line">
+          <option value="">{tr("Part typed by size")}</option>
           {(parts.data ?? []).filter((p) => p.type !== "service").map((p) => (
             <option key={p.id} value={p.id}>{p.partNumber} · {p.description}</option>
           ))}
         </select>
         <div className="ml-auto flex items-center gap-2">
-          <Segmented value={study.objective ?? "cost"} onChange={(v) => set("objective", v)} options={[["cost", "Lowest cost"], ["loadout", "Most per truck"]]} label="Rank options by" />
-          <Segmented value={study.ignoreWeight ? "ignore" : "use"} onChange={(v) => set("ignoreWeight", v === "ignore")} options={[["use", "Weight limits on"], ["ignore", "Ignore weight"]]} label="Weight limits" />
-          <Link to="/packaging" className="hidden rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-panel-2 hover:text-ink md:inline">Library</Link>
+          <Segmented value={study.objective ?? "cost"} onChange={(v) => set("objective", v)} options={[["cost", tr("Lowest cost")], ["loadout", tr("Most per truck")]]} label={tr("Rank options by")} />
+          <Segmented value={study.ignoreWeight ? "ignore" : "use"} onChange={(v) => set("ignoreWeight", v === "ignore")} options={[["use", tr("Weight limits on")], ["ignore", tr("Ignore weight")]]} label={tr("Weight limits")} />
+          <Link to="/packaging" className="hidden rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-panel-2 hover:text-ink md:inline">{tr("Library")}</Link>
         </div>
       </header>
 
@@ -303,122 +309,121 @@ export function PackingStudio() {
             {(["configure", "results"] as const).map((k) => (
               <button key={k} type="button" aria-pressed={side === k} onClick={() => setSide(k)} className={cx("flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-medium", side === k ? "bg-accent text-accent-ink" : "bg-panel-2 text-muted hover:text-ink")}>
                 {k === "configure" ? <SlidersHorizontal className="h-4 w-4" /> : <BarChart3 className="h-4 w-4" />}
-                {k === "configure" ? "Configure" : "Results"}
+                {k === "configure" ? tr("Configure") : tr("Results")}
               </button>
             ))}
           </div>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 pb-3">
             {side === "configure" ? (
               <>
-                {!packPart && <p className="mx-1 rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn">Enter the part's length, width, height and weight to see packing options.</p>}
-                <Fold title="Part" {...sectionProps("part")}>
-                  {itemId && model && <Button onClick={measure} className="w-full"><Ruler className="h-4 w-4" /> Measure from the 3D model</Button>}
+                {!packPart && <p className="mx-1 rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn">{tr("Enter the part's length, width, height and weight to see packing options.")}</p>}
+                <Fold title={tr("Part")} {...sectionProps("part")}>
+                  {itemId && model && <Button onClick={measure} className="w-full"><Ruler className="h-4 w-4" /> {tr("Measure from the 3D model")}</Button>}
                   {measuring && <p className="text-xs text-muted">{measuring}</p>}
                   <div className="grid grid-cols-3 gap-2">
-                    <Num label="Length mm" value={part.l} onChange={(v) => setPart({ ...part, l: v })} />
-                    <Num label="Width mm" value={part.w} onChange={(v) => setPart({ ...part, w: v })} />
-                    <Num label="Height mm" value={part.h} onChange={(v) => setPart({ ...part, h: v })} />
+                    <Num label={tr("Length mm")} value={part.l} onChange={(v) => setPart({ ...part, l: v })} />
+                    <Num label={tr("Width mm")} value={part.w} onChange={(v) => setPart({ ...part, w: v })} />
+                    <Num label={tr("Height mm")} value={part.h} onChange={(v) => setPart({ ...part, h: v })} />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <Num label="Weight kg" value={part.weight} onChange={(v) => setPart({ ...part, weight: v })} step="0.001" />
-                    <Num label="Nest step mm" value={part.nestPitch} onChange={(v) => setPart({ ...part, nestPitch: v })} hint="Nested stacks only" />
+                    <Num label={tr("Weight kg")} value={part.weight} onChange={(v) => setPart({ ...part, weight: v })} step="0.001" />
+                    <Num label={tr("Nest step mm")} value={part.nestPitch} onChange={(v) => setPart({ ...part, nestPitch: v })} hint={tr("Nested stacks only")} />
                   </div>
-                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={part.upright} onChange={(e) => setPart({ ...part, upright: e.target.checked })} /> This side up (height stays vertical)</label>
-                  {spec && <p className="flex gap-2 rounded-lg bg-ok-soft px-3 py-2 text-xs"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ok" /><span>Saved for this part: <b>{spec.perBox} per {spec.container.code}</b>, {spec.boxesPerPallet} per pallet, {cost4(spec.costPerPart)} a part.</span></p>}
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={part.upright} onChange={(e) => setPart({ ...part, upright: e.target.checked })} /> {tr("This side up (height stays vertical)")}</label>
+                  {spec && <p className="flex gap-2 rounded-lg bg-ok-soft px-3 py-2 text-xs"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ok" /><span>{trJsx("Saved for this part: {box}, {perPallet} per pallet, {cost} a part.", { box: <b>{tr("{n} per {code}", { n: spec.perBox, code: spec.container.code })}</b>, perPallet: spec.boxesPerPallet, cost: cost4(spec.costPerPart) })}</span></p>}
                 </Fold>
-                <Fold title="Packing" {...sectionProps("pack")}>
+                <Fold title={tr("Packing")} {...sectionProps("pack")}>
                   <div className="space-y-1.5">
                     {METHODS.map(([k, l, d]) => (
                       <label key={k} className={cx("flex cursor-pointer gap-2 rounded-lg px-3 py-2 ring-1", study.method === k ? "bg-accent-soft ring-accent" : "ring-line hover:bg-panel-2")}>
                         <input type="radio" name="method" checked={study.method === k} onChange={() => set("method", k)} className="mt-1" />
-                        <span><span className="text-sm font-medium">{l}</span><span className="block text-xs text-muted">{d}</span></span>
+                        <span><span className="text-sm font-medium">{tr(l)}</span><span className="block text-xs text-muted">{tr(d)}</span></span>
                       </label>
                     ))}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <Num label="Clearance mm" value={String(study.margin)} onChange={(v) => set("margin", Number(v) || 0)} hint="Around each part" />
+                    <Num label={tr("Clearance mm")} value={String(study.margin)} onChange={(v) => set("margin", Number(v) || 0)} hint={tr("Around each part")} />
                     {study.method === "cells" ? (
-                      <Num label="Divider mm" value={String(study.dividerThickness)} onChange={(v) => set("dividerThickness", Number(v) || 0)} hint="Board between cells" />
+                      <Num label={tr("Divider mm")} value={String(study.dividerThickness)} onChange={(v) => set("dividerThickness", Number(v) || 0)} hint={tr("Board between cells")} />
                     ) : (
-                      <Num label="Layer pad mm" value={String(study.padThickness)} onChange={(v) => set("padThickness", Number(v) || 0)} hint="0 = no pads" />
+                      <Num label={tr("Layer pad mm")} value={String(study.padThickness)} onChange={(v) => set("padThickness", Number(v) || 0)} hint={tr("0 = no pads")} />
                     )}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <Num label="Pad board per m²" value={String(study.padCostPerM2)} onChange={(v) => set("padCostPerM2", Number(v) || 0)} />
-                    <Num label="Divider board per m²" value={String(study.dividerCostPerM2)} onChange={(v) => set("dividerCostPerM2", Number(v) || 0)} />
+                    <Num label={tr("Pad board per m²")} value={String(study.padCostPerM2)} onChange={(v) => set("padCostPerM2", Number(v) || 0)} />
+                    <Num label={tr("Divider board per m²")} value={String(study.dividerCostPerM2)} onChange={(v) => set("dividerCostPerM2", Number(v) || 0)} />
                   </div>
                 </Fold>
-                <Fold title="Limits" {...sectionProps("limits")}>
+                <Fold title={tr("Limits")} {...sectionProps("limits")}>
                   <div className="grid grid-cols-2 gap-2">
-                    <Num label="Lift limit kg" value={String(study.boxWeightCap)} onChange={(v) => set("boxWeightCap", Number(v) || 0)} hint="Cartons and totes; 0 = none" />
-                    <Num label="Stack safety ×" value={String(study.safetyFactor)} onChange={(v) => set("safetyFactor", Number(v) || 1)} hint="Carton strength" />
+                    <Num label={tr("Lift limit kg")} value={String(study.boxWeightCap)} onChange={(v) => set("boxWeightCap", Number(v) || 0)} hint={tr("Cartons and totes; 0 = none")} />
+                    <Num label={tr("Stack safety ×")} value={String(study.safetyFactor)} onChange={(v) => set("safetyFactor", Number(v) || 1)} hint={tr("Carton strength")} />
                   </div>
-                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!study.ignoreWeight} onChange={(e) => set("ignoreWeight", e.target.checked)} /> Ignore all weight limits</label>
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!study.ignoreWeight} onChange={(e) => set("ignoreWeight", e.target.checked)} /> {tr("Ignore all weight limits")}</label>
                 </Fold>
-                <Fold title="Shipping" {...sectionProps("ship")}>
-                  <Num label="Parts in this shipment" value={String(study.shipQty)} onChange={(v) => set("shipQty", Math.max(0, Math.floor(Number(v) || 0)))} hint="0 = cost a full truck" />
-                  <Field label="Freight priced">
+                <Fold title={tr("Shipping")} {...sectionProps("ship")}>
+                  <Num label={tr("Parts in this shipment")} value={String(study.shipQty)} onChange={(v) => set("shipQty", Math.max(0, Math.floor(Number(v) || 0)))} hint={tr("0 = cost a full truck")} />
+                  <Field label={tr("Freight priced")}>
                     <Select value={study.freightMode} onChange={(e) => set("freightMode", e.target.value as Study["freightMode"])}>
-                      <option value="pallet">Per pallet (part loads)</option>
-                      <option value="load">Per truck (full loads)</option>
+                      <option value="pallet">{tr("Per pallet (part loads)")}</option>
+                      <option value="load">{tr("Per truck (full loads)")}</option>
                     </Select>
                   </Field>
                   {study.freightMode === "pallet" ? (
-                    <Num label="Price per pallet" value={String(study.freightPerPallet)} onChange={(v) => set("freightPerPallet", Number(v) || 0)} />
+                    <Num label={tr("Price per pallet")} value={String(study.freightPerPallet)} onChange={(v) => set("freightPerPallet", Number(v) || 0)} />
                   ) : (
                     <div className="grid grid-cols-3 gap-2">
-                      <Num label="Fixed" value={String(study.freightFixed)} onChange={(v) => set("freightFixed", Number(v) || 0)} />
-                      <Num label="Per km" value={String(study.freightPerKm)} onChange={(v) => set("freightPerKm", Number(v) || 0)} />
-                      <Num label="km" value={String(study.distanceKm)} onChange={(v) => set("distanceKm", Number(v) || 0)} />
+                      <Num label={tr("Fixed")} value={String(study.freightFixed)} onChange={(v) => set("freightFixed", Number(v) || 0)} />
+                      <Num label={tr("Per km")} value={String(study.freightPerKm)} onChange={(v) => set("freightPerKm", Number(v) || 0)} />
+                      <Num label="km" /* i18n-ignore: unit */ value={String(study.distanceKm)} onChange={(v) => set("distanceKm", Number(v) || 0)} />
                     </div>
                   )}
-                  <Num label="Wrap per pallet" value={String(study.wrapCostPerPallet)} onChange={(v) => set("wrapCostPerPallet", Number(v) || 0)} />
-                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={study.stackPallets} onChange={(e) => set("stackPallets", e.target.checked)} /> Pallets may be stacked in the truck</label>
+                  <Num label={tr("Wrap per pallet")} value={String(study.wrapCostPerPallet)} onChange={(v) => set("wrapCostPerPallet", Number(v) || 0)} />
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={study.stackPallets} onChange={(e) => set("stackPallets", e.target.checked)} /> {tr("Pallets may be stacked in the truck")}</label>
                 </Fold>
-                <Fold title="Returnables" {...sectionProps("returnables")}>
+                <Fold title={tr("Returnables")} {...sectionProps("returnables")}>
                   {oneWay && returnable ? (
                     <Roi oneWay={oneWay} returnable={returnable} annualParts={study.annualParts} cycleDays={study.cycleDays} onAnnual={(v) => set("annualParts", v)} onCycle={(v) => set("cycleDays", v)} />
                   ) : (
-                    <p className="text-sm text-muted">Tick at least one returnable tote and one one-way container under Containers to compare them.</p>
+                    <p className="text-sm text-muted">{tr("Tick at least one returnable tote and one one-way container under Containers to compare them.")}</p>
                   )}
                 </Fold>
-                <Fold title="Containers, pallets and trucks" {...sectionProps("compare")}>
+                <Fold title={tr("Containers, pallets and trucks")} {...sectionProps("compare")}>
                   {(["containers", "pallets", "vehicles"] as const).map((k) => {
                     const kinds: PackAsset["kind"][] = k === "containers" ? ["carton", "tote", "crate"] : k === "pallets" ? ["pallet"] : ["vehicle"];
                     const list = active.filter((a) => kinds.includes(a.kind));
                     return (
                       <fieldset key={k}>
                         <legend className="mb-1 flex w-full items-center justify-between text-xs font-medium text-muted">
-                          <span>{k === "containers" ? "Containers" : k === "pallets" ? "Pallets" : "Trucks and containers"}</span>
+                          <span>{k === "containers" ? tr("Containers") : k === "pallets" ? tr("Pallets") : tr("Trucks and containers")}</span>
                           <span className="space-x-2">
-                            <button type="button" className="hover:text-accent" onClick={() => set(k, list.map((a) => a.id))}>All</button>
-                            <button type="button" className="hover:text-accent" onClick={() => set(k, [])}>None</button>
+                            <button type="button" className="hover:text-accent" onClick={() => set(k, list.map((a) => a.id))}>{tr("All")}</button>
+                            <button type="button" className="hover:text-accent" onClick={() => set(k, [])}>{tr("None")}</button>
                           </span>
                         </legend>
                         {list.map((a) => (
                           <label key={a.id} className="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-panel-2">
                             <input type="checkbox" checked={study[k].includes(a.id)} onChange={() => toggle(k, a.id)} />
                             <span className="num min-w-0 flex-1 truncate" title={a.name}>{a.code} <span className="text-muted">{a.name}</span></span>
-                            {a.returnable && <Badge tone="ok">Returnable</Badge>}
+                            {a.returnable && <Badge tone="ok">{tr("Returnable")}</Badge>}
                           </label>
                         ))}
                       </fieldset>
                     );
                   })}
                   <div className="rounded-lg bg-panel-2 p-2.5 text-xs text-muted">
-                    Made-to-size cartons: sides from
-                    <input aria-label="Smallest carton side, mm" type="number" min={50} value={study.winMin} onChange={(e) => set("winMin", Number(e.target.value) || 0)} className="num mx-1 w-16 rounded-md bg-panel px-1.5 py-0.5 ring-1 ring-line" />
-                    to
-                    <input aria-label="Largest carton side, mm" type="number" min={100} value={study.winMax} onChange={(e) => set("winMax", Number(e.target.value) || 0)} className="num mx-1 w-16 rounded-md bg-panel px-1.5 py-0.5 ring-1 ring-line" />
-                    mm
+                    {trJsx("Made-to-size cartons: sides from {min} to {max} mm", {
+                      min: <input aria-label={tr("Smallest carton side, mm")} type="number" min={50} value={study.winMin} onChange={(e) => set("winMin", Number(e.target.value) || 0)} className="num mx-1 w-16 rounded-md bg-panel px-1.5 py-0.5 ring-1 ring-line" />,
+                      max: <input aria-label={tr("Largest carton side, mm")} type="number" min={100} value={study.winMax} onChange={(e) => set("winMax", Number(e.target.value) || 0)} className="num mx-1 w-16 rounded-md bg-panel px-1.5 py-0.5 ring-1 ring-line" />,
+                    })}
                   </div>
-                  <Link to="/packaging" className="block text-sm text-accent hover:underline">Edit the library</Link>
+                  <Link to="/packaging" className="block text-sm text-accent hover:underline">{tr("Edit the library")}</Link>
                 </Fold>
               </>
             ) : sel ? (
-              <Results o={sel} study={study} part={packPart!} itemName={item.data ? `${item.data.partNumber} · ${item.data.description}` : "Part typed by size"} onReport={() => setReport(true)} onUse={itemId ? () => savePacking.mutate(true) : undefined} saving={savePacking.isPending} saved={savePacking.isSuccess} error={savePacking.error} />
+              <Results o={sel} study={study} part={packPart!} itemName={item.data ? `${item.data.partNumber} · ${item.data.description}` : tr("Part typed by size")} onReport={() => setReport(true)} onUse={itemId ? () => savePacking.mutate(true) : undefined} saving={savePacking.isPending} saved={savePacking.isSuccess} error={savePacking.error} />
             ) : (
-              <p className="px-2 py-8 text-center text-sm text-muted">No option yet. Fill in the part under Configure.</p>
+              <p className="px-2 py-8 text-center text-sm text-muted">{tr("No option yet. Fill in the part under Configure.")}</p>
             )}
           </div>
         </aside>
@@ -434,7 +439,7 @@ export function PackingStudio() {
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
               <Boxes className="h-12 w-12 text-accent" />
-              <p className="max-w-sm text-sm">{packPart ? "Nothing in the selection fits this part. Turn on larger containers under Containers, pallets and trucks." : "Choose a part at the top and enter its size and weight. The best way to pack it appears here in 3D."}</p>
+              <p className="max-w-sm text-sm">{packPart ? tr("Nothing in the selection fits this part. Turn on larger containers under Containers, pallets and trucks.") : tr("Choose a part at the top and enter its size and weight. The best way to pack it appears here in 3D.")}</p>
             </div>
           )}
           {sel && (
@@ -442,69 +447,69 @@ export function PackingStudio() {
               <div className="pointer-events-none absolute left-4 top-3 max-w-[70%]">
                 <div className="truncate text-base font-semibold">{sel.container.name}</div>
                 <div className="num text-sm text-muted">
-                  {mode === "box" && `Outside ${num(sel.outer.l, 0)} × ${num(sel.outer.w, 0)} × ${num(sel.outer.h, 0)} mm · ${sel.box.count} parts · fill ${num(sel.box.fill * 100, 0)}%`}
-                  {mode === "pallet" && `${sel.pallet.name} · ${sel.palletLoad.boxes} containers · ${num(sel.pallet.l, 0)} × ${num(sel.pallet.w, 0)} × ${num(sel.palletLoad.height, 0)} mm`}
-                  {mode === "truck" && `${sel.vehicle.name} · ${sel.load.pallets} pallets · ${num(sel.partsPerLoad, 0)} parts · ${num(truckFill(sel) * 100, 0)}% of the space`}
+                  {mode === "box" && tr("Outside {l} × {w} × {h} mm · {n} parts · fill {fill}%", { l: num(sel.outer.l, 0), w: num(sel.outer.w, 0), h: num(sel.outer.h, 0), n: sel.box.count, fill: num(sel.box.fill * 100, 0) })}
+                  {mode === "pallet" && tr("{pallet} · {n} containers · {l} × {w} × {h} mm", { pallet: sel.pallet.name, n: sel.palletLoad.boxes, l: num(sel.pallet.l, 0), w: num(sel.pallet.w, 0), h: num(sel.palletLoad.height, 0) })}
+                  {mode === "truck" && tr("{truck} · {pallets} pallets · {parts} parts · {fill}% of the space", { truck: sel.vehicle.name, pallets: sel.load.pallets, parts: num(sel.partsPerLoad, 0), fill: num(truckFill(sel) * 100, 0) })}
                 </div>
                 {geoNote && <div className="text-xs text-muted">{geoNote}</div>}
-                {mode === "box" && realParts && look.partGeometry && !drawsRealParts(sel, look) && <div className="text-xs text-warn">Too many parts to draw their real shape here; shown as blocks.</div>}
+                {mode === "box" && realParts && look.partGeometry && !drawsRealParts(sel, look) && <div className="text-xs text-warn">{tr("Too many parts to draw their real shape here; shown as blocks.")}</div>}
               </div>
               <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-end justify-between gap-2">
                 <div className="pointer-events-auto flex flex-wrap items-end gap-2">
-                <div className="flex overflow-hidden rounded-lg bg-panel shadow-panel ring-1 ring-line" role="tablist" aria-label="View">
+                <div className="flex overflow-hidden rounded-lg bg-panel shadow-panel ring-1 ring-line" role="tablist" aria-label={tr("View")}>
                   {(["box", "pallet", "truck"] as const).map((k) => (
                     <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)} className={cx("px-4 py-2 text-sm font-medium", mode === k ? "bg-accent text-accent-ink" : "hover:bg-panel-2")}>
-                      {k === "box" ? "Box" : k === "pallet" ? "Pallet" : "Truck"}
+                      {k === "box" ? tr("Box") : k === "pallet" ? tr("Pallet") : tr("Truck")}
                     </button>
                   ))}
                 </div>
                 {mode === "box" && (
                   <button type="button" aria-pressed={dunnage} onClick={() => setDunnage(!dunnage)} className="inline-flex items-center gap-1.5 rounded-lg bg-panel px-3 py-2 text-sm shadow-panel ring-1 ring-line hover:bg-panel-2">
-                    {dunnage ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />} {dunnage ? "Hide dividers" : "Show dividers"}
+                    {dunnage ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />} {dunnage ? tr("Hide dividers") : tr("Show dividers")}
                   </button>
                 )}
                 {mode !== "truck" && (
                   <label className="flex items-center gap-2 rounded-lg bg-panel px-3 py-2 text-sm shadow-panel ring-1 ring-line">
-                    Spread
+                    {tr("Spread")}
                     <input type="range" min={0} max={1} step={0.05} value={explode} onChange={(e) => setExplode(Number(e.target.value))} />
                   </label>
                 )}
                 {mode === "box" && model && (
-                  <button type="button" aria-pressed={realParts} onClick={() => setRealParts(!realParts)} title={realParts ? "Show parts as blocks" : "Show the real part shape"} className={cx("inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm shadow-panel ring-1 ring-line", realParts ? "bg-accent-soft text-accent" : "bg-panel hover:bg-panel-2")}>
-                    <Shapes className="h-4 w-4" /> {realParts ? "Real part" : "Blocks"}
+                  <button type="button" aria-pressed={realParts} onClick={() => setRealParts(!realParts)} title={realParts ? tr("Show parts as blocks") : tr("Show the real part shape")} className={cx("inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm shadow-panel ring-1 ring-line", realParts ? "bg-accent-soft text-accent" : "bg-panel hover:bg-panel-2")}>
+                    <Shapes className="h-4 w-4" /> {realParts ? tr("Real part") : tr("Blocks")}
                   </button>
                 )}
                 <div className="relative">
-                  <button type="button" aria-expanded={menu === "colors"} onClick={() => setMenu(menu === "colors" ? null : "colors")} className="inline-flex items-center gap-1.5 rounded-lg bg-panel px-3 py-2 text-sm shadow-panel ring-1 ring-line hover:bg-panel-2" title="Colours">
-                    <Palette className="h-4 w-4" /> Colours
+                  <button type="button" aria-expanded={menu === "colors"} onClick={() => setMenu(menu === "colors" ? null : "colors")} className="inline-flex items-center gap-1.5 rounded-lg bg-panel px-3 py-2 text-sm shadow-panel ring-1 ring-line hover:bg-panel-2" title={tr("Colours")}>
+                    <Palette className="h-4 w-4" /> {tr("Colours")}
                   </button>
                   {menu === "colors" && (
                     <div className="absolute bottom-full left-0 mb-2 w-56 space-y-2 rounded-lg bg-panel p-3 shadow-panel ring-1 ring-line">
                       {([["part", "Part"], ["board", "Dividers and pads"], ["container", "Container"]] as const).map(([k, l]) => (
                         <label key={k} className="flex items-center justify-between gap-2 text-sm">
-                          {l}
+                          {tr(l)}
                           <input type="color" value={colors[k]} onChange={(e) => setColors({ ...colors, [k]: e.target.value })} className="h-7 w-10 cursor-pointer rounded border-0 bg-transparent" />
                         </label>
                       ))}
-                      <button type="button" className="text-xs text-accent hover:underline" onClick={() => setColors({ part: "#3f7fe0", board: "#c7a06a", container: "#c9a36b" })}>Reset colours</button>
+                      <button type="button" className="text-xs text-accent hover:underline" onClick={() => setColors({ part: "#3f7fe0", board: "#c7a06a", container: "#c9a36b" })}>{tr("Reset colours")}</button>
                     </div>
                   )}
                 </div>
                 <div className="relative">
-                  <button type="button" aria-expanded={menu === "download"} onClick={() => setMenu(menu === "download" ? null : "download")} className="inline-flex items-center gap-1.5 rounded-lg bg-panel px-3 py-2 text-sm shadow-panel ring-1 ring-line hover:bg-panel-2" title="Download 3D">
+                  <button type="button" aria-expanded={menu === "download"} onClick={() => setMenu(menu === "download" ? null : "download")} className="inline-flex items-center gap-1.5 rounded-lg bg-panel px-3 py-2 text-sm shadow-panel ring-1 ring-line hover:bg-panel-2" title={tr("Download 3D")}>
                     <Download className="h-4 w-4" /> 3D
                   </button>
                   {menu === "download" && (
                     <div className="absolute bottom-full left-0 mb-2 w-60 rounded-lg bg-panel p-1 text-sm shadow-panel ring-1 ring-line">
-                      {model && <a href={fileUrl(model.id, true)} onClick={() => setMenu(null)} className="block rounded-md px-3 py-2 hover:bg-panel-2">Part model ({model.fileName.split(".").pop()?.toUpperCase()})</a>}
-                      <button type="button" onClick={() => download("stl")} className="block w-full rounded-md px-3 py-2 text-left hover:bg-panel-2">This {mode === "box" ? "box" : mode} as STL</button>
-                      <button type="button" onClick={() => download("glb")} className="block w-full rounded-md px-3 py-2 text-left hover:bg-panel-2">This {mode === "box" ? "box" : mode} as GLB (with colours)</button>
+                      {model && <a href={fileUrl(model.id, true)} onClick={() => setMenu(null)} className="block rounded-md px-3 py-2 hover:bg-panel-2">{tr("Part model ({format})", { format: model.fileName.split(".").pop()?.toUpperCase() })}</a>}
+                      <button type="button" onClick={() => download("stl")} className="block w-full rounded-md px-3 py-2 text-left hover:bg-panel-2">{mode === "box" ? tr("This box as STL") : mode === "pallet" ? tr("This pallet as STL") : tr("This truck as STL")}</button>
+                      <button type="button" onClick={() => download("glb")} className="block w-full rounded-md px-3 py-2 text-left hover:bg-panel-2">{mode === "box" ? tr("This box as GLB (with colours)") : mode === "pallet" ? tr("This pallet as GLB (with colours)") : tr("This truck as GLB (with colours)")}</button>
                     </div>
                   )}
                 </div>
                 </div>
                 <div className="shrink-0 rounded-lg bg-accent px-3 py-1.5 text-right text-accent-ink shadow-panel">
-                  <div className="text-[11px] opacity-85">Cost per part</div>
+                  <div className="text-[11px] opacity-85">{tr("Cost per part")}</div>
                   <div className="num text-lg font-semibold leading-tight">{cost4(sel.rankCost)}</div>
                 </div>
               </div>
@@ -517,12 +522,12 @@ export function PackingStudio() {
         <aside className="flex min-h-0 flex-col border-l border-line bg-panel max-lg:min-h-[85dvh]">
           <div className="shrink-0 space-y-2 border-b border-line p-3">
             <div className="flex items-baseline justify-between">
-              <h2 className="text-base font-semibold">Packaging options</h2>
-              <span className="text-xs text-muted">{options.length} · {study.objective === "loadout" ? "most per truck first" : "cheapest first"}</span>
+              <h2 className="text-base font-semibold">{tr("Packaging options")}</h2>
+              <span className="text-xs text-muted">{options.length} · {study.objective === "loadout" ? tr("most per truck first") : tr("cheapest first")}</span>
             </div>
-            <Button onClick={runFit} disabled={!packPart || !study.pallets.length || !study.vehicles.length} className="w-full"><Sparkles className="h-4 w-4" /> Find best carton size</Button>
+            <Button onClick={runFit} disabled={!packPart || !study.pallets.length || !study.vehicles.length} className="w-full"><Sparkles className="h-4 w-4" /> {tr("Find best carton size")}</Button>
           </div>
-          <ul className="min-h-0 flex-1 overflow-y-auto" aria-label="Packing options">
+          <ul className="min-h-0 flex-1 overflow-y-auto" aria-label={tr("Packing options")}>
             {options.slice(0, 100).map((o, i) => {
               const k = keyOf(o);
               const on = sel && keyOf(sel) === k;
@@ -531,26 +536,26 @@ export function PackingStudio() {
                   <button type="button" aria-pressed={!!on} onClick={() => setSelKey(k)} className={cx("w-full px-3 py-2 text-left", on ? "bg-accent-soft" : "hover:bg-panel-2")}>
                     <div className="flex items-center gap-1.5">
                       <span className={cx("min-w-0 flex-1 truncate text-sm font-semibold", on ? "text-accent" : "")} title={o.container.name}>{o.container.name.split(" · ")[0]}</span>
-                      {o.container.id.startsWith("fit-") && <Badge tone="accent">Made to size</Badge>}
-                      {o.container.returnable && <Badge tone="ok">Returnable</Badge>}
-                      {i < 3 && <Award className={cx("h-4 w-4 shrink-0", medal[i])} aria-label={["Best", "Second", "Third"][i]} />}
+                      {o.container.id.startsWith("fit-") && <Badge tone="accent">{tr("Made to size")}</Badge>}
+                      {o.container.returnable && <Badge tone="ok">{tr("Returnable")}</Badge>}
+                      {i < 3 && <Award className={cx("h-4 w-4 shrink-0", medal[i])} aria-label={[tr("Best"), tr("Second"), tr("Third")][i]} />}
                     </div>
-                    <dl className="num mt-1 grid grid-cols-[1fr_auto] gap-x-3 text-xs">
-                      <dt className="text-muted">Outside</dt><dd className="text-right">{num(o.outer.l, 0)} × {num(o.outer.w, 0)} × {num(o.outer.h, 0)} mm</dd>
-                      <dt className="text-muted">Cost per part</dt><dd className="text-right font-semibold">{cost4(o.rankCost)}</dd>
-                      <dt className="text-muted">Per container (per truck)</dt><dd className="text-right">{num(o.box.count, 0)} ({num(o.partsPerLoad, 0)})</dd>
-                      <dt className="text-muted">Pallet</dt><dd className="text-right">{o.pallet.name.split(" · ")[0]}</dd>
+                    <dl className="num mt-1 grid grid-cols-[1fr_auto] gap-x-3 text-xs">{/* i18n-ignore: mm is a unit */}
+                      <dt className="text-muted">{tr("Outside size")}</dt><dd className="text-right">{num(o.outer.l, 0)} × {num(o.outer.w, 0)} × {num(o.outer.h, 0)} mm</dd>
+                      <dt className="text-muted">{tr("Cost per part")}</dt><dd className="text-right font-semibold">{cost4(o.rankCost)}</dd>
+                      <dt className="text-muted">{tr("Per container (per truck)")}</dt><dd className="text-right">{num(o.box.count, 0)} ({num(o.partsPerLoad, 0)})</dd>
+                      <dt className="text-muted">{tr("Pallet")}</dt><dd className="text-right">{o.pallet.name.split(" · ")[0]}</dd>
                     </dl>
                   </button>
                 </li>
               );
             })}
-            {!options.length && <li className="px-3 py-8 text-center text-sm text-muted">{packPart ? "Nothing fits. Turn on more containers." : "Enter the part size to see options."}</li>}
+            {!options.length && <li className="px-3 py-8 text-center text-sm text-muted">{packPart ? tr("Nothing fits. Turn on more containers.") : tr("Enter the part size to see options.")}</li>}
           </ul>
           <div className="shrink-0 border-t border-line">
             <div className="flex items-center justify-between px-3 pt-2 text-xs font-medium text-muted">
-              <span>Pallets</span>
-              {palletFilter && <button type="button" className="text-accent hover:underline" onClick={() => setPalletFilter(null)}>Show all</button>}
+              <span>{tr("Pallets")}</span>
+              {palletFilter && <button type="button" className="text-accent hover:underline" onClick={() => setPalletFilter(null)}>{tr("Show all")}</button>}
             </div>
             <ul className="max-h-32 overflow-y-auto px-1.5 py-1">
               {selectedPallets.map((p) => (
@@ -621,69 +626,86 @@ function Results({ o, study, part, itemName, onReport, onUse, saving, saved, err
         <div className="text-lg font-semibold leading-snug">{o.container.name.split(" · ")[0]}</div>
       </div>
       <div className="grid grid-cols-2 gap-1.5">
-        <Button onClick={onReport}><FileText className="h-4 w-4" /> Report</Button>
-        {onUse ? <Button variant="primary" onClick={onUse} disabled={saving}><Check className="h-4 w-4" /> {saved ? "Saved" : "Use for part"}</Button> : <span />}
+        <Button onClick={onReport}><FileText className="h-4 w-4" /> {tr("Report")}</Button>
+        {onUse ? <Button variant="primary" onClick={onUse} disabled={saving}><Check className="h-4 w-4" /> {saved ? tr("Saved") : tr("Use for part")}</Button> : <span />}
       </div>
       <ErrorNote error={error} />
       <div className="rounded-lg bg-accent-soft px-3 py-2">
-        <div className="text-xs text-muted">{o.shipment ? `Cost per part, shipping ${num(o.shipment.qty, 0)}` : "Cost per part, full truck"}</div>
+        <div className="text-xs text-muted">{o.shipment ? tr("Cost per part, shipping {n}", { n: num(o.shipment.qty, 0) }) : tr("Cost per part, full truck")}</div>
         <div className="num text-2xl font-semibold">{cost4(o.rankCost)}</div>
       </div>
-      <h3 className="pt-1 text-sm font-semibold">Container</h3>
+      <h3 className="pt-1 text-sm font-semibold">{tr("Container")}</h3>
       <dl>
-        <Row k="Outside" v={mm(o.outer)} />
-        <Row k="Inside" v={mm(o.container)} />
-        {grade && <Row k="Board" v={grade.label} />}
-        {grade && <Row k="Crush strength" v={`${num(strengthKg, 0)} kg`} />}
-        <Row k="Empty weight" v={`${num(o.container.tare, 2)} kg`} />
-        {o.container.maxLoad > 0 && <Row k="Capacity" v={`${num(o.container.maxLoad, 0)} kg`} />}
-        <Row k="Price" v={o.container.returnable ? `${money(o.container.cost)} (${money(o.container.tripCost)} a trip)` : money(o.container.cost)} />
-        <Row k="Parts" v={`${o.box.count} (${o.box.perLayer} × ${o.box.layers}${o.box.perStack > 1 ? ` × ${o.box.perStack}` : ""})`} />
-        <Row k="Turned" v={o.box.vertical === "h" ? "Standing on its base" : o.box.vertical === "w" ? "On its side" : "On its end"} />
-        <Row k="Fill" v={`${num(o.box.fill * 100, 1)}%`} />
-        <Row k="Parts weight" v={`${num(o.box.count * part.weight, 2)} kg`} />
-        <Row k="Weight full" v={`${num(o.boxGross, 2)} kg`} />
-        <Row k="Load on the bottom one" v={`${num(bottomLoadKg(o), 1)} kg`} />
+        <Row k={tr("Outside size")} v={mm(o.outer)} />
+        <Row k={tr("Inside")} v={mm(o.container)} />
+        {grade && <Row k={tr("Board")} v={tr(grade.label)} />}
+        {grade && <Row k={tr("Crush strength")} v={`${num(strengthKg, 0)} kg`} />}
+        <Row k={tr("Empty weight")} v={`${num(o.container.tare, 2)} kg`} />
+        {o.container.maxLoad > 0 && <Row k={tr("Capacity")} v={`${num(o.container.maxLoad, 0)} kg`} />}
+        <Row k={tr("Price")} v={o.container.returnable ? tr("{price} ({trip} a trip)", { price: money(o.container.cost), trip: money(o.container.tripCost) }) : money(o.container.cost)} />
+        <Row k={tr("Parts")} v={`${o.box.count} (${o.box.perLayer} × ${o.box.layers}${o.box.perStack > 1 ? ` × ${o.box.perStack}` : ""})`} />
+        <Row k={tr("Turned")} v={o.box.vertical === "h" ? tr("Standing on its base") : o.box.vertical === "w" ? tr("On its side") : tr("On its end")} />
+        <Row k={tr("Fill")} v={`${num(o.box.fill * 100, 1)}%`} />
+        <Row k={tr("Parts weight")} v={`${num(o.box.count * part.weight, 2)} kg`} />
+        <Row k={tr("Weight full")} v={`${num(o.boxGross, 2)} kg`} />
+        <Row k={tr("Load on the bottom one")} v={`${num(bottomLoadKg(o), 1)} kg`} />
       </dl>
-      <h3 className="pt-1 text-sm font-semibold">Pallet</h3>
+      <h3 className="pt-1 text-sm font-semibold">{tr("Pallet")}</h3>
       <dl>
-        <Row k="Pallet" v={o.pallet.name} />
-        <Row k="Containers a layer" v={o.palletLoad.perLayer} />
-        <Row k="Layers" v={o.palletLoad.layers} />
-        <Row k="Containers" v={o.palletLoad.boxes} />
-        <Row k="Parts" v={num(o.partsPerPallet, 0)} />
-        <Row k="Load size" v={`${num(o.pallet.l, 0)} × ${num(o.pallet.w, 0)} × ${num(o.palletLoad.height, 0)} mm`} />
-        <Row k="Weight loaded" v={`${num(o.palletLoad.gross, 0)} kg`} />
-        <Row k="Limited by" v={LIMIT_LABEL[o.palletLoad.limitedBy]} />
+        <Row k={tr("Pallet")} v={o.pallet.name} />
+        <Row k={tr("Containers a layer")} v={o.palletLoad.perLayer} />
+        <Row k={tr("Layers")} v={o.palletLoad.layers} />
+        <Row k={tr("Containers")} v={o.palletLoad.boxes} />
+        <Row k={tr("Parts")} v={num(o.partsPerPallet, 0)} />
+        <Row k={tr("Load size")} v={`${num(o.pallet.l, 0)} × ${num(o.pallet.w, 0)} × ${num(o.palletLoad.height, 0)} mm`} />
+        <Row k={tr("Weight loaded")} v={`${num(o.palletLoad.gross, 0)} kg`} />
+        <Row k={tr("Limited by")} v={tr(LIMIT_LABEL[o.palletLoad.limitedBy] ?? o.palletLoad.limitedBy)} />
       </dl>
-      <h3 className="pt-1 text-sm font-semibold">Truck</h3>
+      <h3 className="pt-1 text-sm font-semibold">{tr("Truck")}</h3>
       <dl>
-        <Row k="Truck" v={o.vehicle.name} />
-        <Row k="Inside" v={mm(o.vehicle)} />
-        <Row k="Pallets" v={`${o.load.pallets} (${o.load.perFloor} on the floor${o.load.tiers > 1 ? ` × ${o.load.tiers}` : ""})`} />
-        <Row k="Containers" v={num(o.palletLoad.boxes * o.load.pallets, 0)} />
-        <Row k="Parts" v={num(o.partsPerLoad, 0)} />
-        <Row k="Space used" v={`${num(truckFill(o) * 100, 0)}%`} />
-        <Row k="Cargo weight" v={`${num(o.palletLoad.gross * o.load.pallets, 0)} kg`} />
+        <Row k={tr("Truck")} v={o.vehicle.name} />
+        <Row k={tr("Inside")} v={mm(o.vehicle)} />
+        <Row k={tr("Pallets")} v={o.load.tiers > 1 ? tr("{n} ({floor} on the floor × {tiers})", { n: o.load.pallets, floor: o.load.perFloor, tiers: o.load.tiers }) : tr("{n} ({floor} on the floor)", { n: o.load.pallets, floor: o.load.perFloor })} />
+        <Row k={tr("Containers")} v={num(o.palletLoad.boxes * o.load.pallets, 0)} />
+        <Row k={tr("Parts")} v={num(o.partsPerLoad, 0)} />
+        <Row k={tr("Space used")} v={`${num(truckFill(o) * 100, 0)}%`} />
+        <Row k={tr("Cargo weight")} v={`${num(o.palletLoad.gross * o.load.pallets, 0)} kg`} />
       </dl>
-      <h3 className="pt-1 text-sm font-semibold">Cost per part on a full truck</h3>
+      <h3 className="pt-1 text-sm font-semibold">{tr("Cost per part on a full truck")}</h3>
       <dl>
-        <Row k={o.container.returnable ? "Container trips and wear" : "Container"} v={cost4(o.perPart.container)} />
-        <Row k="Pads and dividers" v={cost4(o.perPart.dunnage)} />
-        <Row k="Pallet and wrap" v={cost4(o.perPart.pallet)} />
-        <Row k="Freight" v={cost4(o.perPart.freight)} />
-        <Row k="Total" v={<b>{cost4(o.perPart.total)}</b>} />
+        <Row k={o.container.returnable ? tr("Container trips and wear") : tr("Container")} v={cost4(o.perPart.container)} />
+        <Row k={tr("Pads and dividers")} v={cost4(o.perPart.dunnage)} />
+        <Row k={tr("Pallet and wrap")} v={cost4(o.perPart.pallet)} />
+        <Row k={tr("Freight")} v={cost4(o.perPart.freight)} />
+        <Row k={tr("Total")} v={<b>{cost4(o.perPart.total)}</b>} />
       </dl>
-      <h3 className="pt-1 text-sm font-semibold">Packing instruction</h3>
+      <h3 className="pt-1 text-sm font-semibold">{tr("Packing instruction")}</h3>
       <p className="text-sm text-muted">{instruction(o, study.method)}</p>
     </div>
   );
 }
 
 function instruction(o: PackOption, method: PackSettings["method"]) {
-  const turn = o.box.vertical === "h" ? "standing on its base" : o.box.vertical === "w" ? "on its side" : "on its end";
-  const how = method === "cells" ? `one part per cell, ${o.box.perLayer} cells` : method === "nest" ? `${o.box.perLayer} stacks of ${o.box.perStack} nested parts` : `${o.box.perLayer} a layer, ${o.box.layers} ${o.box.layers === 1 ? "layer" : "layers"}${o.box.pads ? " with a pad between layers" : ""}`;
-  return `Pack ${o.box.count} parts ${turn} in ${o.container.name.split(" · ")[0]} (${how}), about ${num(o.boxGross, 1)} kg full. Put ${o.palletLoad.boxes} on a ${o.pallet.name.split(" · ")[0]} pallet, ${o.palletLoad.perLayer} a layer, ${num(o.palletLoad.height, 0)} mm tall.`;
+  const turn = o.box.vertical === "h" ? tr("standing on its base") : o.box.vertical === "w" ? tr("on its side") : tr("on its end");
+  const how =
+    method === "cells"
+      ? tr("one part per cell, {n} cells", { n: o.box.perLayer })
+      : method === "nest"
+        ? tr("{n} stacks of {per} nested parts", { n: o.box.perLayer, per: o.box.perStack })
+        : o.box.pads
+          ? trn(o.box.layers, "{per} a layer, {n} layer with a pad between layers", "{per} a layer, {n} layers with a pad between layers", { per: o.box.perLayer })
+          : trn(o.box.layers, "{per} a layer, {n} layer", "{per} a layer, {n} layers", { per: o.box.perLayer });
+  return tr("Pack {count} parts {turn} in {container} ({how}), about {kg} kg full. Put {boxes} on a {pallet} pallet, {perLayer} a layer, {height} mm tall.", {
+    count: o.box.count,
+    turn,
+    container: o.container.name.split(" · ")[0],
+    how,
+    kg: num(o.boxGross, 1),
+    boxes: o.palletLoad.boxes,
+    pallet: o.pallet.name.split(" · ")[0],
+    perLayer: o.palletLoad.perLayer,
+    height: num(o.palletLoad.height, 0),
+  });
 }
 
 function Roi({ oneWay, returnable, annualParts, cycleDays, onAnnual, onCycle }: { oneWay: PackOption; returnable: PackOption; annualParts: number; cycleDays: number; onAnnual: (v: number) => void; onCycle: (v: number) => void }) {
@@ -698,18 +720,23 @@ function Roi({ oneWay, returnable, annualParts, cycleDays, onAnnual, onCycle }: 
   return (
     <div className="space-y-3">
       <div className="space-y-2">
-        <Num label="Parts a year" value={String(annualParts)} onChange={(v) => onAnnual(Math.max(0, Number(v) || 0))} />
-        <Num label="Days a container is away" value={String(cycleDays)} onChange={(v) => onCycle(Math.max(1, Number(v) || 1))} hint="Out, unload, and back" />
+        <Num label={tr("Parts a year")} value={String(annualParts)} onChange={(v) => onAnnual(Math.max(0, Number(v) || 0))} />
+        <Num label={tr("Days a container is away")} value={String(cycleDays)} onChange={(v) => onCycle(Math.max(1, Number(v) || 1))} hint={tr("Out, unload, and back")} />
       </div>
       <div className="space-y-2 text-sm">
         <p className="text-muted">
-          Best one-way: <b className="text-ink">{oneWay.container.name.split(" · ")[0]}</b> at {cost4(oneWay.perPart.total)} a part. Best returnable: <b className="text-ink">{returnable.container.name.split(" · ")[0]}</b> at {cost4(returnable.perPart.total - returnable.perPart.capital)} a part to run, before buying the fleet.
+          {trJsx("Best one-way: {oneWay} at {oneCost} a part. Best returnable: {returnable} at {runCost} a part to run, before buying the fleet.", {
+            oneWay: <b className="text-ink">{oneWay.container.name.split(" · ")[0]}</b>,
+            oneCost: cost4(oneWay.perPart.total),
+            returnable: <b className="text-ink">{returnable.container.name.split(" · ")[0]}</b>,
+            runCost: cost4(returnable.perPart.total - returnable.perPart.capital),
+          })}
         </p>
         <div className="grid grid-cols-2 gap-2">
-          <MiniStat label="Fleet needed" value={`${num(r.fleet, 0)}`} />
-          <MiniStat label="Fleet cost" value={money(r.capital, 0)} />
-          <MiniStat label="Saving a year" value={money(r.annualSaving, 0)} tone={r.annualSaving > 0 ? "ok" : "bad"} />
-          <MiniStat label="Pays back in" value={r.breakEvenMonths == null ? "Never" : `${num(r.breakEvenMonths, 1)} months`} tone={r.breakEvenMonths == null ? "bad" : r.breakEvenMonths <= 12 ? "ok" : undefined} />
+          <MiniStat label={tr("Fleet needed")} value={`${num(r.fleet, 0)}`} />
+          <MiniStat label={tr("Fleet cost")} value={money(r.capital, 0)} />
+          <MiniStat label={tr("Saving a year")} value={money(r.annualSaving, 0)} tone={r.annualSaving > 0 ? "ok" : "bad"} />
+          <MiniStat label={tr("Pays back in")} value={r.breakEvenMonths == null ? tr("Never") : tr("{n} months", { n: num(r.breakEvenMonths, 1) })} tone={r.breakEvenMonths == null ? "bad" : r.breakEvenMonths <= 12 ? "ok" : undefined} />
         </div>
       </div>
     </div>
@@ -754,7 +781,7 @@ type SectionLook = { color: string; edges: boolean };
  * download it as a PDF file. The pictures are drawn from the real part model when there is one.
  */
 function ReportModal({ o, item, part, study, look, onClose }: { o: PackOption; item: ItemDetail | null; part: PackPart; study: Study; look: PackLook; onClose: () => void }) {
-  const [title, setTitle] = useState(item ? `Packing for ${item.partNumber}` : "Packing study");
+  const [title, setTitle] = useState(item ? tr("Packing for {part}", { part: item.partNumber }) : tr("Packing study"));
   const [notes, setNotes] = useState("");
   const [background, setBackground] = useState("#ffffff");
   const [include, setInclude] = useState<Record<ReportSection | "costs", boolean>>({ part: true, box: true, pallet: true, truck: true, costs: true });
@@ -814,46 +841,46 @@ function ReportModal({ o, item, part, study, look, onClose }: { o: PackOption; i
   const grade = BOARD_GRADES.find((g) => g.key === o.container.grade);
   const facts: Record<ReportSection, string[][]> = {
     part: [
-      ["Part", item ? `${item.partNumber} rev ${item.revision}` : "Entered by size"],
-      ["Size", `${part.l} × ${part.w} × ${part.h} mm`],
-      ["Weight", `${part.weight} kg`],
-      ["Packing cost per part", cost4(o.perPart.container + o.perPart.dunnage + o.perPart.pallet)],
-      ["Freight per part", cost4(o.perPart.freight)],
-      ["Total per part", cost4(o.perPart.total)],
+      [tr("Part"), item ? tr("{part} rev {rev}", { part: item.partNumber, rev: item.revision }) : tr("Entered by size")],
+      [tr("Size"), `${part.l} × ${part.w} × ${part.h} mm`],
+      [tr("Weight"), `${num(part.weight, 3)} kg`],
+      [tr("Packing cost per part"), cost4(o.perPart.container + o.perPart.dunnage + o.perPart.pallet)],
+      [tr("Freight per part"), cost4(o.perPart.freight)],
+      [tr("Total per part"), cost4(o.perPart.total)],
     ],
     box: [
-      ["Container", o.container.name],
-      ["Outside", `${num(o.outer.l, 0)} × ${num(o.outer.w, 0)} × ${num(o.outer.h, 0)} mm`],
-      ["Inside", `${num(o.container.l, 0)} × ${num(o.container.w, 0)} × ${num(o.container.h, 0)} mm`],
-      ...(grade ? [["Board", grade.label], ["Crush strength", `${num(cartonStrengthN(o.outer, grade) / 9.81, 0)} kg`]] : []),
-      ["Price", money(o.container.cost)],
-      ["Parts per container", `${o.box.count} (${o.box.perLayer} × ${o.box.layers}${o.box.perStack > 1 ? ` × ${o.box.perStack}` : ""})`],
-      ["Pads / dividers", o.box.pads ? `${o.box.pads} pads` : o.box.dividerM2 ? `${num(o.box.dividerM2, 2)} m² dividers` : "None"],
-      ["Weight full", `${num(o.boxGross, 1)} kg`],
-      ["Load on the bottom one", `${num(bottomLoadKg(o), 1)} kg`],
+      [tr("Container"), o.container.name],
+      [tr("Outside size"), `${num(o.outer.l, 0)} × ${num(o.outer.w, 0)} × ${num(o.outer.h, 0)} mm`],
+      [tr("Inside"), `${num(o.container.l, 0)} × ${num(o.container.w, 0)} × ${num(o.container.h, 0)} mm`],
+      ...(grade ? [[tr("Board"), tr(grade.label)], [tr("Crush strength"), `${num(cartonStrengthN(o.outer, grade) / 9.81, 0)} kg`]] : []),
+      [tr("Price"), money(o.container.cost)],
+      [tr("Parts per container"), `${o.box.count} (${o.box.perLayer} × ${o.box.layers}${o.box.perStack > 1 ? ` × ${o.box.perStack}` : ""})`],
+      [tr("Pads / dividers"), o.box.pads ? tr("{n} pads", { n: o.box.pads }) : o.box.dividerM2 ? tr("{area} m² dividers", { area: num(o.box.dividerM2, 2) }) : tr("None")],
+      [tr("Weight full"), `${num(o.boxGross, 1)} kg`],
+      [tr("Load on the bottom one"), `${num(bottomLoadKg(o), 1)} kg`],
     ],
     pallet: [
-      ["Pallet", o.pallet.name],
-      ["Containers per pallet", `${o.palletLoad.boxes} (${o.palletLoad.perLayer} × ${o.palletLoad.layers})`],
-      ["Parts per pallet", num(o.partsPerPallet, 0)],
-      ["Load size", `${num(o.pallet.l, 0)} × ${num(o.pallet.w, 0)} × ${num(o.palletLoad.height, 0)} mm`],
-      ["Weight loaded", `${num(o.palletLoad.gross, 0)} kg`],
+      [tr("Pallet"), o.pallet.name],
+      [tr("Containers per pallet"), `${o.palletLoad.boxes} (${o.palletLoad.perLayer} × ${o.palletLoad.layers})`],
+      [tr("Parts per pallet"), num(o.partsPerPallet, 0)],
+      [tr("Load size"), `${num(o.pallet.l, 0)} × ${num(o.pallet.w, 0)} × ${num(o.palletLoad.height, 0)} mm`],
+      [tr("Weight loaded"), `${num(o.palletLoad.gross, 0)} kg`],
     ],
     truck: [
-      ["Truck", o.vehicle.name],
-      ["Pallets", String(o.load.pallets)],
-      ["Containers", num(o.palletLoad.boxes * o.load.pallets, 0)],
-      ["Parts", num(o.partsPerLoad, 0)],
-      ["Space used", `${num(truckFill(o) * 100, 0)}%`],
-      ["Cargo weight", `${num(o.palletLoad.gross * o.load.pallets, 0)} kg`],
+      [tr("Truck"), o.vehicle.name],
+      [tr("Pallets"), String(o.load.pallets)],
+      [tr("Containers"), num(o.palletLoad.boxes * o.load.pallets, 0)],
+      [tr("Parts"), num(o.partsPerLoad, 0)],
+      [tr("Space used"), `${num(truckFill(o) * 100, 0)}%`],
+      [tr("Cargo weight"), `${num(o.palletLoad.gross * o.load.pallets, 0)} kg`],
     ],
   };
-  const sub = `${item ? `${item.partNumber} rev ${item.revision} · ${item.description}` : "Part entered by size"} · ${new Date().toLocaleDateString()}`;
+  const sub = `${item ? `${tr("{part} rev {rev}", { part: item.partNumber, rev: item.revision })} · ${item.description}` : tr("Part entered by size")} · ${new Date().toLocaleDateString(locale())}`;
   const sections: { key: ReportSection; heading: string; main: string; small: [string, string][] }[] = [
-    { key: "part", heading: "Part", main: "part", small: [] },
-    { key: "box", heading: `Container · ${o.container.name}`, main: "boxIso", small: [["boxFront", "Front"], ["boxSide", "Side"], ["boxTop", "Top"]] },
-    { key: "pallet", heading: "Pallet", main: "palletIso", small: [["palletSide", "Side"], ["palletTop", "Top"]] },
-    { key: "truck", heading: "Truck", main: "truckIso", small: [] },
+    { key: "part", heading: tr("Part"), main: "part", small: [] },
+    { key: "box", heading: tr("Container · {name}", { name: o.container.name }), main: "boxIso", small: [["boxFront", tr("Front")], ["boxSide", tr("Side")], ["boxTop", tr("Top")]] },
+    { key: "pallet", heading: tr("Pallet"), main: "palletIso", small: [["palletSide", tr("Side")], ["palletTop", tr("Top")]] },
+    { key: "truck", heading: tr("Truck"), main: "truckIso", small: [] },
   ];
   const shown = sections.filter((x) => include[x.key]);
 
@@ -864,16 +891,16 @@ function ReportModal({ o, item, part, study, look, onClose }: { o: PackOption; i
     const table = (rows: string[][]) => `<table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>`;
     const img = (k: string, cap = "") => (pics[k] ? `<figure><img src="${pics[k]}" alt="">${cap ? `<figcaption>${esc(cap)}</figcaption>` : ""}</figure>` : "");
     const costs = include.costs
-      ? `<div class="sec"><h2>Cost of a full truckload</h2><table><tr><th>Line</th><th class="r">Qty</th><th class="r">Each</th><th class="r">Cost</th></tr>${lines.rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="r">${esc(r.qty)}</td><td class="r">${esc(r.each)}</td><td class="r">${esc(money(r.total))}</td></tr>`).join("")}<tr class="tot"><td>Cost per truckload</td><td></td><td></td><td class="r">${esc(money(lines.total))}</td></tr></table></div>`
+      ? `<div class="sec"><h2>${esc(tr("Cost of a full truckload"))}</h2><table><tr><th>${esc(tr("Line"))}</th><th class="r">${esc(tr("Qty"))}</th><th class="r">${esc(tr("Each"))}</th><th class="r">${esc(tr("Cost"))}</th></tr>${lines.rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="r">${esc(r.qty)}</td><td class="r">${esc(r.each)}</td><td class="r">${esc(money(r.total))}</td></tr>`).join("")}<tr class="tot"><td>${esc(tr("Cost per truckload"))}</td><td></td><td></td><td class="r">${esc(money(lines.total))}</td></tr></table></div>`
       : "";
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+    w.document.write(`<!doctype html><html lang="${locale().slice(0, 2)}"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>@page{size:A4;margin:12mm}body{font:11.5px system-ui,sans-serif;color:#111;margin:0}h1{font-size:19px;margin:0}h2{font-size:13px;margin:12px 0 4px;padding-top:8px;border-top:1px solid #ccc}.m{color:#555}.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px}table{width:100%;border-collapse:collapse}th,td{padding:3px 5px;border-bottom:1px solid #e3e3e3;text-align:left}th{color:#555;font-weight:500}td.r,th.r{text-align:right}figure{margin:0}img{width:100%;border:1px solid #e3e3e3;border-radius:4px}figcaption{text-align:center;color:#666;font-size:10px}.tot td{font-weight:700}.notes{white-space:pre-wrap;border:1px solid #ddd;border-radius:4px;padding:6px}.sec{break-inside:avoid}</style></head><body>
 <h1>${esc(title)}</h1><div class="m">${esc(sub)}</div>
 ${shown.map((x) => `<div class="sec"><h2>${esc(x.heading)}</h2><div class="g2">${table(facts[x.key])}${img(x.main)}</div>${x.small.length ? `<div class="g3">${x.small.map(([k, c]) => img(k, c)).join("")}</div>` : ""}</div>`).join("")}
 ${costs}
-<div class="sec"><h2>Packing instruction</h2><p>${esc(instruction(o, study.method))}</p></div>
-${notes.trim() ? `<div class="sec"><h2>Notes</h2><div class="notes">${esc(notes)}</div></div>` : ""}
-<p class="m">Counts use the part's bounding box with ${study.margin} mm clearance. Check the first pack on the floor.</p></body></html>`);
+<div class="sec"><h2>${esc(tr("Packing instruction"))}</h2><p>${esc(instruction(o, study.method))}</p></div>
+${notes.trim() ? `<div class="sec"><h2>${esc(tr("Notes"))}</h2><div class="notes">${esc(notes)}</div></div>` : ""}
+<p class="m">${esc(tr("Counts use the part's bounding box with {mm} mm clearance. Check the first pack on the floor.", { mm: num(study.margin, 1) }))}</p></body></html>`);
     w.document.close();
     w.focus();
     setTimeout(() => w.print(), 400);
@@ -892,24 +919,24 @@ ${notes.trim() ? `<div class="sec"><h2>Notes</h2><div class="notes">${esc(notes)
           y = M;
         }
       };
-      doc.setFont("helvetica", "bold").setFontSize(16).text(title, M, y + 5);
+      doc.setFont("helvetica", "bold").setFontSize(16).text(pdfText(title), M, y + 5);
       y += 9;
-      doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(90).text(sub, M, y);
+      doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(90).text(pdfText(sub), M, y);
       doc.setTextColor(0);
       y += 5;
       const heading = (t: string) => {
         room(14);
         doc.setDrawColor(200).line(M, y, W - M, y);
         y += 5;
-        doc.setFont("helvetica", "bold").setFontSize(11).text(t, M, y);
+        doc.setFont("helvetica", "bold").setFontSize(11).text(pdfText(t), M, y);
         doc.setFont("helvetica", "normal").setFontSize(9);
         y += 4;
       };
       const tableAt = (rows: string[][], x: number, y0: number, w: number) => {
         let yy = y0;
         for (const [k = "", v = ""] of rows) {
-          doc.setTextColor(90).text(k, x, yy + 3.5);
-          const fit = doc.splitTextToSize(v, w * 0.68) as string[];
+          doc.setTextColor(90).text(pdfText(k), x, yy + 3.5);
+          const fit = doc.splitTextToSize(pdfText(v), w * 0.68) as string[];
           doc.setTextColor(0).text(fit.length > 1 ? `${fit[0]!.replace(/\s+\S*$/, "")}…` : (fit[0] ?? ""), x + w, yy + 3.5, { align: "right" });
           doc.setDrawColor(230).line(x, yy + 5, x + w, yy + 5);
           yy += 5.5;
@@ -936,35 +963,35 @@ ${notes.trim() ? `<div class="sec"><h2>Notes</h2><div class="notes">${esc(notes)
           x.small.forEach(([k, cap], i) => {
             const xx = M + i * (sw + 4);
             image(k, xx, y, sw);
-            doc.setTextColor(110).setFontSize(8).text(cap, xx + sw / 2, y + sw * (440 / 640) + 3.5, { align: "center" });
+            doc.setTextColor(110).setFontSize(8).text(pdfText(cap), xx + sw / 2, y + sw * (440 / 640) + 3.5, { align: "center" });
             doc.setTextColor(0).setFontSize(9);
           });
           y += sw * (440 / 640) + 6;
         }
       }
       if (include.costs) {
-        heading("Cost of a full truckload");
+        heading(tr("Cost of a full truckload"));
         room(lines.rows.length * 5.5 + 8);
         const cols = [M, W - M - 80, W - M - 40, W - M];
-        doc.setTextColor(90).text("Line", cols[0]!, y + 3.5).text("Qty", cols[1]!, y + 3.5, { align: "right" }).text("Each", cols[2]!, y + 3.5, { align: "right" }).text("Cost", cols[3]!, y + 3.5, { align: "right" });
+        doc.setTextColor(90).text(pdfText(tr("Line")), cols[0]!, y + 3.5).text(pdfText(tr("Qty")), cols[1]!, y + 3.5, { align: "right" }).text(pdfText(tr("Each")), cols[2]!, y + 3.5, { align: "right" }).text(pdfText(tr("Cost")), cols[3]!, y + 3.5, { align: "right" });
         doc.setTextColor(0);
         y += 5.5;
-        for (const r of [...lines.rows, { label: "Cost per truckload", qty: "", each: "", total: lines.total }]) {
-          if (r.label === "Cost per truckload") doc.setFont("helvetica", "bold");
-          doc.text(r.label, cols[0]!, y + 3.5).text(r.qty, cols[1]!, y + 3.5, { align: "right" }).text(r.each, cols[2]!, y + 3.5, { align: "right" }).text(money(r.total), cols[3]!, y + 3.5, { align: "right" });
+        for (const r of [...lines.rows, { label: tr("Cost per truckload"), qty: "", each: "", total: lines.total, last: true }]) {
+          if ("last" in r) doc.setFont("helvetica", "bold");
+          doc.text(pdfText(r.label), cols[0]!, y + 3.5).text(pdfText(r.qty), cols[1]!, y + 3.5, { align: "right" }).text(pdfText(r.each), cols[2]!, y + 3.5, { align: "right" }).text(pdfText(money(r.total)), cols[3]!, y + 3.5, { align: "right" });
           doc.setDrawColor(230).line(M, y + 5, W - M, y + 5);
           y += 5.5;
         }
         doc.setFont("helvetica", "normal");
       }
-      heading("Packing instruction");
-      const ins = doc.splitTextToSize(instruction(o, study.method), W - M * 2);
+      heading(tr("Packing instruction"));
+      const ins = doc.splitTextToSize(pdfText(instruction(o, study.method)), W - M * 2);
       room(ins.length * 4.5);
       doc.text(ins, M, y + 3);
       y += ins.length * 4.5 + 2;
       if (notes.trim()) {
-        heading("Notes");
-        const n = doc.splitTextToSize(notes, W - M * 2);
+        heading(tr("Notes"));
+        const n = doc.splitTextToSize(pdfText(notes), W - M * 2);
         room(n.length * 4.5);
         doc.text(n, M, y + 3);
         y += n.length * 4.5;
@@ -991,35 +1018,35 @@ ${notes.trim() ? `<div class="sec"><h2>Notes</h2><div class="notes">${esc(notes)
       {pics[k] && !busy ? <img src={pics[k]} alt={cap ?? ""} className="w-full" /> : <div className="aspect-[16/11] animate-pulse bg-panel-2" />}
       {cap && <figcaption className="py-1 text-center text-xs text-muted">{cap}</figcaption>}
       <div className="absolute right-1.5 top-1.5 flex flex-col gap-1">
-        <label className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-panel/95 shadow-panel ring-1 ring-line" title="Colour">
+        <label className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-panel/95 shadow-panel ring-1 ring-line" title={tr("Colour")}>
           <span className="h-4 w-4 rounded-full ring-1 ring-black/10" style={{ background: looks[s].color }} />
-          <input type="color" className="sr-only" value={looks[s].color} onChange={(e) => setLooks({ ...looks, [s]: { ...looks[s], color: e.target.value } })} aria-label={`${s} colour`} />
+          <input type="color" className="sr-only" value={looks[s].color} onChange={(e) => setLooks({ ...looks, [s]: { ...looks[s], color: e.target.value } })} aria-label={tr(SECTION_COLOUR[s])} />
         </label>
-        <button type="button" title={looks[s].edges ? "Hide edges" : "Show edges"} aria-pressed={looks[s].edges} onClick={() => setLooks({ ...looks, [s]: { ...looks[s], edges: !looks[s].edges } })} className={cx("flex h-7 w-7 items-center justify-center rounded-full shadow-panel ring-1 ring-line", looks[s].edges ? "bg-accent text-accent-ink" : "bg-panel/95 text-muted")}>
+        <button type="button" title={looks[s].edges ? tr("Hide edges") : tr("Show edges")} aria-pressed={looks[s].edges} onClick={() => setLooks({ ...looks, [s]: { ...looks[s], edges: !looks[s].edges } })} className={cx("flex h-7 w-7 items-center justify-center rounded-full shadow-panel ring-1 ring-line", looks[s].edges ? "bg-accent text-accent-ink" : "bg-panel/95 text-muted")}>
           <Grid3x3 className="h-3.5 w-3.5" />
         </button>
-        <button type="button" title="Full size" onClick={() => setFull(k)} className="flex h-7 w-7 items-center justify-center rounded-full bg-panel/95 text-muted shadow-panel ring-1 ring-line hover:text-ink">
+        <button type="button" title={tr("Full size")} onClick={() => setFull(k)} className="flex h-7 w-7 items-center justify-center rounded-full bg-panel/95 text-muted shadow-panel ring-1 ring-line hover:text-ink">
           <Maximize2 className="h-3.5 w-3.5" />
         </button>
       </div>
     </figure>
   );
   return (
-    <Modal open wide title="Packing report" onClose={onClose}>
+    <Modal open wide title={tr("Packing report")} onClose={onClose}>
       <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
         <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto]">
-          <Field label="Title"><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} /></Field>
-          <Field label="Notes (printed at the end)"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} /></Field>
-          <Field label="Picture background">
+          <Field label={tr("Report title")}><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} /></Field>
+          <Field label={tr("Notes (printed at the end)")}><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} /></Field>
+          <Field label={tr("Picture background")}>
             <input type="color" value={background} onChange={(e) => setBackground(e.target.value)} className="h-10 w-16 cursor-pointer rounded border-0 bg-transparent" />
           </Field>
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-panel-2 px-3 py-2 text-sm">
-          <span className="text-muted">Include:</span>
+          <span className="text-muted">{tr("Include:")}</span>
           {([["part", "Part"], ["box", "Container"], ["pallet", "Pallet"], ["truck", "Truck"], ["costs", "Truckload costs"]] as const).map(([k, l]) => (
-            <label key={k} className="flex items-center gap-1.5"><input type="checkbox" checked={include[k]} onChange={(e) => setInclude({ ...include, [k]: e.target.checked })} /> {l}</label>
+            <label key={k} className="flex items-center gap-1.5"><input type="checkbox" checked={include[k]} onChange={(e) => setInclude({ ...include, [k]: e.target.checked })} /> {tr(l)}</label>
           ))}
-          {!look.partGeometry && <span className="text-xs text-muted">Add a 3D model to the part to show its real shape.</span>}
+          {!look.partGeometry && <span className="text-xs text-muted">{tr("Add a 3D model to the part to show its real shape.")}</span>}
         </div>
         {shown.map((x) => (
           <section key={x.key} className="space-y-2">
@@ -1033,26 +1060,26 @@ ${notes.trim() ? `<div class="sec"><h2>Notes</h2><div class="notes">${esc(notes)
         ))}
         {include.costs && (
           <section>
-            <h3 className="mb-1 font-semibold">Cost of a full truckload</h3>
+            <h3 className="mb-1 font-semibold">{tr("Cost of a full truckload")}</h3>
             <table className="w-full text-sm">
-              <thead><tr className="text-xs text-muted"><th className="py-1 text-left font-medium">Line</th><th className="text-right font-medium">Qty</th><th className="text-right font-medium">Each</th><th className="text-right font-medium">Cost</th></tr></thead>
+              <thead><tr className="text-xs text-muted"><th className="py-1 text-left font-medium">{tr("Line")}</th><th className="text-right font-medium">{tr("Qty")}</th><th className="text-right font-medium">{tr("Each")}</th><th className="text-right font-medium">{tr("Cost")}</th></tr></thead>
               <tbody>
                 {lines.rows.map((r) => (
                   <tr key={r.label} className="border-t border-line/60"><td className="py-1">{r.label}</td><td className="num text-right">{r.qty}</td><td className="num text-right">{r.each}</td><td className="num text-right">{money(r.total)}</td></tr>
                 ))}
-                <tr className="border-t border-line font-semibold"><td className="py-1">Cost per truckload</td><td /><td /><td className="num text-right">{money(lines.total)}</td></tr>
+                <tr className="border-t border-line font-semibold"><td className="py-1">{tr("Cost per truckload")}</td><td /><td /><td className="num text-right">{money(lines.total)}</td></tr>
               </tbody>
             </table>
           </section>
         )}
       </div>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
-        <Button onClick={onClose}>Close</Button>
-        <Button onClick={print} disabled={busy}><Printer className="h-4 w-4" /> Print</Button>
-        <Button variant="primary" onClick={downloadPdf} disabled={busy || pdfBusy}><FileDown className="h-4 w-4" /> {busy ? "Drawing pictures…" : pdfBusy ? "Making PDF…" : "Download PDF"}</Button>
+        <Button onClick={onClose}>{tr("Close")}</Button>
+        <Button onClick={print} disabled={busy}><Printer className="h-4 w-4" /> {tr("Print")}</Button>
+        <Button variant="primary" onClick={downloadPdf} disabled={busy || pdfBusy}><FileDown className="h-4 w-4" /> {busy ? tr("Drawing pictures…") : pdfBusy ? tr("Making PDF…") : tr("Download PDF")}</Button>
       </div>
       {full && pics[full] && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6" onClick={() => setFull(null)} role="dialog" aria-label="Picture full size">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6" onClick={() => setFull(null)} role="dialog" aria-label={tr("Picture full size")}>
           <img src={pics[full]} alt="" className="max-h-full max-w-full rounded-lg shadow-2xl" />
         </div>
       )}
@@ -1067,12 +1094,12 @@ function reportLines(o: PackOption, s: Study) {
   const each = (perPart: number, qty: number) => (qty ? (perPart * parts) / qty : 0);
   const freightTotal = o.perPart.freight * parts;
   const rows = [
-    { label: o.container.returnable ? "Container trips" : "Containers", qty: num(boxes, 0), each: money(each(o.perPart.container, boxes)), total: o.perPart.container * parts },
-    { label: "Pads and dividers", qty: num(boxes, 0), each: money(each(o.perPart.dunnage, boxes)), total: o.perPart.dunnage * parts },
-    { label: "Pallets and wrap", qty: num(o.load.pallets, 0), each: money(each(o.perPart.pallet, o.load.pallets)), total: o.perPart.pallet * parts },
+    { label: o.container.returnable ? tr("Container trips") : tr("Containers"), qty: num(boxes, 0), each: money(each(o.perPart.container, boxes)), total: o.perPart.container * parts },
+    { label: tr("Pads and dividers"), qty: num(boxes, 0), each: money(each(o.perPart.dunnage, boxes)), total: o.perPart.dunnage * parts },
+    { label: tr("Pallets and wrap"), qty: num(o.load.pallets, 0), each: money(each(o.perPart.pallet, o.load.pallets)), total: o.perPart.pallet * parts },
     s.freightMode === "load"
-      ? { label: `Freight (${money(s.freightFixed)} + ${num(s.distanceKm, 0)} km × ${money(s.freightPerKm)})`, qty: "1", each: money(freightTotal), total: freightTotal }
-      : { label: "Freight per pallet", qty: num(o.load.pallets, 0), each: money(s.freightPerPallet), total: freightTotal },
+      ? { label: tr("Freight ({fixed} + {km} km × {perKm})", { fixed: money(s.freightFixed), km: num(s.distanceKm, 0), perKm: money(s.freightPerKm) }), qty: "1", each: money(freightTotal), total: freightTotal }
+      : { label: tr("Freight per pallet"), qty: num(o.load.pallets, 0), each: money(s.freightPerPallet), total: freightTotal },
   ];
   return { rows, total: rows.reduce((a, r) => a + r.total, 0) };
 }
@@ -1091,23 +1118,23 @@ function Library() {
   return (
     <Card
       pad={false}
-      title={<span className="flex items-center gap-2"><Box className="h-4 w-4 text-accent" /> Containers, pallets and trucks</span>}
-      actions={<Button variant="primary" onClick={() => setEdit({ ...blankAsset, kind: kind === "pallet" || kind === "vehicle" ? kind : "carton" })}><Plus className="h-4 w-4" /> Add</Button>}
+      title={<span className="flex items-center gap-2"><Box className="h-4 w-4 text-accent" /> {tr("Containers, pallets and trucks")}</span>}
+      actions={<Button variant="primary" onClick={() => setEdit({ ...blankAsset, kind: kind === "pallet" || kind === "vehicle" ? kind : "carton" })}><Plus className="h-4 w-4" /> {tr("Add")}</Button>}
     >
       <div className="border-b border-line px-4 py-2">
-        <ViewTabs views={[{ key: "", label: "All" }, { key: "containers", label: "Containers" }, { key: "pallet", label: "Pallets" }, { key: "vehicle", label: "Trucks" }]} value={kind} onChange={setKind} />
+        <ViewTabs views={[{ key: "", label: tr("All") }, { key: "containers", label: tr("Containers") }, { key: "pallet", label: tr("Pallets") }, { key: "vehicle", label: tr("Trucks") }]} value={kind} onChange={setKind} />
       </div>
-      <Table head={["Code", "Name", "Type", R("Size mm"), R("Empty kg"), R("Max kg"), R("Price"), "Use"]} empty="Nothing here yet.">
+      <Table head={[tr("Code"), tr("Name"), tr("Type"), R(tr("Size mm")), R(tr("Empty kg")), R(tr("Max kg")), R(tr("Price")), tr("Use")]} empty={tr("Nothing here yet.")}>
         {rows.map((a) => (
           <tr key={a.id} className={cx("cursor-pointer hover:bg-panel-2", !a.active && "opacity-50")} onClick={() => setEdit(a)}>
             <Td className="num font-medium">{a.code}</Td>
             <Td>{a.name}</Td>
-            <Td><span className="rounded-md bg-panel-2 px-2 py-0.5 text-xs">{KIND_LABEL[a.kind]}</span></Td>
+            <Td><span className="rounded-md bg-panel-2 px-2 py-0.5 text-xs">{tr(KIND_LABEL[a.kind])}</span></Td>
             <Td right className="num">{num(a.l, 0)} × {num(a.w, 0)} × {num(a.h, 0)}</Td>
             <Td right>{a.kind === "vehicle" ? "—" : num(a.tare, 2)}</Td>
             <Td right>{a.maxLoad ? num(a.maxLoad, 0) : "—"}</Td>
             <Td right>{a.kind === "vehicle" ? "—" : money(a.cost)}</Td>
-            <Td>{a.kind === "vehicle" ? "" : a.returnable ? <Badge tone="ok">Returnable · {money(a.tripCost)} a trip</Badge> : <Badge>One-way</Badge>}</Td>
+            <Td>{a.kind === "vehicle" ? "" : a.returnable ? <Badge tone="ok">{tr("Returnable · {price} a trip", { price: money(a.tripCost) })}</Badge> : <Badge>{tr("One-way")}</Badge>}</Td>
           </tr>
         ))}
       </Table>
@@ -1142,55 +1169,55 @@ function AssetModal({ value, onClose }: { value: Omit<PackAsset, "id"> & { id?: 
     </Field>
   );
   return (
-    <Modal open title={value.id ? `Edit ${value.code}` : "Add to the packaging library"} onClose={onClose}>
+    <Modal open title={value.id ? tr("Edit {code}", { code: value.code }) : tr("Add to the packaging library")} onClose={onClose}>
       <form className="space-y-3" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
         <div className="grid grid-cols-3 gap-3">
-          <Field label="Type">
+          <Field label={tr("Type")}>
             <Select value={k} onChange={(e) => setF({ ...f, kind: e.target.value })} disabled={!!value.id}>
-              {(Object.keys(KIND_LABEL) as PackAsset["kind"][]).map((x) => <option key={x} value={x}>{KIND_LABEL[x]}</option>)}
+              {(Object.keys(KIND_LABEL) as PackAsset["kind"][]).map((x) => <option key={x} value={x}>{tr(KIND_LABEL[x])}</option>)}
             </Select>
           </Field>
-          <Field label="Code" error={fields.code}><Input value={String(f.code ?? "")} onChange={(e) => setF({ ...f, code: e.target.value })} required maxLength={30} /></Field>
-          <Field label="Name" error={fields.name}><Input value={String(f.name ?? "")} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={120} /></Field>
+          <Field label={tr("Code")} error={fields.code}><Input value={String(f.code ?? "")} onChange={(e) => setF({ ...f, code: e.target.value })} required maxLength={30} /></Field>
+          <Field label={tr("Name")} error={fields.name}><Input value={String(f.name ?? "")} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={120} /></Field>
         </div>
         <div className="grid grid-cols-3 gap-3">
-          {N({ name: "l", label: k === "pallet" ? "Length mm" : "Inside length mm" })}
-          {N({ name: "w", label: k === "pallet" ? "Width mm" : "Inside width mm" })}
-          {N({ name: "h", label: k === "pallet" ? "Deck height mm" : "Inside height mm" })}
+          {N({ name: "l", label: k === "pallet" ? tr("Length mm") : tr("Inside length mm") })}
+          {N({ name: "w", label: k === "pallet" ? tr("Width mm") : tr("Inside width mm") })}
+          {N({ name: "h", label: k === "pallet" ? tr("Deck height mm") : tr("Inside height mm") })}
         </div>
         <div className="grid grid-cols-3 gap-3">
-          {container && N({ name: "wall", label: "Wall mm" })}
-          {k !== "vehicle" && N({ name: "tare", label: "Empty weight kg" })}
-          {N({ name: "maxLoad", label: k === "vehicle" ? "Payload kg" : "Max load kg", hint: "0 = no limit" })}
-          {k === "pallet" && N({ name: "maxHeight", label: "Max loaded height mm", hint: "Deck included" })}
+          {container && N({ name: "wall", label: tr("Wall mm") })}
+          {k !== "vehicle" && N({ name: "tare", label: tr("Empty weight kg") })}
+          {N({ name: "maxLoad", label: k === "vehicle" ? tr("Payload kg") : tr("Max load kg"), hint: tr("0 = no limit") })}
+          {k === "pallet" && N({ name: "maxHeight", label: tr("Max loaded height mm"), hint: tr("Deck included") })}
         </div>
         {k === "carton" && (
-          <Field label="Board grade" hint="Used to check how high cartons can be stacked">
+          <Field label={tr("Board grade")} hint={tr("Used to check how high cartons can be stacked")}>
             <Select value={String(f.grade ?? "")} onChange={(e) => setF({ ...f, grade: e.target.value || null })}>
-              <option value="">Not set (no strength check)</option>
-              {BOARD_GRADES.map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}
+              <option value="">{tr("Not set (no strength check)")}</option>
+              {BOARD_GRADES.map((g) => <option key={g.key} value={g.key}>{tr(g.label)}</option>)}
             </Select>
           </Field>
         )}
         {k !== "vehicle" && (
           <>
             <div className="grid grid-cols-3 gap-3">
-              {N({ name: "cost", label: "Price each" })}
-              <label className="mt-6 flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.returnable} onChange={(e) => setF({ ...f, returnable: e.target.checked })} /> Returnable</label>
+              {N({ name: "cost", label: tr("Price each") })}
+              <label className="mt-6 flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.returnable} onChange={(e) => setF({ ...f, returnable: e.target.checked })} /> {tr("Returnable")}</label>
             </div>
             {f.returnable && (
               <div className="grid grid-cols-3 gap-3">
-                {N({ name: "tripCost", label: "Cost per trip", hint: "Return freight, cleaning" })}
-                {N({ name: "lifeTrips", label: "Trips it lasts" })}
+                {N({ name: "tripCost", label: tr("Cost per trip"), hint: tr("Return freight, cleaning") })}
+                {N({ name: "lifeTrips", label: tr("Trips it lasts") })}
               </div>
             )}
           </>
         )}
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> In use (shown in studies)</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> {tr("In use (shown in studies)")}</label>
         {!Object.keys(fields).length && <ErrorNote error={save.error} />}
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={save.isPending}><Pencil className="h-4 w-4" /> {save.isPending ? "Saving…" : "Save"}</Button>
+          <Button onClick={onClose}>{tr("Cancel")}</Button>
+          <Button type="submit" variant="primary" disabled={save.isPending}><Pencil className="h-4 w-4" /> {save.isPending ? tr("Saving…") : tr("Save")}</Button>
         </div>
       </form>
     </Modal>

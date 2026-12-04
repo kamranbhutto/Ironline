@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { BRAND } from "@ironline/shared";
 import { api, ApiError } from "../api.ts";
+import { tr } from "../i18n/index.ts";
 import { LangSwitch } from "../components/LangSwitch.tsx";
 import { Mark } from "../components/Shell.tsx";
 import { Button, ErrorNote, Field, Input } from "../components/ui.tsx";
@@ -49,40 +50,40 @@ export function AuthPage() {
         </div>
         <div className="relative">
           <h1 className="max-w-lg text-[44px] font-semibold leading-[1.08]" style={{ fontStretch: "86%" }}>
-            {BRAND.tagline}.
+            {tr(BRAND.tagline)}.
           </h1>
           <ul className="mt-8 max-w-md space-y-3 text-[15px] text-white/85">
-            <li className="flex gap-3"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#F5C518]" />Quotes priced from real machine time and material</li>
-            <li className="flex gap-3"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#F5C518]" />Drawings and 3D models follow every part to the floor</li>
-            <li className="flex gap-3"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#F5C518]" />Live estimate vs actual cost on every job</li>
+            <li className="flex gap-3"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#F5C518]" />{tr("Quotes priced from real machine time and material")}</li>
+            <li className="flex gap-3"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#F5C518]" />{tr("Drawings and 3D models follow every part to the floor")}</li>
+            <li className="flex gap-3"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#F5C518]" />{tr("Live estimate vs actual cost on every job")}</li>
           </ul>
         </div>
-        <div className="relative text-sm text-white/70">Shop management for machining and fabrication.</div>
+        <div className="relative text-sm text-white/70">{tr("Shop management for machining and fabrication.")}</div>
       </div>
 
       <div className="relative flex items-center justify-center p-6">
         <LangSwitch className="absolute right-4 top-4" />
         <form onSubmit={submit} className="w-full max-w-sm space-y-4">
           <div>
-            <h2 className="text-2xl font-semibold">{mode === "login" ? "Log in" : "Create your shop"}</h2>
+            <h2 className="text-2xl font-semibold">{mode === "login" ? tr("Log in") : tr("Create your shop")}</h2>
             <p className="mt-1 text-sm text-muted">
-              {mode === "login" ? "Welcome back." : "Start with your company and your own account."}
+              {mode === "login" ? tr("Welcome back.") : tr("Start with your company and your own account.")}
             </p>
           </div>
           {mode === "signup" && (
             <>
-              <Field label="Company name" error={fields.orgName}>
+              <Field label={tr("Company name")} error={fields.orgName}>
                 <Input value={form.orgName} onChange={set("orgName")} required autoFocus />
               </Field>
-              <Field label="Your name" error={fields.name}>
+              <Field label={tr("Your name")} error={fields.name}>
                 <Input value={form.name} onChange={set("name")} required autoComplete="name" />
               </Field>
             </>
           )}
-          <Field label="E-mail" error={fields.email}>
+          <Field label={tr("E-mail")} error={fields.email}>
             <Input type="email" value={form.email} onChange={set("email")} required autoComplete="email" autoFocus={mode === "login"} />
           </Field>
-          <Field label="Password" error={fields.password} hint={mode === "signup" ? "At least 10 characters." : undefined}>
+          <Field label={tr("Password")} error={fields.password} hint={mode === "signup" ? tr("At least 10 characters.") : undefined}>
             <Input
               type="password"
               value={form.password}
@@ -93,12 +94,12 @@ export function AuthPage() {
           </Field>
           {error && !Object.keys(fields).length ? <ErrorNote error={error} /> : null}
           <Button type="submit" variant="primary" className="w-full" disabled={busy}>
-            {busy ? "Please wait…" : mode === "login" ? "Log in" : "Create shop"}
+            {busy ? tr("Please wait…") : mode === "login" ? tr("Log in") : tr("Create shop")}
           </Button>
           <p className="text-center text-sm text-muted">
-            {mode === "login" ? "New here? " : "Already have an account? "}
+            {mode === "login" ? tr("New here?") : tr("Already have an account?")}{" "}
             <button type="button" className="font-medium text-accent hover:underline" onClick={() => (setMode(mode === "login" ? "signup" : "login"), setError(null))}>
-              {mode === "login" ? "Create a shop" : "Log in"}
+              {mode === "login" ? tr("Create a shop") : tr("Log in")}
             </button>
           </p>
         </form>

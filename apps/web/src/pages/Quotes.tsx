@@ -10,6 +10,7 @@ import { RunTimeInput } from "../components/RunTimeInput.tsx";
 import { useThumb } from "../thumbs.ts";
 import { Badge, Button, ButtonLink, Card, cx, DetailTitle, MetricCard, MoreMenu, ErrorNote, Field, InsetField, insetControl, Input, Loading, Modal, PageHeader, PillTabs, recordCard, SearchBox, Select, StageTimeline, Status, TabPanel, Table, Td, R, ListBar, ViewTabs } from "../components/ui.tsx";
 import { date, isPast, money, num } from "../format.ts";
+import { tr, trn, trJsx } from "../i18n/index.ts";
 
 export function QuotesPage() {
   const [q, setQ] = useState("");
@@ -18,16 +19,16 @@ export function QuotesPage() {
   const list = useQuery({ queryKey: ["quotes", status, q], queryFn: () => api<QuoteSummary[]>(`/quotes${qs({ q, status })}`) });
   return (
     <>
-      <PageHeader title="Quotes" sub="Estimates priced from machine time, material and outside services" actions={<ButtonLink to="/quotes/new" variant="primary"><Plus className="h-4 w-4" /> New quote</ButtonLink>} />
+      <PageHeader title={tr("Quotes")} sub={tr("Estimates priced from machine time, material and outside services")} actions={<ButtonLink to="/quotes/new" variant="primary"><Plus className="h-4 w-4" /> {tr("New quote")}</ButtonLink>} />
       <Card pad={false}>
         <ListBar>
-          <ViewTabs views={[{ key: "", label: "All" }, { key: "draft", label: "Draft" }, { key: "sent", label: "Sent" }, { key: "won", label: "Won" }, { key: "lost", label: "Lost" }]} value={status} onChange={setStatus} />
+          <ViewTabs views={[{ key: "", label: tr("All") }, { key: "draft", label: tr("Draft") }, { key: "sent", label: tr("Sent") }, { key: "won", label: tr("Won") }, { key: "lost", label: tr("Lost") }]} value={status} onChange={setStatus} />
           <div className="ml-auto w-full sm:w-72">
-            <SearchBox value={q} onChange={setQ} placeholder="Search quote number or customer" />
+            <SearchBox value={q} onChange={setQ} placeholder={tr("Search quote number or customer")} />
           </div>
         </ListBar>
         {list.isLoading ? <Loading /> : (
-          <Table head={["Quote", "Customer", "Created", "Valid until", R("Value"), R("Margin"), "Status"]} empty="No quotes yet.">
+          <Table head={[tr("Quote"), tr("Customer"), tr("Created"), tr("Valid until"), R(tr("Value")), R(tr("Margin")), tr("Status")]} empty={tr("No quotes yet.")}>
             {(list.data ?? []).map((x) => {
               const margin = x.totalPrice > 0 ? ((x.totalPrice - x.totalCost) / x.totalPrice) * 100 : 0;
               const expired = x.status === "sent" && isPast(x.validUntil);
@@ -151,7 +152,8 @@ export function QuoteEditorPage() {
   const wcs = useQuery({ queryKey: ["work-centers"], queryFn: () => api<WorkCenter[]>("/work-centers") });
   const items = useQuery({ queryKey: ["items", "", ""], queryFn: () => api<Item[]>("/items") });
 
-  const [header, setHeader] = useState<HeaderF>({ customerId: search.get("customer") ?? "", contactId: "", validUntil: "", leadTimeDays: "14", notes: "", terms: DEFAULT_TERMS });
+  // The default terms follow the language chosen when the quote is created; saved quotes keep their own text.
+  const [header, setHeader] = useState<HeaderF>(() => ({ customerId: search.get("customer") ?? "", contactId: "", validUntil: "", leadTimeDays: "14", notes: "", terms: tr(DEFAULT_TERMS) }));
   const [lines, setLines] = useState<LineF[]>([emptyLine()]);
   const [dirty, setDirty] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
@@ -247,31 +249,31 @@ export function QuoteEditorPage() {
   return (
     <>
       <DetailTitle
-        parent={{ to: "/quotes", label: "Quotes" }}
-        title={id ? <>{qd!.number}{qd!.revision > 0 && <span className="text-muted"> r{qd!.revision}</span>}</> : "New quote"}
+        parent={{ to: "/quotes", label: tr("Quotes") }}
+        title={id ? <>{qd!.number}{qd!.revision > 0 && <span className="text-muted"> r{qd!.revision}</span>}</> : tr("New quote")}
         badge={id ? <Status value={expired ? "expired" : status} /> : undefined}
-        sub={id ? <>Priced for {qd!.customerName}{header.leadTimeDays && <> · {header.leadTimeDays} day lead time</>}</> : "Price a part from its operations and materials"}
+        sub={id ? <>{tr("Priced for {customer}", { customer: qd!.customerName })}{header.leadTimeDays && <> · {tr("{n} day lead time", { n: header.leadTimeDays })}</>}</> : tr("Price a part from its operations and materials")}
         actions={
           <>
-            {editable && !dirty && id && <span className="text-sm text-muted">{save.isPending ? "Saving…" : "All changes saved"}</span>}
+            {editable && !dirty && id && <span className="text-sm text-muted">{save.isPending ? tr("Saving…") : tr("All changes saved")}</span>}
             {editable && (dirty || !id) ? (
               <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || !header.customerId}>
-                {save.isPending ? "Saving…" : id ? "Save changes" : "Save quote"}
+                {save.isPending ? tr("Saving…") : id ? tr("Save changes") : tr("Save quote")}
               </Button>
             ) : status === "draft" ? (
-              <Button variant="primary" onClick={() => act.mutate("send")}>Mark as sent</Button>
+              <Button variant="primary" onClick={() => act.mutate("send")}>{tr("Mark as sent")}</Button>
             ) : status === "sent" ? (
-              <Button variant="primary" onClick={() => setConvertOpen(true)}>Won — create order</Button>
+              <Button variant="primary" onClick={() => setConvertOpen(true)}>{tr("Won — create order")}</Button>
             ) : null}
             {id && (
               <MoreMenu
                 items={[
-                  ...(status === "draft" ? [{ label: "Won — create order", onClick: () => setConvertOpen(true) }] : []),
-                  ...(status === "draft" && dirty ? [{ label: "Mark as sent", onClick: () => act.mutate("send") }] : []),
-                  ...(status === "sent" && dirty ? [{ label: "Won — create order", onClick: () => setConvertOpen(true) }] : []),
-                  ...(status === "sent" || status === "lost" ? [{ label: "Back to draft", onClick: () => act.mutate("reopen") }] : []),
-                  ...(editable ? [{ label: "Mark as lost", onClick: () => act.mutate("lose"), danger: true }] : []),
-                  ...(editable ? [{ label: "Cancel quote", onClick: () => act.mutate("cancel"), danger: true }] : []),
+                  ...(status === "draft" ? [{ label: tr("Won — create order"), onClick: () => setConvertOpen(true) }] : []),
+                  ...(status === "draft" && dirty ? [{ label: tr("Mark as sent"), onClick: () => act.mutate("send") }] : []),
+                  ...(status === "sent" && dirty ? [{ label: tr("Won — create order"), onClick: () => setConvertOpen(true) }] : []),
+                  ...(status === "sent" || status === "lost" ? [{ label: tr("Back to draft"), onClick: () => act.mutate("reopen") }] : []),
+                  ...(editable ? [{ label: tr("Mark as lost"), onClick: () => act.mutate("lose"), danger: true }] : []),
+                  ...(editable ? [{ label: tr("Cancel quote"), onClick: () => act.mutate("cancel"), danger: true }] : []),
                 ]}
               />
             )}
@@ -283,81 +285,85 @@ export function QuoteEditorPage() {
         <ErrorNote error={act.error} />
         {qd?.salesOrders.map((o) => (
           <div key={o.id} className="rounded-md bg-ok-soft px-3 py-2 text-sm text-ok">
-            Won — converted to sales order <Link to={`/sales-orders/${o.id}`} className="font-semibold underline">{o.number}</Link>.
+            {trJsx("Won — converted to sales order {order}.", { order: <Link to={`/sales-orders/${o.id}`} className="font-semibold underline">{o.number}</Link> })}
           </div>
         ))}
       </div>
 
       <div className="mb-5 px-1">
         {closed ? (
-          <div className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">This quote was {status === "lost" ? "lost" : "cancelled"}{qd?.decidedAt ? ` on ${date(qd.decidedAt)}` : ""}.</div>
+          <div className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
+            {status === "lost"
+              ? qd?.decidedAt ? tr("This quote was lost on {date}.", { date: date(qd.decidedAt) }) : tr("This quote was lost.")
+              : qd?.decidedAt ? tr("This quote was cancelled on {date}.", { date: date(qd.decidedAt) }) : tr("This quote was cancelled.")}
+          </div>
         ) : (
-          <StageTimeline stages={QUOTE_STAGES} current={status} dates={quoteDates} />
+          <StageTimeline stages={QUOTE_STAGES.map((s) => ({ ...s, label: tr(s.label) }))} current={status} dates={quoteDates} />
         )}
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-5">
-        <MetricCard label="Quote total" value={money(totalPrice)} note={`${lines.length} ${lines.length === 1 ? "line" : "lines"}`} tone="accent" />
-        <MetricCard label="Estimated cost" value={money(totalCost)} note="Machine time, material and services" tone="line" />
-        <MetricCard label="Profit" value={money(totalPrice - totalCost)} tone={totalPrice - totalCost < 0 ? "bad" : "ok"} note="Before overheads" />
+        <MetricCard label={tr("Quote total")} value={money(totalPrice)} note={trn(lines.length, "{n} line", "{n} lines")} tone="accent" />
+        <MetricCard label={tr("Estimated cost")} value={money(totalCost)} note={tr("Machine time, material and services")} tone="line" />
+        <MetricCard label={tr("Profit")} value={money(totalPrice - totalCost)} tone={totalPrice - totalCost < 0 ? "bad" : "ok"} note={tr("Before overheads")} />
         <MetricCard
-          label="Margin"
+          label={tr("Margin")}
           value={`${num(margin, 1)}%`}
           tone={totalPrice > 0 && margin < 15 ? "bad" : "ok"}
-          badge={totalPrice > 0 && margin < 15 ? <Badge tone="bad">Under 15%</Badge> : undefined}
-          note={totalPrice > 0 && margin < 15 ? "Check rates and markup" : "Of the quote total"}
+          badge={totalPrice > 0 && margin < 15 ? <Badge tone="bad">{tr("Under 15%")}</Badge> : undefined}
+          note={totalPrice > 0 && margin < 15 ? tr("Check rates and markup") : tr("Of the quote total")}
         />
-        <MetricCard label="Shop hours" value={`${num(totalHours, 1)} h`} tone="line" note={header.validUntil ? <span className={expired ? "text-bad" : ""}>Valid until {date(header.validUntil)}</span> : "No expiry set"} />
+        <MetricCard label={tr("Shop hours")} value={`${num(totalHours, 1)} h`} tone="line" note={header.validUntil ? <span className={expired ? "text-bad" : ""}>{tr("Valid until {date}", { date: date(header.validUntil) })}</span> : tr("No expiry set")} />
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
         <section className={recordCard}>
           <fieldset disabled={!editable} className="contents">
-            <div className="text-[15px] font-medium">{customerName ?? qd?.customerName ?? "No customer yet"}</div>
-            <div className="num mt-1 text-[28px] font-semibold leading-tight">{qd?.number ?? "New quote"}</div>
+            <div className="text-[15px] font-medium">{customerName ?? qd?.customerName ?? tr("No customer yet")}</div>
+            <div className="num mt-1 text-[28px] font-semibold leading-tight">{qd?.number ?? tr("New quote")}</div>
             <div className="mt-4 space-y-3">
-              <InsetField label="Customer" tone={fields.customerId ? "bad" : undefined}>
+              <InsetField label={tr("Customer")} tone={fields.customerId ? "bad" : undefined}>
                 <select className={cx(insetControl, "text-[17px] font-medium")} value={header.customerId} onChange={setH("customerId")} required>
-                  <option value="">Choose a customer…</option>
+                  <option value="">{tr("Choose a customer…")}</option>
                   {customers.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </InsetField>
               {fields.customerId && <div className="text-xs text-bad">{fields.customerId}</div>}
-              <InsetField label="Contact">
+              <InsetField label={tr("Contact")}>
                 <select className={insetControl} value={header.contactId} onChange={setH("contactId")} disabled={!contacts.data?.contacts.length}>
                   <option value="">—</option>
                   {contacts.data?.contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </InsetField>
               <div className="grid grid-cols-2 gap-3">
-                <InsetField label={!id && !header.validUntil ? "Valid until (default 30 days)" : "Valid until"} tone={expired ? "bad" : undefined}>
+                <InsetField label={!id && !header.validUntil ? tr("Valid until (default 30 days)") : tr("Valid until")} tone={expired ? "bad" : undefined}>
                   <input type="date" className={cx(insetControl, expired && "text-bad")} value={header.validUntil} onChange={setH("validUntil")} />
                 </InsetField>
-                <InsetField label="Lead time (days)">
+                <InsetField label={tr("Lead time (days)")}>
                   <input type="number" min={0} className={cx(insetControl, "num")} value={header.leadTimeDays} onChange={setH("leadTimeDays")} />
                 </InsetField>
               </div>
-              <InsetField label="Notes to customer">
-                <textarea rows={3} className={cx(insetControl, "resize-y text-sm leading-relaxed")} value={header.notes} onChange={setH("notes")} placeholder="Shown on the quote" />
+              <InsetField label={tr("Notes to customer")}>
+                <textarea rows={3} className={cx(insetControl, "resize-y text-sm leading-relaxed")} value={header.notes} onChange={setH("notes")} placeholder={tr("Shown on the quote")} />
               </InsetField>
-              <InsetField label="Terms and conditions">
+              <InsetField label={tr("Terms and conditions")}>
                 <textarea rows={5} className={cx(insetControl, "resize-y text-sm leading-relaxed")} value={header.terms} onChange={setH("terms")} />
               </InsetField>
             </div>
             {!customers.data?.length && !customers.isLoading && (
-              <p className="mt-3 text-sm text-muted">No customers yet — <Link to="/customers" className="text-accent underline">add one first</Link>.</p>
+              <p className="mt-3 text-sm text-muted">{trJsx("No customers yet — {link}.", { link: <Link to="/customers" className="text-accent underline">{tr("add one first")}</Link> })}</p>
             )}
           </fieldset>
         </section>
 
         <TabPanel
-          title="Details"
+          title={tr("Details")}
           tabs={
             <PillTabs<QuoteTab>
               tabs={[
-                { key: "lines", label: "Lines", count: lines.length },
-                { key: "files", label: "Attachments", count: fileCount, disabled: !id, title: id ? undefined : "Save the quote first" },
-                { key: "orders", label: "Orders", count: qd?.salesOrders.length, disabled: !qd?.salesOrders.length, title: qd?.salesOrders.length ? undefined : "Appears once the quote is won" },
+                { key: "lines", label: tr("Lines"), count: lines.length },
+                { key: "files", label: tr("Attachments"), count: fileCount, disabled: !id, title: id ? undefined : tr("Save the quote first") },
+                { key: "orders", label: tr("Orders"), count: qd?.salesOrders.length, disabled: !qd?.salesOrders.length, title: qd?.salesOrders.length ? undefined : tr("Appears once the quote is won") },
               ]}
               value={tab}
               onChange={setTab}
@@ -385,7 +391,7 @@ export function QuoteEditorPage() {
               ))}
               {editable && (
                 <Button onClick={() => (setLines([...lines.map((l) => ({ ...l, open: false })), emptyLine()]), setDirty(true))}>
-                  <Plus className="h-4 w-4" /> Add line
+                  <Plus className="h-4 w-4" /> {tr("Add line")}
                 </Button>
               )}
             </fieldset>
@@ -453,9 +459,9 @@ function LineEditor(p: {
         <button type="button" onClick={() => onChange({ open: !line.open })} aria-expanded={line.open} className="flex min-w-0 flex-1 items-center gap-4 text-left">
           <LineThumb itemId={line.itemId} />
           <div className="min-w-0 flex-1">
-            <div className="text-xs text-muted">Line {p.index + 1}</div>
-            <div className="truncate text-[17px] font-semibold">{line.description || <span className="text-muted">New line</span>}</div>
-            <span className={cx("mt-1 inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium", line.itemId ? "bg-accent-soft text-accent" : "bg-ok-soft text-ok")}>{line.itemId ? "Catalogue part" : "Custom"}</span>
+            <div className="text-xs text-muted">{tr("Line {n}", { n: p.index + 1 })}</div>
+            <div className="truncate text-[17px] font-semibold">{line.description || <span className="text-muted">{tr("New line")}</span>}</div>
+            <span className={cx("mt-1 inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium", line.itemId ? "bg-accent-soft text-accent" : "bg-ok-soft text-ok")}>{line.itemId ? tr("Catalogue part") : tr("Custom")}</span>
           </div>
         </button>
         <div className="grid grid-cols-3 gap-2">
@@ -465,7 +471,7 @@ function LineEditor(p: {
             ["Total", r ? money(r.totalPrice) : "—"],
           ].map(([k, v]) => (
             <div key={k} className="min-w-24 rounded-lg bg-panel-2 px-3 py-2 text-center">
-              <div className="text-xs text-muted">{k}</div>
+              <div className="text-xs text-muted">{tr(k!)}</div>
               <div className="num mt-0.5 font-semibold">{v}</div>
             </div>
           ))}
@@ -474,11 +480,11 @@ function LineEditor(p: {
           {r && <Badge tone={r.marginPct < 15 ? "bad" : "ok"}>{num(r.marginPct, 1)}%</Badge>}
           {p.editable && (
             <>
-              <Button variant="ghost" aria-label="Duplicate line" onClick={p.onCopy}><Copy className="h-4 w-4" /></Button>
-              <Button variant="ghost" aria-label="Remove line" onClick={p.onRemove}><Trash2 className="h-4 w-4" /></Button>
+              <Button variant="ghost" aria-label={tr("Duplicate line")} onClick={p.onCopy}><Copy className="h-4 w-4" /></Button>
+              <Button variant="ghost" aria-label={tr("Remove line")} onClick={p.onRemove}><Trash2 className="h-4 w-4" /></Button>
             </>
           )}
-          <button type="button" aria-label={line.open ? "Collapse line" : "Expand line"} onClick={() => onChange({ open: !line.open })} className="rounded p-1.5 text-muted hover:bg-panel-2">
+          <button type="button" aria-label={line.open ? tr("Collapse line") : tr("Expand line")} onClick={() => onChange({ open: !line.open })} className="rounded p-1.5 text-muted hover:bg-panel-2">
             {line.open ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
           </button>
         </div>
@@ -488,39 +494,39 @@ function LineEditor(p: {
         <div className="space-y-5 border-t border-line p-4">
           <div className="grid gap-3 sm:grid-cols-6">
             <div className="sm:col-span-2">
-              <Field label="Part from catalogue" hint="Fills routing and BOM">
+              <Field label={tr("Part from catalogue")} hint={tr("Fills routing and BOM")}>
                 <Select value={line.itemId} onChange={(e) => p.onItem(e.target.value)}>
-                  <option value="">One-off part</option>
-                  {p.items.filter((i) => i.type === "manufactured" || i.type === "purchased").map((i) => <option key={i.id} value={i.id}>{i.partNumber} rev {i.revision}</option>)}
+                  <option value="">{tr("One-off part")}</option>
+                  {p.items.filter((i) => i.type === "manufactured" || i.type === "purchased").map((i) => <option key={i.id} value={i.id}>{tr("{part} rev {rev}", { part: i.partNumber, rev: i.revision })}</option>)}
                 </Select>
               </Field>
             </div>
-            <div className="sm:col-span-4"><Field label="Description"><Input value={line.description} onChange={(e) => onChange({ description: e.target.value })} required /></Field></div>
-            <Field label="Quantity"><Input type="number" min={0} step="any" value={line.quantity} onChange={(e) => onChange({ quantity: e.target.value })} /></Field>
-            <Field label="Markup %"><Input type="number" step="0.5" value={line.markupPct} onChange={(e) => onChange({ markupPct: e.target.value })} /></Field>
-            <Field label="Fixed unit price"><Input type="number" min={0} step="0.01" placeholder={r ? money(r.unitCost * (1 + n(line.markupPct) / 100)) : "From markup"} value={line.unitPriceOverride} onChange={(e) => onChange({ unitPriceOverride: e.target.value })} /></Field>
-            <Field label="Packaging / pc" hint={line.itemId ? "From the part's packing study" : "Box, inner packing, pallet"}><Input type="number" min={0} step="any" placeholder="0.00" value={line.packagingPerUnit} onChange={(e) => onChange({ packagingPerUnit: e.target.value })} /></Field>
+            <div className="sm:col-span-4"><Field label={tr("Description")}><Input value={line.description} onChange={(e) => onChange({ description: e.target.value })} required /></Field></div>
+            <Field label={tr("Quantity")}><Input type="number" min={0} step="any" value={line.quantity} onChange={(e) => onChange({ quantity: e.target.value })} /></Field>
+            <Field label={tr("Markup %")}><Input type="number" step="0.5" value={line.markupPct} onChange={(e) => onChange({ markupPct: e.target.value })} /></Field>
+            <Field label={tr("Fixed unit price")}><Input type="number" min={0} step="0.01" placeholder={r ? money(r.unitCost * (1 + n(line.markupPct) / 100)) : tr("From markup")} value={line.unitPriceOverride} onChange={(e) => onChange({ unitPriceOverride: e.target.value })} /></Field>
+            <Field label={tr("Packaging / pc")} hint={line.itemId ? tr("From the part's packing study") : tr("Box, inner packing, pallet")}><Input type="number" min={0} step="any" placeholder="0.00" value={line.packagingPerUnit} onChange={(e) => onChange({ packagingPerUnit: e.target.value })} /></Field>
           </div>
 
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Operations</h3>
-              {p.editable && <Button onClick={() => onChange({ operations: [...line.operations, { workCenterId: p.workCenters[0]?.id ?? "", description: "", setupHours: "0", runHoursPerUnit: "0", rate: "" }] })}><Plus className="h-4 w-4" /> Operation</Button>}
+              <h3 className="text-sm font-semibold">{tr("Operations")}</h3>
+              {p.editable && <Button onClick={() => onChange({ operations: [...line.operations, { workCenterId: p.workCenters[0]?.id ?? "", description: "", setupHours: "0", runHoursPerUnit: "0", rate: "" }] })}><Plus className="h-4 w-4" /> {tr("Operation")}</Button>}
             </div>
             {line.operations.length === 0 ? (
-              <p className="rounded-lg bg-panel-2 px-3 py-3 text-sm text-muted">No operations yet. Add machining, forming, welding or inspection steps.</p>
+              <p className="rounded-lg bg-panel-2 px-3 py-3 text-sm text-muted">{tr("No operations yet. Add machining, forming, welding or inspection steps.")}</p>
             ) : (
               <div className="overflow-x-auto rounded-lg ring-1 ring-line">
                 <table className="w-full min-w-[720px] text-sm">
                   <thead className="bg-panel-2/60 text-[13px] text-muted">
                     <tr>
-                      <th className="w-10 px-2 py-2 text-left font-medium">Op</th>
-                      <th className="w-32 px-2 py-2 text-left font-medium">Work center</th>
-                      <th className="px-2 py-2 text-left font-medium">Step</th>
-                      <th className="w-20 px-2 py-2 text-right font-medium">Setup h</th>
-                      <th className="w-32 px-2 py-2 text-right font-medium">Run / pc</th>
-                      <th className="w-20 px-2 py-2 text-right font-medium">Rate</th>
-                      <th className="w-28 px-2 py-2 text-right font-medium">Cost</th>
+                      <th className="w-10 px-2 py-2 text-left font-medium">{tr("Op")}</th>
+                      <th className="w-32 px-2 py-2 text-left font-medium">{tr("Work center")}</th>
+                      <th className="px-2 py-2 text-left font-medium">{tr("Step")}</th>
+                      <th className="w-20 px-2 py-2 text-right font-medium">{tr("Setup h")}</th>
+                      <th className="w-32 px-2 py-2 text-right font-medium">{tr("Run / pc")}</th>
+                      <th className="w-20 px-2 py-2 text-right font-medium">{tr("Rate")}</th>
+                      <th className="w-28 px-2 py-2 text-right font-medium">{tr("Cost")}</th>
                       <th className="w-10" />
                     </tr>
                   </thead>
@@ -529,18 +535,18 @@ function LineEditor(p: {
                       <tr key={j}>
                         <td className="num px-2 py-1.5 text-muted">{(j + 1) * 10}</td>
                         <td className="px-2 py-1.5">
-                          <Select aria-label="Work center" value={o.workCenterId} onChange={(e) => setOp(j, { workCenterId: e.target.value })} className="py-1.5">
+                          <Select aria-label={tr("Work center")} value={o.workCenterId} onChange={(e) => setOp(j, { workCenterId: e.target.value })} className="py-1.5">
                             <option value="">—</option>
                             {p.workCenters.map((w) => <option key={w.id} value={w.id} title={w.name}>{w.code}</option>)}
                           </Select>
                         </td>
-                        <td className="px-2 py-1.5"><Input aria-label="Step" value={o.description} placeholder={p.workCenters.find((w) => w.id === o.workCenterId)?.name} onChange={(e) => setOp(j, { description: e.target.value })} className="py-1.5" /></td>
-                        <td className="px-2 py-1.5"><Input aria-label="Setup hours" type="number" min={0} step="0.01" value={o.setupHours} onChange={(e) => setOp(j, { setupHours: e.target.value })} className="num py-1.5 text-right" /></td>
+                        <td className="px-2 py-1.5"><Input aria-label={tr("Step")} value={o.description} placeholder={p.workCenters.find((w) => w.id === o.workCenterId)?.name} onChange={(e) => setOp(j, { description: e.target.value })} className="py-1.5" /></td>
+                        <td className="px-2 py-1.5"><Input aria-label={tr("Setup hours")} type="number" min={0} step="0.01" value={o.setupHours} onChange={(e) => setOp(j, { setupHours: e.target.value })} className="num py-1.5 text-right" /></td>
                         <td className="px-2 py-1.5"><RunTimeInput compact hours={o.runHoursPerUnit} onChange={(v) => setOp(j, { runHoursPerUnit: v })} /></td>
-                        <td className="px-2 py-1.5"><Input aria-label="Hourly rate" type="number" min={0} step="0.01" placeholder={String(p.rates.get(o.workCenterId) ?? 0)} value={o.rate} onChange={(e) => setOp(j, { rate: e.target.value })} className="num py-1.5 text-right" /></td>
+                        <td className="px-2 py-1.5"><Input aria-label={tr("Hourly rate")} type="number" min={0} step="0.01" placeholder={String(p.rates.get(o.workCenterId) ?? 0)} value={o.rate} onChange={(e) => setOp(j, { rate: e.target.value })} className="num py-1.5 text-right" /></td>
                         <td className="num px-2 py-1.5 text-right">{r ? money(r.operationCosts[j]) : "—"}</td>
                         <td className="px-1 py-1.5 text-right">
-                          {p.editable && <button type="button" aria-label="Remove operation" className="rounded p-1.5 text-muted hover:bg-bad-soft hover:text-bad" onClick={() => onChange({ operations: line.operations.filter((_, k) => k !== j) })}><Trash2 className="h-4 w-4" /></button>}
+                          {p.editable && <button type="button" aria-label={tr("Remove operation")} className="rounded p-1.5 text-muted hover:bg-bad-soft hover:text-bad" onClick={() => onChange({ operations: line.operations.filter((_, k) => k !== j) })}><Trash2 className="h-4 w-4" /></button>}
                         </td>
                       </tr>
                     ))}
@@ -552,26 +558,26 @@ function LineEditor(p: {
 
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Materials and outside services</h3>
+              <h3 className="text-sm font-semibold">{tr("Materials and outside services")}</h3>
               {p.editable && (
                 <div className="flex gap-2">
-                  <Button onClick={() => onChange({ materials: [...line.materials, { kind: "material", itemId: "", description: "", quantityPer: "1", unitCost: "0", scrapPct: "0", perLot: false }] })}><Plus className="h-4 w-4" /> Material</Button>
-                  <Button onClick={() => onChange({ materials: [...line.materials, { kind: "service", itemId: "", description: "", quantityPer: "1", unitCost: "0", scrapPct: "0", perLot: true }] })}><Plus className="h-4 w-4" /> Service</Button>
+                  <Button onClick={() => onChange({ materials: [...line.materials, { kind: "material", itemId: "", description: "", quantityPer: "1", unitCost: "0", scrapPct: "0", perLot: false }] })}><Plus className="h-4 w-4" /> {tr("Material")}</Button>
+                  <Button onClick={() => onChange({ materials: [...line.materials, { kind: "service", itemId: "", description: "", quantityPer: "1", unitCost: "0", scrapPct: "0", perLot: true }] })}><Plus className="h-4 w-4" /> {tr("Service")}</Button>
                 </div>
               )}
             </div>
             {line.materials.length === 0 ? (
-              <p className="rounded-lg bg-panel-2 px-3 py-3 text-sm text-muted">No materials yet. Add stock, hardware, or services such as plating or heat treat.</p>
+              <p className="rounded-lg bg-panel-2 px-3 py-3 text-sm text-muted">{tr("No materials yet. Add stock, hardware, or services such as plating or heat treat.")}</p>
             ) : (
               <div className="overflow-x-auto rounded-lg ring-1 ring-line">
                 <table className="w-full min-w-[680px] text-sm">
                   <thead className="bg-panel-2/60 text-[13px] text-muted">
                     <tr>
-                      <th className="px-2 py-2 text-left font-medium">Material or service</th>
-                      <th className="w-24 px-2 py-2 text-right font-medium">Qty</th>
-                      <th className="w-28 px-2 py-2 text-right font-medium">Unit cost</th>
-                      <th className="w-28 px-2 py-2 text-right font-medium">Scrap % / lot</th>
-                      <th className="w-28 px-2 py-2 text-right font-medium">Cost</th>
+                      <th className="px-2 py-2 text-left font-medium">{tr("Material or service")}</th>
+                      <th className="w-24 px-2 py-2 text-right font-medium">{tr("Qty")}</th>
+                      <th className="w-28 px-2 py-2 text-right font-medium">{tr("Unit cost")}</th>
+                      <th className="w-28 px-2 py-2 text-right font-medium">{tr("Scrap % / lot")}</th>
+                      <th className="w-28 px-2 py-2 text-right font-medium">{tr("Cost")}</th>
                       <th className="w-10" />
                     </tr>
                   </thead>
@@ -580,22 +586,22 @@ function LineEditor(p: {
                       <tr key={j}>
                         <td className="px-2 py-1.5">
                           <div className="flex items-center gap-2">
-                            <span className={cx("shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium", m.kind === "service" ? "bg-info-soft text-info" : "bg-panel-2 text-muted")}>{m.kind === "service" ? "Service" : "Material"}</span>
-                            <Input aria-label="Description" value={m.description} onChange={(e) => setMat(j, { description: e.target.value })} required className="py-1.5" />
+                            <span className={cx("shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium", m.kind === "service" ? "bg-info-soft text-info" : "bg-panel-2 text-muted")}>{m.kind === "service" ? tr("Service") : tr("Material")}</span>
+                            <Input aria-label={tr("Description")} value={m.description} onChange={(e) => setMat(j, { description: e.target.value })} required className="py-1.5" />
                           </div>
                         </td>
-                        <td className="px-2 py-1.5"><Input aria-label={m.perLot ? "Quantity per lot" : "Quantity per piece"} title={m.perLot ? "Per lot" : "Per piece"} type="number" min={0} step="any" value={m.quantityPer} onChange={(e) => setMat(j, { quantityPer: e.target.value })} className="num py-1.5 text-right" /></td>
-                        <td className="px-2 py-1.5"><Input aria-label="Unit cost" type="number" min={0} step="0.0001" value={m.unitCost} onChange={(e) => setMat(j, { unitCost: e.target.value })} className="num py-1.5 text-right" /></td>
+                        <td className="px-2 py-1.5"><Input aria-label={m.perLot ? tr("Quantity per lot") : tr("Quantity per piece")} title={m.perLot ? tr("Per lot") : tr("Per piece")} type="number" min={0} step="any" value={m.quantityPer} onChange={(e) => setMat(j, { quantityPer: e.target.value })} className="num py-1.5 text-right" /></td>
+                        <td className="px-2 py-1.5"><Input aria-label={tr("Unit cost")} type="number" min={0} step="0.0001" value={m.unitCost} onChange={(e) => setMat(j, { unitCost: e.target.value })} className="num py-1.5 text-right" /></td>
                         <td className="px-2 py-1.5 text-right">
                           {m.kind === "material" ? (
-                            <Input aria-label="Scrap percent" type="number" min={0} step="0.1" value={m.scrapPct} onChange={(e) => setMat(j, { scrapPct: e.target.value })} className="num py-1.5 text-right" />
+                            <Input aria-label={tr("Scrap percent")} type="number" min={0} step="0.1" value={m.scrapPct} onChange={(e) => setMat(j, { scrapPct: e.target.value })} className="num py-1.5 text-right" />
                           ) : (
-                            <label className="inline-flex items-center gap-1.5 text-xs"><input type="checkbox" checked={m.perLot} onChange={(e) => setMat(j, { perLot: e.target.checked })} /> Per lot</label>
+                            <label className="inline-flex items-center gap-1.5 text-xs"><input type="checkbox" checked={m.perLot} onChange={(e) => setMat(j, { perLot: e.target.checked })} /> {tr("Per lot")}</label>
                           )}
                         </td>
                         <td className="num px-2 py-1.5 text-right">{r ? money(r.materialCosts[j]) : "—"}</td>
                         <td className="px-1 py-1.5 text-right">
-                          {p.editable && <button type="button" aria-label="Remove material" className="rounded p-1.5 text-muted hover:bg-bad-soft hover:text-bad" onClick={() => onChange({ materials: line.materials.filter((_, k) => k !== j) })}><Trash2 className="h-4 w-4" /></button>}
+                          {p.editable && <button type="button" aria-label={tr("Remove material")} className="rounded p-1.5 text-muted hover:bg-bad-soft hover:text-bad" onClick={() => onChange({ materials: line.materials.filter((_, k) => k !== j) })}><Trash2 className="h-4 w-4" /></button>}
                         </td>
                       </tr>
                     ))}
@@ -608,20 +614,20 @@ function LineEditor(p: {
           {r && (
             <div className="grid gap-4 border-t border-line pt-4 md:grid-cols-2">
               <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                <dt className="text-muted">Labor & machine</dt><dd className="num text-right">{money(r.laborCost)}</dd>
-                <dt className="text-muted">Material</dt><dd className="num text-right">{money(r.materialCost)}</dd>
-                <dt className="text-muted">Outside services</dt><dd className="num text-right">{money(r.serviceCost)}</dd>
-                <dt className="text-muted">Packaging</dt><dd className="num text-right">{money(r.packagingCost)}</dd>
-                <dt className="font-medium">Cost</dt><dd className="num text-right font-medium">{money(r.totalCost)} <span className="text-xs text-muted">({money(r.unitCost)} / pc)</span></dd>
+                <dt className="text-muted">{tr("Labor & machine")}</dt><dd className="num text-right">{money(r.laborCost)}</dd>
+                <dt className="text-muted">{tr("Material")}</dt><dd className="num text-right">{money(r.materialCost)}</dd>
+                <dt className="text-muted">{tr("Outside services")}</dt><dd className="num text-right">{money(r.serviceCost)}</dd>
+                <dt className="text-muted">{tr("Packaging")}</dt><dd className="num text-right">{money(r.packagingCost)}</dd>
+                <dt className="font-medium">{tr("Cost")}</dt><dd className="num text-right font-medium">{money(r.totalCost)} <span className="text-xs text-muted">{tr("({cost} / pc)", { cost: money(r.unitCost) })}</span></dd>
               </dl>
               <div>
-                <div className="mb-1 text-xs font-semibold text-muted">Price at other quantities</div>
+                <div className="mb-1 text-xs font-semibold text-muted">{tr("Price at other quantities")}</div>
                 <table className="num w-full text-sm">
                   <tbody>
                     {breaks.map((b) => (
                       <tr key={b.quantity} className={b.quantity === r.quantity ? "font-semibold" : "text-muted"}>
-                        <td className="py-0.5">{num(b.quantity, 4)} pcs</td>
-                        <td className="py-0.5 text-right">{money(b.unitPrice)} / pc</td>
+                        <td className="py-0.5">{trn(b.quantity, "{n} pc", "{n} pcs", { n: num(b.quantity, 4) })}</td>
+                        <td className="py-0.5 text-right">{tr("{price} / pc", { price: money(b.unitPrice) })}</td>
                         <td className="py-0.5 text-right">{money(b.totalPrice)}</td>
                       </tr>
                     ))}
@@ -655,15 +661,15 @@ function ConvertDialog({ open, onClose, quote, beforeConvert }: { open: boolean;
     },
   });
   return (
-    <Modal open={open} title="Convert to sales order" onClose={onClose}>
+    <Modal open={open} title={tr("Convert to sales order")} onClose={onClose}>
       <form onSubmit={(e) => (e.preventDefault(), convert.mutate())} className="space-y-4">
-        <p className="text-sm text-muted">The quote will be marked won. Prices are copied to the order as quoted.</p>
+        <p className="text-sm text-muted">{tr("The quote will be marked won. Prices are copied to the order as quoted.")}</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Customer PO number"><Input value={po} onChange={(e) => setPo(e.target.value)} autoFocus /></Field>
-          <Field label="Due date" hint={`Default: today + ${quote.leadTimeDays} days`}><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+          <Field label={tr("Customer PO number")}><Input value={po} onChange={(e) => setPo(e.target.value)} autoFocus /></Field>
+          <Field label={tr("Due date")} hint={tr("Default: today + {n} days", { n: quote.leadTimeDays })}><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
         </div>
         <div>
-          <div className="mb-1 text-xs font-medium text-muted">Lines to order</div>
+          <div className="mb-1 text-xs font-medium text-muted">{tr("Lines to order")}</div>
           <div className="space-y-1">
             {quote.lines.map((l) => (
               <label key={l.id} className="flex items-center gap-2 text-sm">
@@ -675,12 +681,12 @@ function ConvertDialog({ open, onClose, quote, beforeConvert }: { open: boolean;
           </div>
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={createJobs} onChange={(e) => setCreateJobs(e.target.checked)} /> Create a job for every line now
+          <input type="checkbox" checked={createJobs} onChange={(e) => setCreateJobs(e.target.checked)} /> {tr("Create a job for every line now")}
         </label>
         <ErrorNote error={convert.error} />
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={convert.isPending || !chosen.length}>Create sales order</Button>
+          <Button onClick={onClose}>{tr("Cancel")}</Button>
+          <Button type="submit" variant="primary" disabled={convert.isPending || !chosen.length}>{tr("Create sales order")}</Button>
         </div>
       </form>
     </Modal>

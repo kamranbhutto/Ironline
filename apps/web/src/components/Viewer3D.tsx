@@ -46,6 +46,7 @@ import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { ThreeMFLoader } from "three/examples/jsm/loaders/3MFLoader.js";
 import occtWasmUrl from "occt-import-js/dist/occt-import-js.wasm?url";
+import { locale, tr, trJsx, trn } from "../i18n/index.ts";
 import { cx } from "./ui.tsx";
 import { getThumb, saveThumb } from "../thumbs.ts";
 
@@ -87,7 +88,7 @@ async function buildObject(name: string, buf: ArrayBuffer): Promise<THREE.Object
     const occt = await loadOcct();
     const bytes = new Uint8Array(buf);
     const res = ext === "iges" || ext === "igs" ? occt.ReadIgesFile(bytes, null) : ext === "brep" ? occt.ReadBrepFile(bytes, null) : occt.ReadStepFile(bytes, null);
-    if (!res.success || !res.meshes.length) throw new Error("This CAD file could not be read. Try exporting it again as STEP AP214 or AP242.");
+    if (!res.success || !res.meshes.length) throw new Error(tr("This CAD file could not be read. Try exporting it again as STEP AP214 or AP242."));
     const group = new THREE.Group();
     for (const m of res.meshes) {
       const g = new THREE.BufferGeometry();
@@ -118,7 +119,7 @@ async function buildObject(name: string, buf: ArrayBuffer): Promise<THREE.Object
     const gltf = await new GLTFLoader().parseAsync(buf, "");
     return gltf.scene;
   }
-  throw new Error(`.${ext} files cannot be shown in 3D`);
+  throw new Error(tr(".{ext} files cannot be shown in 3D", { ext }));
 }
 
 // ── Geometry maths ──────────────────────────────────────────────────────────
@@ -156,7 +157,7 @@ function meshStats(mesh: THREE.Mesh) {
  */
 export async function measureModel(url: string, name: string, prepared: boolean) {
   const res = await fetch(url, { credentials: "same-origin" });
-  if (!res.ok) throw new Error(`Could not open ${name} (${res.status})`);
+  if (!res.ok) throw new Error(tr("Could not open {name} ({status})", { name, status: res.status }));
   const buf = await res.arrayBuffer();
   const obj = prepared ? await buildPrepared(buf) : await buildObject(name, buf);
   obj.updateMatrixWorld(true);
@@ -177,7 +178,7 @@ export async function measureModel(url: string, name: string, prepared: boolean)
  */
 export async function loadPartGeometry(url: string, name: string, prepared: boolean) {
   const res = await fetch(url, { credentials: "same-origin" });
-  if (!res.ok) throw new Error(`Could not open ${name} (${res.status})`);
+  if (!res.ok) throw new Error(tr("Could not open {name} ({status})", { name, status: res.status }));
   const obj = prepared ? await buildPrepared(await res.arrayBuffer()) : await buildObject(name, await res.arrayBuffer());
   obj.updateMatrixWorld(true);
   const parts: THREE.BufferGeometry[] = [];
@@ -189,7 +190,7 @@ export async function loadPartGeometry(url: string, name: string, prepared: bool
     g.applyMatrix4(c.matrixWorld);
     parts.push(g);
   });
-  if (!parts.length) throw new Error("The model has no surfaces to draw");
+  if (!parts.length) throw new Error(tr("The model has no surfaces to draw"));
   const { mergeGeometries } = await import("three/examples/jsm/utils/BufferGeometryUtils.js");
   const geo = mergeGeometries(parts, false)!;
   parts.forEach((g) => g.dispose());
@@ -237,6 +238,11 @@ const DENSITY: { key: string; label: string; gcc: number }[] = [
 
 /** How close (in screen pixels) a click must be to a corner to snap to it. */
 const SNAP_PX = 14;
+
+/** Names of the standard views (translated where shown). */
+const VIEW_LABEL: Record<ViewName, string> = { home: "Home (3D view)", front: "Front", back: "Back", top: "Top", bottom: "Bottom", left: "Left", right: "Right" };
+/** A number with a fixed count of decimals, in the chosen language. */
+const fixed = (n: number, d: number) => n.toLocaleString(locale(), { minimumFractionDigits: d, maximumFractionDigits: d });
 
 interface Engine {
   fit: () => void;
@@ -447,7 +453,7 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
     const dotSize = () => bbox.getSize(new THREE.Vector3()).length() / 150;
     const pickPoint = (e: PointerEvent) => {
       const hit = hitAt(e);
-      if (!hit) return setHint("Click on the part itself, not the background");
+      if (!hit) return setHint(tr("Click on the part itself, not the background"));
       const need = measureMode === "angle" ? 3 : 2;
       if (picks.length >= need) {
         picks.length = 0;
@@ -484,15 +490,15 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
         const [a, b] = picks as [THREE.Vector3, THREE.Vector3];
         // Report in CAD axes X, Y, Z (the scene is Y-up).
         setMeasured({ kind: "distance", d: a.distanceTo(b), dx: Math.abs(a.x - b.x), dy: Math.abs(a.z - b.z), dz: Math.abs(a.y - b.y) });
-        setHint("Click again to start a new measurement · Esc to clear");
+        setHint(tr("Click again to start a new measurement · Esc to clear"));
       } else if (measureMode === "angle" && picks.length === 3) {
         const [a, b, c] = picks as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
         const deg = THREE.MathUtils.radToDeg(a.clone().sub(b).angleTo(c.clone().sub(b)));
         setMeasured({ kind: "angle", deg });
-        setHint("Click again to start a new angle · Esc to clear");
+        setHint(tr("Click again to start a new angle · Esc to clear"));
       } else {
         setMeasured(null);
-        setHint(measureMode === "angle" ? ["Click the first point", "Now click the corner (vertex) of the angle", "Now click the third point"][picks.length]! : "Now click the second point");
+        setHint(measureMode === "angle" ? [tr("Click the first point"), tr("Now click the corner (vertex) of the angle"), tr("Now click the third point")][picks.length]! : tr("Now click the second point"));
       }
     };
     renderer.domElement.addEventListener("pointerdown", onDown);
@@ -522,7 +528,7 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
     (async () => {
       try {
         const res = await fetch(url, { credentials: "same-origin" });
-        if (!res.ok) throw new Error(`Could not download the file (${res.status})`);
+        if (!res.ok) throw new Error(tr("Could not download the file ({status})", { status: res.status }));
         const buf = await res.arrayBuffer();
         const obj = prepared ? await buildPrepared(buf) : await buildObject(name, buf);
         if (disposed) return;
@@ -538,7 +544,7 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
             if (!(c.material instanceof THREE.MeshStandardMaterial) || Array.isArray(c.material)) c.material = STEEL.clone();
             else c.material = (c.material as THREE.Material).clone();
             n += 1;
-            c.userData.label = c.name || c.parent?.name || `Body ${n}`;
+            c.userData.label = c.name || c.parent?.name || tr("Body {n}", { n });
             meshes.push(c);
           }
         });
@@ -616,7 +622,7 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
         picks.length = 0;
         markers.clear();
         setMeasured(null);
-        setHint(measureMode === "distance" ? "Click the first point on the part" : measureMode === "angle" ? "Click the first point" : null);
+        setHint(measureMode === "distance" ? tr("Click the first point on the part") : measureMode === "angle" ? tr("Click the first point") : null);
       },
       section: (s) => {
         section = { on: s.on };
@@ -706,7 +712,7 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
           triangles += s.triangles;
         }
         const sz = box.getSize(new THREE.Vector3());
-        return { name: id ? (list[0]!.userData.label as string) : "Whole model", size: [sz.x, sz.z, sz.y], area, volume, triangles, parts: list.length };
+        return { name: id ? (list[0]!.userData.label as string) : tr("Whole model"), size: [sz.x, sz.z, sz.y], area, volume, triangles, parts: list.length };
       },
       screenshot: () => {
         renderer.render(scene, camera);
@@ -752,11 +758,11 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
   const k = units === "in" ? 1 / 25.4 : 1;
   const len = (n: number) => {
     const v = n * k;
-    return `${v >= 100 ? v.toFixed(1) : v >= 10 ? v.toFixed(2) : v.toFixed(units === "in" ? 4 : 3)} ${units}`;
+    return `${v >= 100 ? fixed(v, 1) : v >= 10 ? fixed(v, 2) : fixed(v, units === "in" ? 4 : 3)} ${units}`;
   };
   const fmt = (n: number) => {
     const v = n * k;
-    return v >= 100 ? v.toFixed(1) : v.toFixed(2);
+    return v >= 100 ? fixed(v, 1) : fixed(v, 2);
   };
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -786,12 +792,12 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
   return (
     <div ref={wrap} tabIndex={0} onKeyDown={onKey} className={cx("relative h-full min-h-[320px] w-full overflow-hidden rounded-xl outline-none", background)}>
       <div ref={host} className="absolute inset-0" />
-      {state.loading && <div className="absolute inset-0 flex items-center justify-center text-sm text-muted">Loading model…</div>}
+      {state.loading && <div className="absolute inset-0 flex items-center justify-center text-sm text-muted">{tr("Loading model…")}</div>}
       {state.error && <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-bad">{state.error}</div>}
 
       {state.size && (
         <div className={cx("num pointer-events-none absolute rounded-lg bg-panel/85 px-2.5 py-1.5 text-xs shadow-panel backdrop-blur", immersive ? "bottom-4 left-4" : "left-3 top-3")}>
-          <div className="text-muted">Overall size</div>
+          <div className="text-muted">{tr("Overall size")}</div>
           <div className="font-medium">
             {fmt(state.size[0])} × {fmt(state.size[1])} × {fmt(state.size[2])} {units}
           </div>
@@ -799,21 +805,21 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
             <div className="mt-1.5 border-t border-line pt-1.5">
               {measured.kind === "distance" ? (
                 <>
-                  <div className="text-sm font-semibold text-ink">Distance {len(measured.d)}</div>
+                  <div className="text-sm font-semibold text-ink">{tr("Distance {d}", { d: len(measured.d) })}</div>
                   <div className="text-muted">
                     X {fmt(measured.dx)} · Y {fmt(measured.dy)} · Z {fmt(measured.dz)}
                   </div>
                 </>
               ) : (
-                <div className="text-sm font-semibold text-ink">Angle {measured.deg.toFixed(2)}°</div>
+                <div className="text-sm font-semibold text-ink">{tr("Angle {deg}°", { deg: fixed(measured.deg, 2) })}</div>
               )}
             </div>
           )}
-          {selected && !measured && <div className="mt-1.5 max-w-56 truncate border-t border-line pt-1.5 text-ink">Selected: {parts.find((p) => p.id === selected)?.name}</div>}
+          {selected && !measured && <div className="mt-1.5 max-w-56 truncate border-t border-line pt-1.5 text-ink">{tr("Selected: {name}", { name: parts.find((p) => p.id === selected)?.name })}</div>}
         </div>
       )}
       <div ref={tag} className="num pointer-events-none absolute hidden -translate-x-1/2 -translate-y-[130%] rounded-md bg-[#F5C518] px-2 py-0.5 text-sm font-semibold text-[#172230] shadow-lg">
-        {measured ? (measured.kind === "distance" ? len(measured.d) : `${measured.deg.toFixed(1)}°`) : ""}
+        {measured ? (measured.kind === "distance" ? len(measured.d) : `${fixed(measured.deg, 1)}°`) : ""}
       </div>
 
       {hint && ready && <div className="pointer-events-none absolute bottom-[76px] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#172230]/85 px-3 py-1.5 text-xs text-white">{hint}</div>}
@@ -822,8 +828,8 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
       {ready && panel && (
         <div className={cx("absolute bottom-[76px] right-3 top-3 z-20 flex w-72 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-xl bg-[#172230]/95 text-white shadow-2xl backdrop-blur", immersive && "top-[124px]")}>
           <div className="flex items-center justify-between border-b border-white/10 px-3 py-2.5">
-            <span className="text-sm font-semibold">{panel === "tree" ? `Model tree · ${parts.length} part${parts.length === 1 ? "" : "s"}` : panel === "props" ? "Properties" : "Viewer settings"}</span>
-            <button type="button" onClick={() => setPanel(null)} className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Close panel">
+            <span className="text-sm font-semibold">{panel === "tree" ? trn(parts.length, "Model tree · {n} part", "Model tree · {n} parts") : panel === "props" ? tr("Properties") : tr("Viewer settings")}</span>
+            <button type="button" onClick={() => setPanel(null)} className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white" aria-label={tr("Close panel")}>
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -848,15 +854,15 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
           {panel === "props" && <PropsPanel stats={eng.current?.stats(selected) ?? null} key={`${selected}-${statsTick}-${explode}`} units={units} density={density} onDensity={setDensity} onRefresh={() => setStatsTick(statsTick + 1)} />}
           {panel === "settings" && (
             <div className="space-y-4 p-3 text-sm">
-              <Choice label="Units" value={units} onChange={(v) => setUnits(v as Units)} options={[["mm", "Millimetres"], ["in", "Inches"]]} />
-              <Choice label="Projection" value={ortho ? "o" : "p"} onChange={(v) => setOrtho(v === "o")} options={[["p", "Perspective"], ["o", "Orthographic"]]} />
-              <Choice label="Background" value={bg} onChange={(v) => setBg(v as Background)} options={[["studio", "Studio"], ["light", "White"], ["dark", "Dark"]]} />
+              <Choice label={tr("Units")} value={units} onChange={(v) => setUnits(v as Units)} options={[["mm", tr("Millimetres")], ["in", tr("Inches")]]} />
+              <Choice label={tr("Projection")} value={ortho ? "o" : "p"} onChange={(v) => setOrtho(v === "o")} options={[["p", tr("Perspective")], ["o", tr("Orthographic")]]} />
+              <Choice label={tr("Background")} value={bg} onChange={(v) => setBg(v as Background)} options={[["studio", tr("Studio")], ["light", tr("White")], ["dark", tr("Dark")]]} />
               <label className="flex items-center justify-between">
-                <span>Shadow on the floor</span>
+                <span>{tr("Shadow on the floor")}</span>
                 <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />
               </label>
               <div className="rounded-lg bg-white/5 p-2.5 text-xs leading-relaxed text-white/70">
-                Shortcuts: <b>F</b> fit · <b>H</b> home view · <b>Esc</b> clear · double-click a part to zoom to it. CAD files are assumed to be in millimetres.
+                {trJsx("Shortcuts: {f} fit · {h} home view · {esc} clear · double-click a part to zoom to it. CAD files are assumed to be in millimetres.", { f: <b>F</b>, h: <b>H</b>, esc: <b>Esc</b> })}
               </div>
             </div>
           )}
@@ -866,8 +872,8 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
       {/* Section slider */}
       {ready && section.on && (
         <div className={cx("absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-lg bg-[#172230]/90 px-3 py-1.5 text-xs text-white", immersive ? "top-[110px]" : "top-3")}>
-          <span>Section {section.axis.toUpperCase()}</span>
-          <input type="range" min={0} max={100} value={section.at} aria-label="Section position" onChange={(e) => setSection({ ...section, at: Number(e.target.value) })} className="w-40 accent-[#7c94ff]" />
+          <span>{tr("Section {axis}", { axis: section.axis.toUpperCase() })}</span>
+          <input type="range" min={0} max={100} value={section.at} aria-label={tr("Section position")} onChange={(e) => setSection({ ...section, at: Number(e.target.value) })} className="w-40 accent-[#7c94ff]" />
           <span className="num w-8 text-right">{section.at}%</span>
         </div>
       )}
@@ -876,43 +882,43 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
       {ready && (
         <div className={cx("absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-end gap-2", compact && "origin-bottom scale-90")} onMouseDown={(e) => e.stopPropagation()}>
           <Group>
-            <Tool icon={Rotate3d} label="Orbit (drag to turn)" active={nav === "orbit" && measureMode === "off"} onClick={() => (setNav("orbit"), setMeasureMode("off"))} />
-            <Tool icon={Hand} label="Pan (drag to move)" active={nav === "pan" && measureMode === "off"} onClick={() => (setNav("pan"), setMeasureMode("off"))} />
-            <Tool icon={ZoomIn} label="Zoom (drag up or down)" active={nav === "zoom" && measureMode === "off"} onClick={() => (setNav("zoom"), setMeasureMode("off"))} />
-            <Tool icon={Maximize} label="Fit to view (F)" onClick={() => eng.current?.fit()} />
-            <Flyout icon={Cuboid} label="Views" open={menu === "views"} onOpen={() => toggleMenu("views")}>
+            <Tool icon={Rotate3d} label={tr("Orbit (drag to turn)")} active={nav === "orbit" && measureMode === "off"} onClick={() => (setNav("orbit"), setMeasureMode("off"))} />
+            <Tool icon={Hand} label={tr("Pan (drag to move)")} active={nav === "pan" && measureMode === "off"} onClick={() => (setNav("pan"), setMeasureMode("off"))} />
+            <Tool icon={ZoomIn} label={tr("Zoom (drag up or down)")} active={nav === "zoom" && measureMode === "off"} onClick={() => (setNav("zoom"), setMeasureMode("off"))} />
+            <Tool icon={Maximize} label={tr("Fit to view (F)")} onClick={() => eng.current?.fit()} />
+            <Flyout icon={Cuboid} label={tr("Views")} open={menu === "views"} onOpen={() => toggleMenu("views")}>
               <div className="grid grid-cols-2 gap-1">
                 {(["home", "front", "back", "top", "bottom", "left", "right"] as ViewName[]).map((v) => (
                   <MenuItem key={v} onClick={() => (eng.current?.view(v), setMenu(null))} className={v === "home" ? "col-span-2" : ""}>
                     {v === "home" && <House className="h-4 w-4" />}
-                    <span className="capitalize">{v === "home" ? "Home (3D view)" : v}</span>
+                    <span>{tr(VIEW_LABEL[v])}</span>
                   </MenuItem>
                 ))}
               </div>
               <div className="mt-1 border-t border-white/10 pt-1">
                 <MenuItem onClick={() => setOrtho(!ortho)} checked={ortho}>
-                  Orthographic (no perspective)
+                  {tr("Orthographic (no perspective)")}
                 </MenuItem>
               </div>
             </Flyout>
           </Group>
 
           <Group>
-            <Flyout icon={Ruler} label="Measure" active={measureMode !== "off"} open={menu === "measure"} onOpen={() => toggleMenu("measure")}>
+            <Flyout icon={Ruler} label={tr("Measure")} active={measureMode !== "off"} open={menu === "measure"} onOpen={() => toggleMenu("measure")}>
               <MenuItem onClick={() => (setMeasureMode("distance"), setMenu(null))} checked={measureMode === "distance"}>
-                <Ruler className="h-4 w-4" /> Distance between two points
+                <Ruler className="h-4 w-4" /> {tr("Distance between two points")}
               </MenuItem>
               <MenuItem onClick={() => (setMeasureMode("angle"), setMenu(null))} checked={measureMode === "angle"}>
-                <DraftingCompass className="h-4 w-4" /> Angle from three points
+                <DraftingCompass className="h-4 w-4" /> {tr("Angle from three points")}
               </MenuItem>
               {measureMode !== "off" && (
                 <MenuItem onClick={() => (setMeasureMode("off"), setMenu(null))}>
-                  <X className="h-4 w-4" /> Stop measuring
+                  <X className="h-4 w-4" /> {tr("Stop measuring")}
                 </MenuItem>
               )}
             </Flyout>
-            <Flyout icon={Scissors} label="Section" active={section.on} open={menu === "section"} onOpen={() => toggleMenu("section")}>
-              <div className="mb-1 text-xs text-white/60">Cut along</div>
+            <Flyout icon={Scissors} label={tr("Section")} active={section.on} open={menu === "section"} onOpen={() => toggleMenu("section")}>
+              <div className="mb-1 text-xs text-white/60">{tr("Cut along")}</div>
               <div className="flex gap-1">
                 {(["x", "y", "z"] as Axis[]).map((a) => (
                   <button key={a} type="button" onClick={() => setSection({ ...section, on: true, axis: a })} className={cx("flex-1 rounded-md py-1.5 text-sm font-semibold", section.on && section.axis === a ? "bg-[#4f6fe0]" : "bg-white/10 hover:bg-white/20")}>
@@ -922,26 +928,26 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
               </div>
               <div className="mt-2 flex gap-1">
                 <MenuItem onClick={() => setSection({ ...section, flip: !section.flip })} checked={section.flip} disabled={!section.on}>
-                  Flip side
+                  {tr("Flip side")}
                 </MenuItem>
                 <MenuItem onClick={() => setSection({ ...section, on: false })} disabled={!section.on}>
-                  Off
+                  {tr("Off")}
                 </MenuItem>
               </div>
             </Flyout>
             {multi && (
-              <Flyout icon={Expand} label="Explode assembly" active={explode > 0} open={menu === "explode"} onOpen={() => toggleMenu("explode")}>
+              <Flyout icon={Expand} label={tr("Explode assembly")} active={explode > 0} open={menu === "explode"} onOpen={() => toggleMenu("explode")}>
                 <div className="mb-1 flex justify-between text-xs text-white/60">
-                  <span>Spread the parts apart</span>
+                  <span>{tr("Spread the parts apart")}</span>
                   <span className="num">{explode}%</span>
                 </div>
-                <input type="range" min={0} max={100} value={explode} aria-label="Explode amount" onChange={(e) => setExplode(Number(e.target.value))} className="w-56 accent-[#7c94ff]" />
+                <input type="range" min={0} max={100} value={explode} aria-label={tr("Explode amount")} onChange={(e) => setExplode(Number(e.target.value))} className="w-56 accent-[#7c94ff]" />
                 <MenuItem onClick={() => setExplode(0)} disabled={!explode}>
-                  Put back together
+                  {tr("Put back together")}
                 </MenuItem>
               </Flyout>
             )}
-            <Flyout icon={Paintbrush} label="Display style" active={style !== "shaded" || cadColors} open={menu === "style"} onOpen={() => toggleMenu("style")}>
+            <Flyout icon={Paintbrush} label={tr("Display style")} active={style !== "shaded" || cadColors} open={menu === "style"} onOpen={() => toggleMenu("style")}>
               {(
                 [
                   ["shaded", "Shaded"],
@@ -951,13 +957,13 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
                 ] as [Style, string][]
               ).map(([k2, l]) => (
                 <MenuItem key={k2} onClick={() => setStyle(k2)} checked={style === k2}>
-                  {l}
+                  {tr(l)}
                 </MenuItem>
               ))}
               {hasColors && (
                 <div className="mt-1 border-t border-white/10 pt-1">
                   <MenuItem onClick={() => setCadColors(!cadColors)} checked={cadColors}>
-                    Design colours from the CAD file
+                    {tr("Design colours from the CAD file")}
                   </MenuItem>
                 </div>
               )}
@@ -965,12 +971,12 @@ export default function Viewer3D({ url, name, prepared = false, compact = false,
           </Group>
 
           <Group>
-            <Tool icon={ListTree} label="Model tree" active={panel === "tree"} onClick={() => togglePanel("tree")} badge={multi ? parts.length : undefined} />
-            <Tool icon={Info} label="Properties: size, area, volume, weight" active={panel === "props"} onClick={() => togglePanel("props")} />
-            <Tool icon={Focus} label={selected ? "Zoom to the selected part" : "Zoom to a part: select one first"} disabled={!selected} onClick={() => eng.current?.focus(selected)} />
-            <Tool icon={Camera} label="Save a picture of this view" onClick={shot} />
-            <Tool icon={Settings2} label="Viewer settings" active={panel === "settings"} onClick={() => togglePanel("settings")} />
-            <Tool icon={full ? Minimize2 : Maximize2} label={full ? "Leave full screen" : "Full screen"} onClick={toggleFull} />
+            <Tool icon={ListTree} label={tr("Model tree")} active={panel === "tree"} onClick={() => togglePanel("tree")} badge={multi ? parts.length : undefined} />
+            <Tool icon={Info} label={tr("Properties: size, area, volume, weight")} active={panel === "props"} onClick={() => togglePanel("props")} />
+            <Tool icon={Focus} label={selected ? tr("Zoom to the selected part") : tr("Zoom to a part: select one first")} disabled={!selected} onClick={() => eng.current?.focus(selected)} />
+            <Tool icon={Camera} label={tr("Save a picture of this view")} onClick={shot} />
+            <Tool icon={Settings2} label={tr("Viewer settings")} active={panel === "settings"} onClick={() => togglePanel("settings")} />
+            <Tool icon={full ? Minimize2 : Maximize2} label={full ? tr("Leave full screen") : tr("Full screen")} onClick={toggleFull} />
           </Group>
         </div>
       )}
@@ -1056,35 +1062,35 @@ function TreePanel({ parts, selected, isolated, onSelect, onFocus, onToggle, onI
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex gap-1.5 p-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a part" className="min-w-0 flex-1 rounded-md bg-white/10 px-2 py-1 text-sm text-white outline-none placeholder:text-white/40 focus:ring-1 focus:ring-[#7c94ff]" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Find a part")} className="min-w-0 flex-1 rounded-md bg-white/10 px-2 py-1 text-sm text-white outline-none placeholder:text-white/40 focus:ring-1 focus:ring-[#7c94ff]" />
         <button type="button" onClick={() => onIsolate(isolated ? null : selected)} disabled={!isolated && !selected} className="rounded-md bg-white/10 px-2 text-xs hover:bg-white/20 disabled:opacity-40">
-          {isolated ? "Show all" : "Isolate"}
+          {isolated ? tr("Show all") : tr("Isolate")}
         </button>
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto px-1 pb-2 text-sm">
         {shown.map((p) => (
           <li key={p.id} className={cx("group flex items-center gap-1.5 rounded-md px-1.5 py-1", selected === p.id ? "bg-[#4f6fe0]/40" : "hover:bg-white/10")}>
-            <button type="button" onClick={() => onToggle(p.id)} className="shrink-0 text-white/70 hover:text-white" aria-label={p.visible ? `Hide ${p.name}` : `Show ${p.name}`}>
+            <button type="button" onClick={() => onToggle(p.id)} className="shrink-0 text-white/70 hover:text-white" aria-label={p.visible ? tr("Hide {name}", { name: p.name }) : tr("Show {name}", { name: p.name })}>
               {p.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 opacity-50" />}
             </button>
-            <button type="button" onClick={() => onSelect(p.id)} onDoubleClick={() => onFocus(p.id)} className={cx("min-w-0 flex-1 truncate text-left", !p.visible && "opacity-50")} title={`${p.name} · ${p.triangles.toLocaleString()} triangles`}>
+            <button type="button" onClick={() => onSelect(p.id)} onDoubleClick={() => onFocus(p.id)} className={cx("min-w-0 flex-1 truncate text-left", !p.visible && "opacity-50")} title={tr("{name} · {n} triangles", { name: p.name, n: p.triangles.toLocaleString(locale()) })}>
               <Boxes className="mr-1.5 inline h-3.5 w-3.5 text-white/50" />
               {p.name}
             </button>
-            <button type="button" onClick={() => onFocus(p.id)} className="shrink-0 text-white/40 opacity-0 hover:text-white group-hover:opacity-100" aria-label={`Zoom to ${p.name}`}>
+            <button type="button" onClick={() => onFocus(p.id)} className="shrink-0 text-white/40 opacity-0 hover:text-white group-hover:opacity-100" aria-label={tr("Zoom to {name}", { name: p.name })}>
               <Focus className="h-4 w-4" />
             </button>
           </li>
         ))}
-        {parts.length > shown.length && !q && <li className="px-2 py-1 text-xs text-white/50">Showing the first 400 parts; search to find others.</li>}
+        {parts.length > shown.length && !q && <li className="px-2 py-1 text-xs text-white/50">{tr("Showing the first 400 parts; search to find others.")}</li>}
       </ul>
-      <p className="border-t border-white/10 px-3 py-2 text-xs text-white/50">Click to select · double-click to zoom · eye to show or hide</p>
+      <p className="border-t border-white/10 px-3 py-2 text-xs text-white/50">{tr("Click to select · double-click to zoom · eye to show or hide")}</p>
     </div>
   );
 }
 
 function PropsPanel({ stats, units, density, onDensity, onRefresh }: { stats: Stats | null; units: Units; density: string; onDensity: (d: string) => void; onRefresh: () => void }) {
-  if (!stats) return <p className="p-3 text-sm text-white/60">Nothing visible to measure.</p>;
+  if (!stats) return <p className="p-3 text-sm text-white/60">{tr("Nothing visible to measure.")}</p>;
   const inch = units === "in";
   const L = (n: number) => (inch ? n / 25.4 : n);
   const vol = inch ? stats.volume / 16387.064 : stats.volume / 1000; // in³ or cm³
@@ -1097,38 +1103,40 @@ function PropsPanel({ stats, units, density, onDensity, onRefresh }: { stats: St
       <span className="num text-right font-medium">{v}</span>
     </div>
   );
-  const f = (n: number, d = 2) => n.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+  const f = (n: number, d = 2) => n.toLocaleString(locale(), { maximumFractionDigits: d, minimumFractionDigits: d });
   return (
     <div className="space-y-3 overflow-y-auto p-3 text-sm">
       <div>
-        <div className="text-xs text-white/60">Showing</div>
+        <div className="text-xs text-white/60">{tr("Showing")}</div>
         <div className="truncate font-semibold">{stats.name}</div>
-        {stats.parts > 1 && <div className="text-xs text-white/50">{stats.parts} visible parts · select one in the model to see just that part</div>}
+        {stats.parts > 1 && <div className="text-xs text-white/50">{tr("{n} visible parts · select one in the model to see just that part", { n: stats.parts })}</div>}
       </div>
       <div className="divide-y divide-white/10 rounded-lg bg-white/5 px-3">
-        {row("Length (X)", `${f(L(stats.size[0]))} ${units}`)}
-        {row("Width (Y)", `${f(L(stats.size[1]))} ${units}`)}
-        {row("Height (Z)", `${f(L(stats.size[2]))} ${units}`)}
-        {row("Surface area", `${f(area)} ${inch ? "in²" : "cm²"}`)}
-        {row("Volume", `${f(vol)} ${inch ? "in³" : "cm³"}`)}
-        {row("Triangles", stats.triangles.toLocaleString())}
+        {row(tr("Length (X)"), `${f(L(stats.size[0]))} ${units}`)}
+        {row(tr("Width (Y)"), `${f(L(stats.size[1]))} ${units}`)}
+        {row(tr("Height (Z)"), `${f(L(stats.size[2]))} ${units}`)}
+        {row(tr("Surface area"), `${f(area)} ${inch ? "in²" : "cm²"}`)}
+        {row(tr("Volume"), `${f(vol)} ${inch ? "in³" : "cm³"}`)}
+        {row(tr("Triangles"), stats.triangles.toLocaleString(locale()))}
       </div>
       <div>
-        <div className="mb-1 text-xs text-white/60">Weight if made of</div>
+        <div className="mb-1 text-xs text-white/60">{tr("Weight if made of")}</div>
         <select value={density} onChange={(e) => onDensity(e.target.value)} className="w-full rounded-md bg-white/10 px-2 py-1.5 text-sm text-white outline-none [&>option]:bg-[#172230]">
           {DENSITY.map((d) => (
             <option key={d.key} value={d.key}>
-              {d.label} ({d.gcc} g/cm³)
+              {/* i18n-ignore: unit */}
+              {tr(d.label)} ({d.gcc.toLocaleString(locale())} g/cm³)
             </option>
           ))}
         </select>
         <div className="num mt-2 text-2xl font-semibold">
+          {/* i18n-ignore: units */}
           {kg >= 1 ? `${f(kg)} kg` : `${f(kg * 1000, 1)} g`} <span className="text-sm font-normal text-white/60">({f(kg * 2.20462)} lb)</span>
         </div>
       </div>
-      <p className="text-xs leading-relaxed text-white/50">Volume and weight are exact for closed solids from STEP files; open surfaces or meshes give an estimate. Sizes assume the file is in millimetres.</p>
+      <p className="text-xs leading-relaxed text-white/50">{tr("Volume and weight are exact for closed solids from STEP files; open surfaces or meshes give an estimate. Sizes assume the file is in millimetres.")}</p>
       <button type="button" onClick={onRefresh} className="text-xs text-[#9fb2ff] hover:underline">
-        Recalculate
+        {tr("Recalculate")}
       </button>
     </div>
   );

@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, Gri
 import { useState, type DragEvent } from "react";
 import { api, type Item, type ItemDetail, type WorkCenter } from "../api.ts";
 import { money, num } from "../format.ts";
+import { tr, trJsx } from "../i18n/index.ts";
 import { PartThumb } from "./PartThumb.tsx";
 import { NewComponentModal, NewOperationModal } from "./QuickCreate.tsx";
 import { RunTimeInput, runTimeText } from "./RunTimeInput.tsx";
@@ -19,7 +20,7 @@ const DRAG_WC = "application/x-ironline-wc";
 /** Make or Buy, as a small tag next to a part number. */
 function SourceTag({ type }: { type: string }) {
   const make = type === "manufactured";
-  const label = make ? "Make" : type === "material" ? "Material" : type === "service" ? "Service" : "Buy";
+  const label = make ? tr("Make") : type === "material" ? tr("Material") : type === "service" ? tr("Service") : tr("Buy");
   const Icon = make ? Wrench : ShoppingCart;
   return (
     <span className={cx("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium", make ? "bg-ok-soft text-ok" : "bg-info-soft text-info")}>
@@ -70,7 +71,7 @@ function OpChain({
       )}
     >
       <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
-      {!ops.length && <span className="px-1 text-muted">No operations</span>}
+      {!ops.length && <span className="px-1 text-muted">{tr("No operations")}</span>}
       {ops.map((o, i) => (
         <span key={i} className="flex items-center gap-1">
           {i > 0 && <ChevronRight className="h-3 w-3 text-muted" aria-hidden />}
@@ -101,7 +102,7 @@ function OpChain({
       ))}
       {onAdd && (
         <button type="button" onClick={onAdd} className="ml-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-accent hover:bg-panel">
-          <Plus className="h-3.5 w-3.5" aria-hidden /> Add operation
+          <Plus className="h-3.5 w-3.5" aria-hidden /> {tr("Add operation")}
         </button>
       )}
     </div>
@@ -112,10 +113,10 @@ function OpChain({
 function SubAssembly({ itemId, depth, seen, expandAll }: { itemId: string; depth: number; seen: string[]; expandAll: boolean }) {
   const d = useQuery({ queryKey: ["item", itemId], queryFn: () => api<ItemDetail>(`/items/${itemId}`) });
   if (!d.data) return <div className="ml-6 h-8 animate-pulse rounded-lg bg-panel-2" />;
-  if (seen.includes(itemId)) return <div className="ml-6 text-xs text-bad">This part contains itself — check its bill of material.</div>;
+  if (seen.includes(itemId)) return <div className="ml-6 text-xs text-bad">{tr("This part contains itself — check its bill of material.")}</div>;
   return (
     <div className="ml-5 space-y-2 border-l-2 border-ok/40 pl-3">
-      <OpChain ops={d.data.routing.map((r) => ({ code: r.description || r.workCenterCode, title: `${r.workCenterCode} · setup ${r.setupHours} h · ${runTimeText(r.runHoursPerUnit)}/pc` }))} />
+      <OpChain ops={d.data.routing.map((r) => ({ code: r.description || r.workCenterCode, title: tr("{code} · setup {setup} h · {run}/pc", { code: r.workCenterCode, setup: r.setupHours, run: runTimeText(r.runHoursPerUnit) }) }))} />
       {d.data.bom.map((b) => (
         <TreeRow key={b.id} itemId={b.componentItemId} partNumber={b.partNumber} description={b.description} type={b.type} qty={b.quantityPer} cost={b.unitCost * b.quantityPer * (1 + b.scrapPct / 100)} depth={depth + 1} seen={[...seen, itemId]} expandAll={expandAll} />
       ))}
@@ -154,36 +155,36 @@ function TreeRow(p: {
         {p.edit ? (
           <>
             <label className="w-24 rounded-md bg-panel-2 px-2 py-1">
-              <span className="block text-[10px] text-muted">Qty per</span>
+              <span className="block text-[10px] text-muted">{tr("Qty per")}</span>
               <input type="number" min={0} step="0.0001" value={p.edit.quantityPer} onChange={(e) => p.edit!.onQty(e.target.value)} className="num w-full bg-transparent text-sm outline-none" />
             </label>
             <label className="w-20 rounded-md bg-panel-2 px-2 py-1">
-              <span className="block text-[10px] text-muted">Scrap %</span>
+              <span className="block text-[10px] text-muted">{tr("Scrap %")}</span>
               <input type="number" min={0} step="0.1" value={p.edit.scrapPct} onChange={(e) => p.edit!.onScrap(e.target.value)} className="num w-full bg-transparent text-sm outline-none" />
             </label>
           </>
         ) : (
           <div className="w-24 rounded-md bg-panel-2 px-2 py-1 text-center">
-            <div className="text-[10px] text-muted">Total qty</div>
+            <div className="text-[10px] text-muted">{tr("Total qty")}</div>
             <div className="num text-sm">{num(p.qty, 4)}</div>
           </div>
         )}
         <div className="num w-24 text-right text-sm">
           {money(p.cost)}
-          <div className="text-[10px] text-muted">per piece</div>
+          <div className="text-[10px] text-muted">{tr("per piece")}</div>
         </div>
         <div className="flex items-center">
           {p.edit?.onMove && (
             <>
-              <button type="button" aria-label="Move up" onClick={() => p.edit!.onMove!(-1)} className="rounded p-1 text-muted hover:bg-panel-2"><ChevronUp className="h-4 w-4" /></button>
-              <button type="button" aria-label="Move down" onClick={() => p.edit!.onMove!(1)} className="rounded p-1 text-muted hover:bg-panel-2"><ChevronDown className="h-4 w-4" /></button>
+              <button type="button" aria-label={tr("Move up")} onClick={() => p.edit!.onMove!(-1)} className="rounded p-1 text-muted hover:bg-panel-2"><ChevronUp className="h-4 w-4" /></button>
+              <button type="button" aria-label={tr("Move down")} onClick={() => p.edit!.onMove!(1)} className="rounded p-1 text-muted hover:bg-panel-2"><ChevronDown className="h-4 w-4" /></button>
             </>
           )}
           {p.edit && (
-            <button type="button" aria-label="Remove from bill of material" onClick={p.edit.onRemove} className="rounded p-1 text-muted hover:bg-bad-soft hover:text-bad"><Trash2 className="h-4 w-4" /></button>
+            <button type="button" aria-label={tr("Remove from bill of material")} onClick={p.edit.onRemove} className="rounded p-1 text-muted hover:bg-bad-soft hover:text-bad"><Trash2 className="h-4 w-4" /></button>
           )}
           {make && (
-            <button type="button" aria-label={expanded ? "Collapse" : "Expand"} aria-expanded={expanded} onClick={() => setOpen(!expanded)} className="rounded p-1 text-muted hover:bg-panel-2">
+            <button type="button" aria-label={expanded ? tr("Collapse") : tr("Expand")} aria-expanded={expanded} onClick={() => setOpen(!expanded)} className="rounded p-1 text-muted hover:bg-panel-2">
               <ChevronDown className={cx("h-4 w-4 transition-transform", expanded && "rotate-180")} />
             </button>
           )}
@@ -262,15 +263,15 @@ export function BomBuilder(p: {
   return (
     <section className="mt-5 min-w-0 overflow-hidden rounded-xl bg-panel shadow-panel ring-1 ring-line/70">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-panel-2/60 px-4 py-2.5">
-        <h2 className="text-lg font-semibold">Bill of materials &amp; routing</h2>
-        <span className="hidden text-sm text-muted lg:inline">{editing ? "Click or drag from the library. Drag operation chips to reorder." : "Changes apply to new quotes and jobs; existing jobs keep their own copy."}</span>
+        <h2 className="text-lg font-semibold">{tr("Bill of materials & routing")}</h2>
+        <span className="hidden text-sm text-muted lg:inline">{editing ? tr("Click or drag from the library. Drag operation chips to reorder.") : tr("Changes apply to new quotes and jobs; existing jobs keep their own copy.")}</span>
         <div className="ml-auto flex flex-wrap gap-1">
-          <Button variant="ghost" onClick={() => (setExpandAll(false), setTree(tree + 1))}><ChevronUp className="h-4 w-4" /> Collapse all</Button>
-          <Button variant="ghost" onClick={() => (setExpandAll(true), setTree(tree + 1))}><ChevronDown className="h-4 w-4" /> Expand all</Button>
+          <Button variant="ghost" onClick={() => (setExpandAll(false), setTree(tree + 1))}><ChevronUp className="h-4 w-4" /> {tr("Collapse all")}</Button>
+          <Button variant="ghost" onClick={() => (setExpandAll(true), setTree(tree + 1))}><ChevronDown className="h-4 w-4" /> {tr("Expand all")}</Button>
           {editing ? (
-            <Button variant="primary" onClick={() => (setEditing(false), setSel(null))}><Check className="h-4 w-4" /> Done editing</Button>
+            <Button variant="primary" onClick={() => (setEditing(false), setSel(null))}><Check className="h-4 w-4" /> {tr("Done editing")}</Button>
           ) : (
-            <Button onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Edit</Button>
+            <Button onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> {tr("Edit")}</Button>
           )}
         </div>
       </header>
@@ -281,37 +282,40 @@ export function BomBuilder(p: {
             {op && sel != null ? (
               <div className="space-y-3">
                 <div className="flex items-center justify-between rounded-lg bg-ok-soft px-3 py-2">
-                  <span className="font-semibold text-ok">Operation {sel + 1}</span>
-                  <button type="button" aria-label="Close operation settings" onClick={() => setSel(null)} className="rounded p-1 text-ok hover:bg-panel"><X className="h-4 w-4" /></button>
+                  <span className="font-semibold text-ok">{tr("Operation {n}", { n: sel + 1 })}</span>
+                  <button type="button" aria-label={tr("Close operation settings")} onClick={() => setSel(null)} className="rounded p-1 text-ok hover:bg-panel"><X className="h-4 w-4" /></button>
                 </div>
                 <label className="block">
-                  <span className="text-xs text-muted">Work center</span>
+                  <span className="text-xs text-muted">{tr("Work center")}</span>
                   <select value={op.workCenterId} onChange={(e) => setOp(sel, { workCenterId: e.target.value })} className="mt-1 w-full rounded-lg bg-panel px-2.5 py-2 text-sm ring-1 ring-line">
                     {p.workCenters.map((w) => <option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}
                   </select>
                 </label>
                 <label className="block">
-                  <span className="text-xs text-muted">Instructions for the operator</span>
+                  <span className="text-xs text-muted">{tr("Instructions for the operator")}</span>
                   <textarea rows={3} value={op.description} placeholder={wc(op.workCenterId)?.name} onChange={(e) => setOp(sel, { description: e.target.value })} className="mt-1 w-full resize-y rounded-lg bg-panel px-2.5 py-2 text-sm ring-1 ring-line" />
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block">
-                    <span className="text-xs text-muted">Setup (hours, once)</span>
+                    <span className="text-xs text-muted">{tr("Setup (hours, once)")}</span>
                     <input type="number" min={0} step="0.01" value={op.setupHours} onChange={(e) => setOp(sel, { setupHours: e.target.value })} className="num mt-1 w-full rounded-lg bg-panel px-2.5 py-2 text-sm ring-1 ring-line" />
                   </label>
                   <label className="block">
-                    <span className="text-xs text-muted">Run (per piece)</span>
+                    <span className="text-xs text-muted">{tr("Run (per piece)")}</span>
                     <RunTimeInput hours={op.runHoursPerUnit} onChange={(v) => setOp(sel, { runHoursPerUnit: v })} />
                   </label>
                 </div>
                 <div className="rounded-lg bg-panel px-3 py-2 text-xs text-muted ring-1 ring-line">
-                  Cost: <span className="num font-medium text-ink">{money(Number(op.setupHours || 0) * (wc(op.workCenterId)?.hourlyRate ?? 0))}</span> setup +{" "}
-                  <span className="num font-medium text-ink">{money(Number(op.runHoursPerUnit || 0) * (wc(op.workCenterId)?.hourlyRate ?? 0))}</span> per piece at {money(wc(op.workCenterId)?.hourlyRate ?? 0)}/h
+                  {trJsx("Cost: {setup} setup + {run} per piece at {rate}/h", {
+                    setup: <span className="num font-medium text-ink">{money(Number(op.setupHours || 0) * (wc(op.workCenterId)?.hourlyRate ?? 0))}</span>,
+                    run: <span className="num font-medium text-ink">{money(Number(op.runHoursPerUnit || 0) * (wc(op.workCenterId)?.hourlyRate ?? 0))}</span>,
+                    rate: money(wc(op.workCenterId)?.hourlyRate ?? 0),
+                  })}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => moveOp(sel, sel - 1)} disabled={sel === 0}><ArrowLeft className="h-4 w-4" /> Earlier</Button>
-                  <Button onClick={() => moveOp(sel, sel + 1)} disabled={sel === p.routing.length - 1}>Later <ArrowRight className="h-4 w-4" /></Button>
-                  <Button variant="ghost" className="text-bad" onClick={() => (p.onRouting(p.routing.filter((_, j) => j !== sel)), setSel(null))}><Trash2 className="h-4 w-4" /> Remove</Button>
+                  <Button onClick={() => moveOp(sel, sel - 1)} disabled={sel === 0}><ArrowLeft className="h-4 w-4" /> {tr("Earlier")}</Button>
+                  <Button onClick={() => moveOp(sel, sel + 1)} disabled={sel === p.routing.length - 1}>{tr("Later")} <ArrowRight className="h-4 w-4" /></Button>
+                  <Button variant="ghost" className="text-bad" onClick={() => (p.onRouting(p.routing.filter((_, j) => j !== sel)), setSel(null))}><Trash2 className="h-4 w-4" /> {tr("Remove")}</Button>
                 </div>
               </div>
             ) : (
@@ -325,23 +329,23 @@ export function BomBuilder(p: {
                     ] as const
                   ).map(([k, l]) => (
                     <button key={k} type="button" role="tab" aria-selected={lib === k} onClick={() => setLib(k)} className={cx("rounded-lg py-1.5 text-sm font-medium", lib === k ? "bg-ink text-panel" : "hover:bg-panel")}>
-                      {l}
+                      {tr(l)}
                     </button>
                   ))}
                 </div>
                 <label className="mt-3 flex items-center gap-2 rounded-lg bg-panel px-2.5 py-2 ring-1 ring-line">
-                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={lib === "ops" ? "Search operations" : lib === "materials" ? "Search materials" : "Search parts"} className="min-w-0 flex-1 bg-transparent text-sm outline-none" aria-label="Search the library" />
+                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={lib === "ops" ? tr("Search operations") : lib === "materials" ? tr("Search materials") : tr("Search parts")} className="min-w-0 flex-1 bg-transparent text-sm outline-none" aria-label={tr("Search the library")} />
                   <Search className="h-4 w-4 text-muted" aria-hidden />
                 </label>
                 <div className="mt-2 flex items-center gap-4 text-sm">
                   {lib === "items" && (
                     <>
-                      <label className="flex items-center gap-1.5"><input type="checkbox" checked={buy} onChange={(e) => setBuy(e.target.checked)} /> Buy</label>
-                      <label className="flex items-center gap-1.5"><input type="checkbox" checked={make} onChange={(e) => setMake(e.target.checked)} /> Make</label>
+                      <label className="flex items-center gap-1.5"><input type="checkbox" checked={buy} onChange={(e) => setBuy(e.target.checked)} /> {tr("Buy")}</label>
+                      <label className="flex items-center gap-1.5"><input type="checkbox" checked={make} onChange={(e) => setMake(e.target.checked)} /> {tr("Make")}</label>
                     </>
                   )}
                   <button type="button" onClick={() => setCreating(lib === "ops" ? "op" : lib === "materials" ? "material" : "part")} className="ml-auto inline-flex items-center gap-1 font-medium text-accent hover:underline">
-                    <Plus className="h-3.5 w-3.5" /> {lib === "ops" ? "New operation" : lib === "materials" ? "New material" : "New part"}
+                    <Plus className="h-3.5 w-3.5" /> {lib === "ops" ? tr("New operation") : lib === "materials" ? tr("New material") : tr("New part")}
                   </button>
                 </div>
                 <ul className="mt-3 max-h-[520px] space-y-1.5 overflow-y-auto pr-1">
@@ -353,8 +357,8 @@ export function BomBuilder(p: {
                             <div className="truncate text-sm font-medium">{w.code}</div>
                             <div className="truncate text-xs text-muted">{w.name}</div>
                           </div>
-                          {w.kind === "outside" && <span className="rounded bg-info-soft px-1.5 py-0.5 text-[10px] text-info">Outside</span>}
-                          <button type="button" onClick={() => addOp(w.id)} className="rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-accent-soft">+ Add</button>
+                          {w.kind === "outside" && <span className="rounded bg-info-soft px-1.5 py-0.5 text-[10px] text-info">{tr("Outside")}</span>}
+                          <button type="button" onClick={() => addOp(w.id)} className="rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-accent-soft">{tr("+ Add")}</button>
                         </li>
                       ))
                     : libItems.map((x) => {
@@ -363,15 +367,15 @@ export function BomBuilder(p: {
                           <li key={x.id} draggable={!added} onDragStart={(e) => e.dataTransfer.setData(DRAG_ITEM, x.id)} className={cx("flex items-center gap-2 rounded-lg bg-panel px-2 py-1.5 ring-1 ring-line", added ? "opacity-70" : "cursor-grab", added && "border-l-4 border-l-accent")}>
                             <PartThumb itemId={x.id} className="h-9 w-11" />
                             <div className="min-w-0 flex-1">
-                              {added && <div className="text-[10px] font-medium text-accent">✓ In the BOM</div>}
+                              {added && <div className="text-[10px] font-medium text-accent">{tr("✓ In the BOM")}</div>}
                               <div className="num truncate text-sm font-medium">{x.partNumber}</div>
                               <div className="truncate text-xs text-muted">{x.description}</div>
                             </div>
-                            {!added && <button type="button" onClick={() => addPart(x.id)} className="rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-accent-soft">+ Add</button>}
+                            {!added && <button type="button" onClick={() => addPart(x.id)} className="rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-accent-soft">{tr("+ Add")}</button>}
                           </li>
                         );
                       })}
-                  {(lib === "ops" ? libOps : libItems).length === 0 && <li className="py-6 text-center text-sm text-muted">{lib === "ops" ? "No matching operations. Use + New operation above." : lib === "materials" ? "No matching materials. Use + New material above." : "No matching parts. Use + New part above."}</li>}
+                  {(lib === "ops" ? libOps : libItems).length === 0 && <li className="py-6 text-center text-sm text-muted">{lib === "ops" ? tr("No matching operations. Use + New operation above.") : lib === "materials" ? tr("No matching materials. Use + New material above.") : tr("No matching parts. Use + New part above.")}</li>}
                 </ul>
               </>
             )}
@@ -403,14 +407,14 @@ export function BomBuilder(p: {
           <div className="flex flex-wrap items-center gap-4 rounded-xl p-3 ring-2 ring-ink/80">
             <PartThumb itemId={p.partId} className="h-20 w-28" />
             <div className="min-w-0 flex-1">
-              <div className="num truncate text-xl font-semibold">{p.partNumber || "New part"}</div>
+              <div className="num truncate text-xl font-semibold">{p.partNumber || tr("New part")}</div>
               <div className="truncate text-muted">{p.description}</div>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {[
-                ["Quantity", `1 ${p.uom || "ea"}`],
-                ["Unit cost", money(p.unitCost)],
-                ["Total cost", money(total)],
+                [tr("Quantity"), `1 ${p.uom || "ea"}`],
+                [tr("Unit cost"), money(p.unitCost)],
+                [tr("Total cost"), money(total)],
               ].map(([k, v]) => (
                 <div key={k} className="min-w-24 rounded-lg bg-panel-2 px-3 py-2 text-center">
                   <div className="text-xs text-muted">{k}</div>
@@ -422,7 +426,7 @@ export function BomBuilder(p: {
 
           <OpChain
             tone="accent"
-            ops={p.routing.map((r) => ({ code: r.description || wc(r.workCenterId)?.code || "?", title: `${wc(r.workCenterId)?.code ?? ""} · setup ${r.setupHours || 0} h · ${runTimeText(Number(r.runHoursPerUnit || 0))}/pc` }))}
+            ops={p.routing.map((r) => ({ code: r.description || wc(r.workCenterId)?.code || "?", title: tr("{code} · setup {setup} h · {run}/pc", { code: wc(r.workCenterId)?.code ?? "", setup: r.setupHours || 0, run: runTimeText(Number(r.runHoursPerUnit || 0)) }) }))}
             selected={editing ? sel : null}
             onSelect={editing ? setSel : undefined}
             onAdd={editing ? () => (setLib("ops"), setSel(null)) : undefined}
@@ -464,7 +468,7 @@ export function BomBuilder(p: {
             })}
             {!p.bom.length && (
               <div className="rounded-lg border-2 border-dashed border-line px-4 py-6 text-center text-sm text-muted">
-                {editing ? "Drag parts and materials here, or use + Add in the library." : "No components yet. Click Edit to add stock, hardware and sub-assemblies."}
+                {editing ? tr("Drag parts and materials here, or use + Add in the library.") : tr("No components yet. Click Edit to add stock, hardware and sub-assemblies.")}
               </div>
             )}
           </div>

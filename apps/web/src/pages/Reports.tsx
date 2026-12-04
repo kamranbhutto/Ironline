@@ -10,7 +10,8 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, Line
 import { api } from "../api.ts";
 import { Badge, Button, cx, ErrorNote, Input, Loading, Modal, PageHeader, Select, Table, TabPanel, Td } from "../components/ui.tsx";
 import { money, num } from "../format.ts";
-import { AGG_LABEL, applyFilters, compute, PALETTE, toCsv, valueKey, valueLabel, type Agg, type Chart, type Column, type Result, type Row, type View } from "@ironline/shared";
+import { locale, tr, trn, trc } from "../i18n/index.ts";
+import { AGG_LABEL, applyFilters, compute, PALETTE, toCsv, valueKey, type Agg, type Chart, type Column, type Result, type Row, type View } from "@ironline/shared";
 
 type Dataset = { key: string; label: string; description: string; columns: Column[] };
 type DataRows = { columns: Column[]; rows: Row[]; truncated: boolean };
@@ -68,7 +69,47 @@ const STARTERS: { name: string; dataset: string; blurb: string; views: View[] }[
   },
 ];
 
-const useDatasets = () => useQuery({ queryKey: ["report-datasets"], queryFn: () => api<Dataset[]>("/reports/datasets"), staleTime: Infinity });
+// ── Language ────────────────────────────────────────────────────────────────
+// Dataset and column names come from the server in English, and the shared report code
+// builds series and group labels in English; these put them in the chosen language.
+
+/** Columns with their labels in the chosen language (keys and types unchanged). */
+const trCols = (cols: Column[]): Column[] => cols.map((c) => ({ ...c, label: tr(c.label) }));
+const trDataset = (d: Dataset): Dataset => ({ ...d, label: tr(d.label), description: tr(d.description) });
+
+/** "Count of rows", "Line total (sum)", in the chosen language. */
+function valueLabel(x: { field: string; agg: Agg }, cols: Column[]) {
+  const col = cols.find((c) => c.key === x.field)?.label ?? x.field;
+  if (x.agg === "count") return x.field === "*" ? tr("Count of rows") : tr("Count of {field}", { field: col });
+  return tr("{field} ({agg})", { field: col, agg: trc("agg", AGG_LABEL[x.agg]).toLowerCase() });
+}
+
+/** A group key as people read it: "Nov 2026", "Q4 2026", "Week 47, 2026", or the value itself. */
+function groupDisplay(key: string) {
+  const utc = (y: string, m: string, d = "1") => new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+  let m = /^(\d{4})-(\d{2})$/.exec(key);
+  if (m) return utc(m[1]!, m[2]!).toLocaleDateString(locale(), { month: "short", year: "numeric", timeZone: "UTC" });
+  m = /^(\d{4})-Q(\d)$/.exec(key);
+  if (m) return tr("Q{quarter} {year}", { quarter: m[2], year: m[1] });
+  m = /^(\d{4})-W(\d{2})$/.exec(key);
+  if (m) return tr("Week {week}, {year}", { week: Number(m[2]), year: m[1] });
+  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+  if (m) return utc(m[1]!, m[2]!, m[3]!).toLocaleDateString(locale(), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  if (key === "All" || key === "(blank)" || key === "No date") return tr(key);
+  return key;
+}
+
+/** compute() with its labels in the chosen language. Give it columns from trCols(). */
+function computeTr(rows: Row[], view: View, cols: Column[]): Result {
+  const r = compute(rows, view, cols);
+  return {
+    ...r,
+    data: r.data.map((d) => ({ ...d, display: groupDisplay(String(d.label)) })),
+    series: r.series.map((x) => (x.key.startsWith("s:") ? (x.label === "(blank)" ? { ...x, label: tr(x.label) } : x) : { ...x, label: valueLabel(x.value, cols) })),
+  };
+}
+
+const useDatasets = () => useQuery({ queryKey: ["report-datasets"], queryFn: () => api<Dataset[]>("/reports/datasets"), staleTime: Infinity, select: (ds: Dataset[]) => ds.map(trDataset) });
 const useRows = (key: string | undefined) => useQuery({ queryKey: ["report-rows", key], queryFn: () => api<DataRows>(`/reports/datasets/${key}`), enabled: !!key, staleTime: 30_000 });
 
 // ── List ────────────────────────────────────────────────────────────────────
@@ -93,43 +134,43 @@ export function ReportsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Reports"
-        sub="Chart and total anything the shop records. Save a report to come back to it, or pin it to the dashboard."
+        title={tr("Reports")}
+        sub={tr("Chart and total anything the shop records. Save a report to come back to it, or pin it to the dashboard.")}
         actions={
           <Button variant="primary" onClick={() => setNewOpen(true)}>
-            <Plus className="h-4 w-4" /> New report
+            <Plus className="h-4 w-4" /> {tr("New report")}
           </Button>
         }
       />
       <section>
-        <h2 className="mb-2 text-sm font-medium text-muted">Start from a ready-made report</h2>
+        <h2 className="mb-2 text-sm font-medium text-muted">{tr("Start from a ready-made report")}</h2>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {STARTERS.map((s) => (
             <button
               key={s.name}
               type="button"
               disabled={create.isPending}
-              onClick={() => create.mutate(s)}
+              onClick={() => create.mutate({ ...s, name: tr(s.name), views: s.views.map((x) => ({ ...x, name: tr(x.name) })) })}
               className="flex items-start gap-3 rounded-xl bg-panel p-4 text-left shadow-panel ring-1 ring-line/70 transition hover:ring-2 hover:ring-accent"
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
                 <BarChart3 className="h-5 w-5" />
               </span>
               <span className="min-w-0">
-                <span className="block font-semibold">{s.name}</span>
-                <span className="block text-sm text-muted">{s.blurb}</span>
+                <span className="block font-semibold">{tr(s.name)}</span>
+                <span className="block text-sm text-muted">{tr(s.blurb)}</span>
                 <span className="mt-1 block text-xs text-muted">{ds.data?.find((d) => d.key === s.dataset)?.label}</span>
               </span>
             </button>
           ))}
         </div>
       </section>
-      <TabPanel title="Saved reports">
-        <Table head={["", "Report", "Data", "Last changed", ""]} empty="No saved reports yet. Start from one above or make a new one.">
+      <TabPanel title={tr("Saved reports")}>
+        <Table head={["", tr("Report"), tr("Data"), tr("Last changed"), ""]} empty={tr("No saved reports yet. Start from one above or make a new one.")}>
           {(list.data ?? []).map((r) => (
             <tr key={r.id} className="hover:bg-panel-2/60">
               <Td className="w-10">
-                <button type="button" onClick={() => toggle(r, "starred")} aria-label={r.starred ? "Unstar" : "Star"}>
+                <button type="button" onClick={() => toggle(r, "starred")} aria-label={r.starred ? tr("Unstar") : tr("Star")}>
                   <Star className={cx("h-4 w-4", r.starred ? "fill-warn text-warn" : "text-muted")} />
                 </button>
               </Td>
@@ -139,21 +180,21 @@ export function ReportsPage() {
                 </Link>
                 {r.pinned && (
                   <Badge tone="accent">
-                    <Pin className="h-3 w-3" /> On dashboard
+                    <Pin className="h-3 w-3" /> {tr("On dashboard")}
                   </Badge>
                 )}
               </Td>
               <Td className="text-muted">{ds.data?.find((d) => d.key === r.dataset)?.label ?? r.dataset}</Td>
               <Td className="text-muted">
-                {new Date(r.updatedAt).toLocaleString()}
+                {new Date(r.updatedAt).toLocaleString(locale())}
                 {r.updatedBy ? ` · ${r.updatedBy}` : ""}
               </Td>
               <Td right>
                 <span className="flex justify-end gap-3">
                   <button type="button" onClick={() => toggle(r, "pinned")} className="text-sm text-accent hover:underline">
-                    {r.pinned ? "Unpin" : "Pin to dashboard"}
+                    {r.pinned ? tr("Unpin") : tr("Pin to dashboard")}
                   </button>
-                  <button type="button" onClick={() => setConfirmDel(r)} className="text-muted hover:text-bad" aria-label="Delete report">
+                  <button type="button" onClick={() => setConfirmDel(r)} className="text-muted hover:text-bad" aria-label={tr("Delete report")}>
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </span>
@@ -162,15 +203,15 @@ export function ReportsPage() {
           ))}
         </Table>
       </TabPanel>
-      {newOpen && <NewReport datasets={ds.data ?? []} busy={create.isPending} onClose={() => setNewOpen(false)} onCreate={(name, dataset) => create.mutate({ name, dataset, views: [blankView()] })} />}
-      <Modal open={!!confirmDel} onClose={() => setConfirmDel(null)} title="Delete report?">
-        <p className="text-sm">"{confirmDel?.name}" will be removed for everyone in the shop. The data behind it is not touched.</p>
+      {newOpen && <NewReport datasets={ds.data ?? []} busy={create.isPending} onClose={() => setNewOpen(false)} onCreate={(name, dataset) => create.mutate({ name, dataset, views: [blankView(tr("View {n}", { n: 1 }))] })} />}
+      <Modal open={!!confirmDel} onClose={() => setConfirmDel(null)} title={tr("Delete report?")}>
+        <p className="text-sm">{tr("\"{name}\" will be removed for everyone in the shop. The data behind it is not touched.", { name: confirmDel?.name })}</p>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirmDel(null)}>
-            Keep it
+            {tr("Keep it")}
           </Button>
           <Button variant="danger" onClick={() => confirmDel && del.mutate(confirmDel.id, { onSuccess: () => setConfirmDel(null) })}>
-            Delete report
+            {tr("Delete report")}
           </Button>
         </div>
       </Modal>
@@ -182,12 +223,12 @@ function NewReport({ datasets, busy, onClose, onCreate }: { datasets: Dataset[];
   const [name, setName] = useState("");
   const [pick, setPick] = useState("");
   return (
-    <Modal open onClose={onClose} title="New report" wide>
+    <Modal open onClose={onClose} title={tr("New report")} wide>
       <label className="block text-sm">
-        Name
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Scrap by work center" className="mt-1" />
+        {tr("Name")}
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("e.g. Scrap by work center")} className="mt-1" />
       </label>
-      <p className="mb-2 mt-4 text-sm text-muted">What should it report on?</p>
+      <p className="mb-2 mt-4 text-sm text-muted">{tr("What should it report on?")}</p>
       <div className="grid gap-2 sm:grid-cols-2">
         {datasets.map((d) => (
           <button key={d.key} type="button" onClick={() => setPick(d.key)} className={cx("rounded-xl p-3 text-left ring-1 transition", pick === d.key ? "bg-accent-soft ring-2 ring-accent" : "ring-line hover:ring-accent/60")}>
@@ -198,10 +239,10 @@ function NewReport({ datasets, busy, onClose, onCreate }: { datasets: Dataset[];
       </div>
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {tr("Cancel")}
         </Button>
-        <Button variant="primary" disabled={!pick || busy} onClick={() => onCreate(name.trim() || (datasets.find((d) => d.key === pick)?.label ?? "Report"), pick)}>
-          Create report
+        <Button variant="primary" disabled={!pick || busy} onClick={() => onCreate(name.trim() || (datasets.find((d) => d.key === pick)?.label ?? tr("Report")), pick)}>
+          {tr("Create report")}
         </Button>
       </div>
     </Modal>
@@ -229,15 +270,15 @@ export function ReportChart({ view, result, cols, height = 360 }: { view: View; 
             <div className="num mt-1 text-3xl font-semibold">{fmt(cols, x.agg === "count" ? "*" : x.field, result.totals[valueKey(x)] ?? 0)}</div>
           </div>
         ))}
-        <p className="text-xs text-muted sm:col-span-full">{result.rowCount} rows after filters.</p>
+        <p className="text-xs text-muted sm:col-span-full">{trn(result.rowCount, "{n} row after filters.", "{n} rows after filters.")}</p>
       </div>
     );
   }
-  if (!result.data.length) return <div className="flex items-center justify-center text-sm text-muted" style={{ height }}>No rows match. Loosen the filters or pick other data.</div>;
+  if (!result.data.length) return <div className="flex items-center justify-center text-sm text-muted" style={{ height }}>{tr("No rows match. Loosen the filters or pick other data.")}</div>;
   if (view.chart === "table") {
     return (
       <div className="overflow-auto" style={{ maxHeight: height + 120 }}>
-        <Table head={[view.groupBy ? (cols.find((c) => c.key === view.groupBy!.field)?.label ?? "Group") : "", ...result.series.map((s) => ({ label: s.label, right: true }))]}>
+        <Table head={[view.groupBy ? (cols.find((c) => c.key === view.groupBy!.field)?.label ?? tr("Group")) : "", ...result.series.map((s) => ({ label: s.label, right: true }))]}>
           {result.data.map((d) => (
             <tr key={String(d.label)}>
               <Td className="font-medium">{String(d.display)}</Td>
@@ -249,7 +290,7 @@ export function ReportChart({ view, result, cols, height = 360 }: { view: View; 
             </tr>
           ))}
           <tr className="border-t-2 border-line font-semibold">
-            <Td>Total</Td>
+            <Td>{tr("Total")}</Td>
             {result.series.map((s) => (
               <Td key={s.key} right>
                 {view.breakdown ? "" : fmt(cols, s.value.agg === "count" ? "*" : s.value.field, result.totals[s.key] ?? 0)}
@@ -348,6 +389,13 @@ const OPS: { key: View["filters"][number]["op"]; label: string; types: string[] 
   { key: "after", label: "on or after", types: ["date"] },
   { key: "before", label: "on or before", types: ["date"] },
 ];
+const BUCKETS = [
+  { key: "day", label: "By day" },
+  { key: "week", label: "By week" },
+  { key: "month", label: "By month" },
+  { key: "quarter", label: "By quarter" },
+  { key: "year", label: "By year" },
+];
 
 export function ReportEditorPage() {
   const { id = "" } = useParams();
@@ -366,9 +414,9 @@ export function ReportEditorPage() {
     mutationFn: (r: Saved) => api<Saved>(`/reports/${r.id}`, "PUT", { name: r.name, dataset: r.dataset, config: r.config, starred: r.starred, pinned: r.pinned }),
     onSuccess: (r) => (qc.setQueryData(["report", id], r), qc.invalidateQueries({ queryKey: ["reports"] }), qc.invalidateQueries({ queryKey: ["pinned-reports"] }), setDirty(false)),
   });
-  const cols = data.data?.columns ?? [];
+  const cols = useMemo(() => trCols(data.data?.columns ?? []), [data.data]);
   const view = draft?.config.views[Math.min(vi, (draft?.config.views.length ?? 1) - 1)];
-  const result = useMemo(() => (view && data.data ? compute(data.data.rows, view, cols) : null), [view, data.data, cols]);
+  const result = useMemo(() => (view && data.data ? computeTr(data.data.rows, view, cols) : null), [view, data.data, cols]);
   if (!draft || !view) return rep.error ? <ErrorNote error={rep.error} /> : <Loading />;
 
   const change = (next: Saved) => (setDraft(next), setDirty(true));
@@ -378,7 +426,7 @@ export function ReportEditorPage() {
     if (!result || !data.data) return;
     const grouped = !!view.groupBy;
     const csv = grouped
-      ? toCsv([cols.find((c) => c.key === view.groupBy!.field)?.label ?? "Group", ...result.series.map((s) => s.label)], result.data.map((d) => [String(d.display), ...result.series.map((s) => d[s.key] as number)]))
+      ? toCsv([cols.find((c) => c.key === view.groupBy!.field)?.label ?? tr("Group"), ...result.series.map((s) => s.label)], result.data.map((d) => [String(d.display), ...result.series.map((s) => d[s.key] as number)]))
       : toCsv(cols.filter((c) => !view.hidden.includes(c.key)).map((c) => c.label), data.data.rows.map((r) => cols.filter((c) => !view.hidden.includes(c.key)).map((c) => r[c.key] as string)));
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -393,27 +441,27 @@ export function ReportEditorPage() {
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <Link to="/reports" className="text-sm text-accent hover:underline">
-            Reports
+            {tr("Reports")}
           </Link>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => change({ ...draft, starred: !draft.starred })} aria-label={draft.starred ? "Unstar" : "Star"}>
+            <button type="button" onClick={() => change({ ...draft, starred: !draft.starred })} aria-label={draft.starred ? tr("Unstar") : tr("Star")}>
               <Star className={cx("h-5 w-5", draft.starred ? "fill-warn text-warn" : "text-muted")} />
             </button>
-            <input value={draft.name} onChange={(e) => change({ ...draft, name: e.target.value })} aria-label="Report name" className="min-w-0 flex-1 bg-transparent text-2xl font-semibold outline-none focus:underline" />
-            <span className={cx("text-sm", dirty ? "text-warn" : "text-muted")}>{dirty ? "Unsaved changes" : "Saved"}</span>
+            <input value={draft.name} onChange={(e) => change({ ...draft, name: e.target.value })} aria-label={tr("Report name")} className="min-w-0 flex-1 bg-transparent text-2xl font-semibold outline-none focus:underline" />
+            <span className={cx("text-sm", dirty ? "text-warn" : "text-muted")}>{dirty ? tr("Unsaved changes") : tr("Saved")}</span>
           </div>
           <div className="text-sm text-muted">
-            {dsLabel} · {data.data ? `${data.data.rows.length} rows${data.data.truncated ? " (first 20,000)" : ""}` : "loading…"}
+            {dsLabel} · {data.data ? (data.data.truncated ? tr("{n} rows (first 20,000)", { n: data.data.rows.length }) : trn(data.data.rows.length, "{n} row", "{n} rows")) : tr("loading…")}
           </div>
         </div>
         <Button onClick={() => change({ ...draft, pinned: !draft.pinned })}>
-          <LayoutDashboard className="h-4 w-4" /> {draft.pinned ? "Pinned to dashboard" : "Pin to dashboard"}
+          <LayoutDashboard className="h-4 w-4" /> {draft.pinned ? tr("Pinned to dashboard") : tr("Pin to dashboard")}
         </Button>
         <Button onClick={exportCsv} disabled={!result}>
-          <Download className="h-4 w-4" /> Export CSV
+          <Download className="h-4 w-4" /> {tr("Export CSV")}
         </Button>
         <Button variant="primary" disabled={!dirty || save.isPending || !draft.name.trim()} onClick={() => save.mutate(draft)}>
-          {save.isPending ? "Saving…" : "Save"}
+          {save.isPending ? tr("Saving…") : tr("Save")}
         </Button>
       </div>
       <ErrorNote error={save.error} />
@@ -424,15 +472,15 @@ export function ReportEditorPage() {
             {x.name}
           </button>
         ))}
-        <button type="button" title="Add a view" onClick={() => (change({ ...draft, config: { views: [...draft.config.views, blankView(`View ${draft.config.views.length + 1}`)] } }), setVi(draft.config.views.length))} className="rounded-md p-1.5 text-muted hover:bg-panel-2 hover:text-ink" aria-label="Add a view">
+        <button type="button" title={tr("Add a view")} onClick={() => (change({ ...draft, config: { views: [...draft.config.views, blankView(tr("View {n}", { n: draft.config.views.length + 1 }))] } }), setVi(draft.config.views.length))} className="rounded-md p-1.5 text-muted hover:bg-panel-2 hover:text-ink" aria-label={tr("Add a view")}>
           <Plus className="h-4 w-4" />
         </button>
         <span className="ml-auto flex items-center gap-1">
-          <button type="button" title="Copy this view" onClick={() => (change({ ...draft, config: { views: [...draft.config.views, { ...view, name: `${view.name} copy` }] } }), setVi(draft.config.views.length))} className="rounded-md p-1.5 text-muted hover:bg-panel-2 hover:text-ink" aria-label="Copy view">
+          <button type="button" title={tr("Copy this view")} onClick={() => (change({ ...draft, config: { views: [...draft.config.views, { ...view, name: tr("{name} copy", { name: view.name }) }] } }), setVi(draft.config.views.length))} className="rounded-md p-1.5 text-muted hover:bg-panel-2 hover:text-ink" aria-label={tr("Copy view")}>
             <Copy className="h-4 w-4" />
           </button>
           {draft.config.views.length > 1 && (
-            <button type="button" title="Remove this view" onClick={() => (change({ ...draft, config: { views: draft.config.views.filter((_, i) => i !== vi) } }), setVi(0))} className="rounded-md p-1.5 text-muted hover:bg-panel-2 hover:text-bad" aria-label="Remove view">
+            <button type="button" title={tr("Remove this view")} onClick={() => (change({ ...draft, config: { views: draft.config.views.filter((_, i) => i !== vi) } }), setVi(0))} className="rounded-md p-1.5 text-muted hover:bg-panel-2 hover:text-bad" aria-label={tr("Remove view")}>
               <Trash2 className="h-4 w-4" />
             </button>
           )}
@@ -446,14 +494,14 @@ export function ReportEditorPage() {
             <div className="mt-3 flex flex-wrap gap-1.5">
               {view.filters.map((fl, i) => (
                 <Badge key={i} tone="accent">
-                  <Filter className="h-3 w-3" /> {cols.find((c) => c.key === fl.field)?.label} {OPS.find((o) => o.key === fl.op)?.label} {fl.value || "blank"}
+                  <Filter className="h-3 w-3" /> {cols.find((c) => c.key === fl.field)?.label} {tr(OPS.find((o) => o.key === fl.op)?.label ?? "")} {fl.value || tr("blank")}
                 </Badge>
               ))}
             </div>
           )}
           <div className="mt-4 border-t border-line pt-3">
             <button type="button" onClick={() => setShowRows(!showRows)} className="flex items-center gap-1.5 text-sm font-medium" aria-expanded={showRows}>
-              <ChevronDown className={cx("h-4 w-4 transition-transform", !showRows && "-rotate-90")} /> Underlying data ({result?.rowCount ?? 0} rows)
+              <ChevronDown className={cx("h-4 w-4 transition-transform", !showRows && "-rotate-90")} /> {trn(result?.rowCount ?? 0, "Underlying data ({n} row)", "Underlying data ({n} rows)")}
             </button>
             {showRows && data.data && <Underlying rows={data.data.rows} cols={cols} view={view} />}
           </div>
@@ -461,25 +509,25 @@ export function ReportEditorPage() {
 
         <aside className="space-y-4 rounded-xl bg-panel p-4 shadow-panel ring-1 ring-line/70">
           <label className="block text-sm">
-            <span className="text-xs text-muted">View name</span>
+            <span className="text-xs text-muted">{tr("View name")}</span>
             <Input value={view.name} onChange={(e) => setView({ name: e.target.value })} />
           </label>
           <label className="block text-sm">
-            <span className="text-xs text-muted">Show as</span>
+            <span className="text-xs text-muted">{tr("Show as")}</span>
             <Select value={view.chart} onChange={(e) => setView({ chart: e.target.value as Chart })}>
               {CHARTS.map((c) => (
                 <option key={c.key} value={c.key}>
-                  {c.label}
+                  {tr(c.label)}
                 </option>
               ))}
             </Select>
           </label>
 
-          <PanelBlock title="Values" onAdd={() => setView({ values: [...view.values, { field: numeric[0]?.key ?? "*", agg: numeric[0] ? "sum" : "count" }] })}>
+          <PanelBlock title={tr("Values")} onAdd={() => setView({ values: [...view.values, { field: numeric[0]?.key ?? "*", agg: numeric[0] ? "sum" : "count" }] })}>
             {view.values.map((x, i) => (
               <div key={i} className="flex gap-1.5">
                 <Select value={x.field} onChange={(e) => setView({ values: view.values.map((y, j) => (j === i ? { field: e.target.value, agg: e.target.value === "*" ? "count" : y.agg === "count" ? "sum" : y.agg } : y)) })} className="min-w-0 flex-1">
-                  <option value="*">Rows</option>
+                  <option value="*">{tr("Rows")}</option>
                   {cols.map((c) => (
                     <option key={c.key} value={c.key}>
                       {c.label}
@@ -491,7 +539,7 @@ export function ReportEditorPage() {
                     .filter((a) => x.field === "*" ? a === "count" : numeric.some((c) => c.key === x.field) || a === "count")
                     .map((a) => (
                       <option key={a} value={a}>
-                        {AGG_LABEL[a]}
+                        {trc("agg", AGG_LABEL[a])}
                       </option>
                     ))}
                 </Select>
@@ -501,10 +549,10 @@ export function ReportEditorPage() {
           </PanelBlock>
 
           {view.chart !== "kpi" && (
-            <PanelBlock title={view.chart === "pie" ? "Slices by" : view.chart === "table" ? "Rows by" : "Across the bottom (group by)"}>
+            <PanelBlock title={view.chart === "pie" ? tr("Slices by") : view.chart === "table" ? tr("Rows by") : tr("Across the bottom (group by)")}>
               <div className="flex gap-1.5">
                 <Select value={view.groupBy?.field ?? ""} onChange={(e) => setView({ groupBy: e.target.value ? { field: e.target.value, bucket: cols.find((c) => c.key === e.target.value)?.type === "date" ? "month" : null } : null })} className="min-w-0 flex-1">
-                  <option value="">Nothing (one total)</option>
+                  <option value="">{tr("Nothing (one total)")}</option>
                   {cols.map((c) => (
                     <option key={c.key} value={c.key}>
                       {c.label}
@@ -513,9 +561,9 @@ export function ReportEditorPage() {
                 </Select>
                 {view.groupBy && cols.find((c) => c.key === view.groupBy!.field)?.type === "date" && (
                   <Select value={view.groupBy.bucket ?? "month"} onChange={(e) => setView({ groupBy: { ...view.groupBy!, bucket: e.target.value as "month" } })} className="w-28!">
-                    {["day", "week", "month", "quarter", "year"].map((b) => (
-                      <option key={b} value={b}>
-                        By {b}
+                    {BUCKETS.map((b) => (
+                      <option key={b.key} value={b.key}>
+                        {tr(b.label)}
                       </option>
                     ))}
                   </Select>
@@ -525,9 +573,9 @@ export function ReportEditorPage() {
           )}
 
           {["bar", "line", "area", "table"].includes(view.chart) && (
-            <PanelBlock title="Split into series by">
+            <PanelBlock title={tr("Split into series by")}>
               <Select value={view.breakdown ?? ""} onChange={(e) => setView({ breakdown: e.target.value || null })}>
-                <option value="">No split</option>
+                <option value="">{tr("No split")}</option>
                 {cols
                   .filter((c) => c.type === "text")
                   .map((c) => (
@@ -536,16 +584,16 @@ export function ReportEditorPage() {
                     </option>
                   ))}
               </Select>
-              {view.breakdown && view.values.length > 1 && <p className="text-xs text-muted">With a split, only the first value is drawn.</p>}
+              {view.breakdown && view.values.length > 1 && <p className="text-xs text-muted">{tr("With a split, only the first value is drawn.")}</p>}
               {(view.chart === "bar" || view.chart === "area") && (
                 <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={view.stacked} onChange={(e) => setView({ stacked: e.target.checked })} /> Stack the series
+                  <input type="checkbox" checked={view.stacked} onChange={(e) => setView({ stacked: e.target.checked })} /> {tr("Stack the series")}
                 </label>
               )}
             </PanelBlock>
           )}
 
-          <PanelBlock title="Filters" onAdd={() => setView({ filters: [...view.filters, { field: view.groupBy?.field ?? cols.find((c) => c.type === "text")?.key ?? cols[0]?.key ?? "", op: "is", value: "" }] })}>
+          <PanelBlock title={tr("Filters")} onAdd={() => setView({ filters: [...view.filters, { field: view.groupBy?.field ?? cols.find((c) => c.type === "text")?.key ?? cols[0]?.key ?? "", op: "is", value: "" }] })}>
             {view.filters.map((fl, i) => {
               const t = cols.find((c) => c.key === fl.field)?.type ?? "text";
               const set = (p: Partial<typeof fl>) => setView({ filters: view.filters.map((y, j) => (j === i ? { ...y, ...p } : y)) });
@@ -565,7 +613,7 @@ export function ReportEditorPage() {
                     <Select value={fl.op} onChange={(e) => set({ op: e.target.value as typeof fl.op })} className="w-32!">
                       {OPS.filter((o) => o.types.includes(t)).map((o) => (
                         <option key={o.key} value={o.key}>
-                          {o.label}
+                          {tr(o.label)}
                         </option>
                       ))}
                     </Select>
@@ -577,19 +625,19 @@ export function ReportEditorPage() {
           </PanelBlock>
 
           {view.chart !== "kpi" && (
-            <PanelBlock title="Order">
+            <PanelBlock title={tr("Order")}>
               <div className="flex gap-1.5">
                 <Select value={view.sort} onChange={(e) => setView({ sort: e.target.value as View["sort"] })} className="min-w-0 flex-1">
-                  <option value="label">By group name or date</option>
-                  <option value="value_desc">Largest first</option>
-                  <option value="value_asc">Smallest first</option>
+                  <option value="label">{tr("By group name or date")}</option>
+                  <option value="value_desc">{tr("Largest first")}</option>
+                  <option value="value_asc">{tr("Smallest first")}</option>
                 </Select>
-                <Input type="number" min={1} placeholder="All" value={view.limit ?? ""} onChange={(e) => setView({ limit: e.target.value ? Math.max(1, Number(e.target.value)) : null })} className="w-20!" aria-label="Show only the first" />
+                <Input type="number" min={1} placeholder={tr("All")} value={view.limit ?? ""} onChange={(e) => setView({ limit: e.target.value ? Math.max(1, Number(e.target.value)) : null })} className="w-20!" aria-label={tr("Show only the first")} />
               </div>
             </PanelBlock>
           )}
 
-          <PanelBlock title="Columns in underlying data">
+          <PanelBlock title={tr("Columns in underlying data")}>
             <div className="max-h-48 space-y-1 overflow-y-auto">
               {cols.map((c) => (
                 <label key={c.key} className="flex items-center gap-2 text-sm">
@@ -611,7 +659,7 @@ function PanelBlock({ title, onAdd, children }: { title: string; onAdd?: () => v
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-muted">{title}</span>
         {onAdd && (
-          <button type="button" onClick={onAdd} className="rounded p-0.5 text-accent hover:bg-accent-soft" aria-label={`Add to ${title}`}>
+          <button type="button" onClick={onAdd} className="rounded p-0.5 text-accent hover:bg-accent-soft" aria-label={tr("Add to {title}", { title })}>
             <Plus className="h-4 w-4" />
           </button>
         )}
@@ -622,7 +670,7 @@ function PanelBlock({ title, onAdd, children }: { title: string; onAdd?: () => v
 }
 
 const IconX = ({ onClick }: { onClick: () => void }) => (
-  <button type="button" onClick={onClick} className="shrink-0 rounded px-1 text-muted hover:text-bad" aria-label="Remove">
+  <button type="button" onClick={onClick} className="shrink-0 rounded px-1 text-muted hover:text-bad" aria-label={tr("Remove")}>
     <X className="h-4 w-4" />
   </button>
 );
@@ -648,13 +696,13 @@ function Underlying({ rows, cols, view }: { rows: Row[]; cols: Column[]; view: V
       {filtered.length > 100 && (
         <div className="mt-2 flex items-center justify-end gap-2 text-sm">
           <Button variant="ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>
-            Previous
+            {tr("Previous")}
           </Button>
           <span className="num">
-            {page * 100 + 1}–{Math.min(filtered.length, page * 100 + 100)} of {filtered.length}
+            {tr("{from}–{to} of {total}", { from: page * 100 + 1, to: Math.min(filtered.length, page * 100 + 100), total: filtered.length })}
           </span>
           <Button variant="ghost" disabled={(page + 1) * 100 >= filtered.length} onClick={() => setPage(page + 1)}>
-            Next
+            {tr("Next")}
           </Button>
         </div>
       )}
@@ -678,7 +726,8 @@ export function PinnedReports() {
 function PinnedCard({ r }: { r: Saved }) {
   const data = useRows(r.dataset);
   const view = r.config.views[0]!;
-  const result = useMemo(() => (data.data ? compute(data.data.rows, view, data.data.columns) : null), [data.data, view]);
+  const cols = useMemo(() => trCols(data.data?.columns ?? []), [data.data]);
+  const result = useMemo(() => (data.data ? computeTr(data.data.rows, view, cols) : null), [data.data, view, cols]);
   return (
     <TabPanel
       title={
@@ -688,7 +737,7 @@ function PinnedCard({ r }: { r: Saved }) {
       }
       tabs={<span className="text-sm text-muted">{view.name}</span>}
     >
-      {result && data.data ? <ReportChart view={view} result={result} cols={data.data.columns} height={240} /> : <Loading />}
+      {result && data.data ? <ReportChart view={view} result={result} cols={cols} height={240} /> : <Loading />}
     </TabPanel>
   );
 }

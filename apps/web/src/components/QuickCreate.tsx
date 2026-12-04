@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type KeyboardEvent } from "react";
 import { api, type ItemDetail, type WorkCenter } from "../api.ts";
+import { tr } from "../i18n/index.ts";
 import { Button, cx, ErrorNote, InsetField, insetControl, Modal } from "./ui.tsx";
 
 /*
@@ -48,34 +49,34 @@ export function NewOperationModal({ open, onClose, onCreated }: { open: boolean;
   const go = () => ready && !create.isPending && create.mutate();
   const close = () => (create.reset(), onClose());
   return (
-    <Modal open={open} title="New operation" onClose={close}>
+    <Modal open={open} title={tr("New operation")} onClose={close}>
       <div className="space-y-3" onKeyDown={enterTo(go)}>
-        <p className="text-sm text-muted">Adds a work center to the library and puts it on this part's routing. Edit it later under Setup → Work centers.</p>
+        <p className="text-sm text-muted">{tr("Adds a work center to the library and puts it on this part's routing. Edit it later under Setup → Work centers.")}</p>
         <div className="grid grid-cols-3 gap-3">
-          <InsetField label="Code">
-            <input autoFocus className={cx(insetControl, "num uppercase")} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="WELD" maxLength={30} />
+          <InsetField label={tr("Code")}>
+            <input autoFocus className={cx(insetControl, "num uppercase")} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="WELD" /* i18n-ignore: example code */ maxLength={30} />
           </InsetField>
-          <InsetField label="Name" className="col-span-2">
-            <input className={insetControl} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="TIG welding" maxLength={120} />
+          <InsetField label={tr("Name")} className="col-span-2">
+            <input className={insetControl} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={tr("TIG welding")} maxLength={120} />
           </InsetField>
         </div>
         <div className="grid grid-cols-3 gap-3">
-          <InsetField label="Kind">
+          <InsetField label={tr("Kind")}>
             <select className={insetControl} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
-              {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {KINDS.map(([v, l]) => <option key={v} value={v}>{tr(l)}</option>)}
             </select>
           </InsetField>
-          <InsetField label="Rate per hour">
+          <InsetField label={tr("Rate per hour")}>
             <input type="number" min={0} step="0.01" className={cx(insetControl, "num")} value={f.hourlyRate} onChange={(e) => setF({ ...f, hourlyRate: e.target.value })} placeholder="0.00" />
           </InsetField>
-          <InsetField label="Hours per day">
+          <InsetField label={tr("Hours per day")}>
             <input type="number" min={0} max={24} step="0.5" className={cx(insetControl, "num")} value={f.capacityHoursPerDay} onChange={(e) => setF({ ...f, capacityHoursPerDay: e.target.value })} />
           </InsetField>
         </div>
         <ErrorNote error={create.error} />
         <div className="flex justify-end gap-2 pt-1">
-          <Button onClick={close}>Cancel</Button>
-          <Button variant="primary" disabled={!ready || create.isPending} onClick={go}>{create.isPending ? "Adding…" : "Add operation"}</Button>
+          <Button onClick={close}>{tr("Cancel")}</Button>
+          <Button variant="primary" disabled={!ready || create.isPending} onClick={go}>{create.isPending ? tr("Adding…") : tr("Add operation")}</Button>
         </div>
       </div>
     </Modal>
@@ -132,42 +133,42 @@ export function NewComponentModal({
   const close = () => (create.reset(), onClose());
   const types = kind === "material" ? PART_TYPES.filter(([v]) => v === "material") : PART_TYPES.filter(([v]) => v !== "material");
   return (
-    <Modal open={open} title={kind === "material" ? "New material" : "New part"} onClose={close}>
+    <Modal open={open} title={kind === "material" ? tr("New material") : tr("New part")} onClose={close}>
       <div className="space-y-3" onKeyDown={enterTo(go)}>
         <p className="text-sm text-muted">
           {kind === "material"
-            ? "Adds a raw material (bar, sheet, tube…) and puts it on this part's bill of materials."
-            : "Adds a part and puts it on this bill of materials. A made-in-house part gets its own routing and drawing later, from its own page."}
+            ? tr("Adds a raw material (bar, sheet, tube…) and puts it on this part's bill of materials.")
+            : tr("Adds a part and puts it on this bill of materials. A made-in-house part gets its own routing and drawing later, from its own page.")}
         </p>
-        <InsetField label={kind === "material" ? "Material code" : "Part number"}>
-          <input autoFocus className={cx(insetControl, "num font-medium")} value={f.partNumber} onChange={(e) => setF({ ...f, partNumber: e.target.value })} placeholder={kind === "material" ? "AL6061-RD-1.00" : "BRK-100"} maxLength={60} />
+        <InsetField label={kind === "material" ? tr("Material code") : tr("Part number")}>
+          <input autoFocus className={cx(insetControl, "num font-medium")} value={f.partNumber} onChange={(e) => setF({ ...f, partNumber: e.target.value })} placeholder={kind === "material" ? "AL6061-RD-1.00" : "BRK-100"} /* i18n-ignore: example codes */ maxLength={60} />
         </InsetField>
-        <InsetField label="Description">
-          <input className={insetControl} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder={kind === "material" ? "6061 aluminium round bar, 1 in" : "Mounting bracket"} maxLength={500} />
+        <InsetField label={tr("Description")}>
+          <input className={insetControl} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder={kind === "material" ? tr("6061 aluminium round bar, 1 in") : tr("Mounting bracket")} maxLength={500} />
         </InsetField>
         <div className="grid grid-cols-3 gap-3">
-          <InsetField label="Type">
+          <InsetField label={tr("Type")}>
             <select className={insetControl} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} disabled={types.length === 1}>
-              {types.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {types.map(([v, l]) => <option key={v} value={v}>{tr(l)}</option>)}
             </select>
           </InsetField>
-          <InsetField label="Unit">
+          <InsetField label={tr("Unit")}>
             <input className={insetControl} value={f.uom} onChange={(e) => setF({ ...f, uom: e.target.value })} maxLength={20} />
           </InsetField>
           {made ? (
-            <InsetField label="Cost">
-              <div className="text-sm text-muted">From its routing</div>
+            <InsetField label={tr("Cost")}>
+              <div className="text-sm text-muted">{tr("From its routing")}</div>
             </InsetField>
           ) : (
-            <InsetField label={`Cost per ${f.uom || "unit"}`}>
+            <InsetField label={tr("Cost per {unit}", { unit: f.uom || tr("unit") })}>
               <input type="number" min={0} step="0.0001" className={cx(insetControl, "num")} value={f.unitCost} onChange={(e) => setF({ ...f, unitCost: e.target.value })} placeholder="0.00" />
             </InsetField>
           )}
         </div>
         <ErrorNote error={create.error} />
         <div className="flex justify-end gap-2 pt-1">
-          <Button onClick={close}>Cancel</Button>
-          <Button variant="primary" disabled={!ready || create.isPending} onClick={go}>{create.isPending ? "Adding…" : kind === "material" ? "Add material" : "Add part"}</Button>
+          <Button onClick={close}>{tr("Cancel")}</Button>
+          <Button variant="primary" disabled={!ready || create.isPending} onClick={go}>{create.isPending ? tr("Adding…") : kind === "material" ? tr("Add material") : tr("Add part")}</Button>
         </div>
       </div>
     </Modal>

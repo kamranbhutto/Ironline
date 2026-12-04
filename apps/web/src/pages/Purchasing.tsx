@@ -9,6 +9,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, qs, type Item, type StockLocation } from "../api.ts";
 import { Badge, Button, cx, DetailTitle, ErrorNote, Field, Input, ListBar, Loading, MetricCard, Modal, PageHeader, R, recordCard, SearchBox, Select, StageTimeline, Status, Table, TabPanel, Td, Textarea, ViewTabs } from "../components/ui.tsx";
 import { date, money, num } from "../format.ts";
+import { locale, tr, trn, trc } from "../i18n/index.ts";
 
 const q4 = (n: number) => num(n, Number.isInteger(n) ? 0 : 2);
 const todayIso = () => new Date().toISOString().slice(0, 10);
@@ -70,22 +71,22 @@ export function PurchasingPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Purchasing"
-        sub="What to buy and when, purchase orders, receiving and vendors."
+        title={tr("Purchasing")}
+        sub={tr("What to buy and when, purchase orders, receiving and vendors.")}
         actions={
           <>
             <ViewTabs
               views={[
-                { key: "plan", label: "Buying plan" },
-                { key: "orders", label: "Purchase orders" },
-                { key: "vendors", label: "Vendors" },
+                { key: "plan", label: tr("Buying plan") },
+                { key: "orders", label: tr("Purchase orders") },
+                { key: "vendors", label: tr("Vendors") },
               ]}
               value={view}
               onChange={(v) => setSp({ view: v })}
             />
             {view === "orders" && (
               <Button variant="primary" onClick={() => nav("/purchasing/orders/new")}>
-                <Plus className="h-4 w-4" /> New order
+                <Plus className="h-4 w-4" /> {tr("New order")}
               </Button>
             )}
           </>
@@ -146,10 +147,10 @@ function PlanView() {
     <div className="space-y-4">
       {s && (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {card("buy", "To buy", ShoppingCart, "accent", `${money(s.buy.value, 0)} at primary vendor prices`, s.buy.count)}
-          {card("late", "Can't arrive in time", CalendarClock, "bad", "Runs out before an order placed today lands", s.late.count)}
-          {card("urgent", "Urgent", Zap, "warn", "Runs out within a week, or an urgent job is short", s.urgent.count)}
-          {card("ok", "Covered", CheckCircle2, "ok", `Stock and orders cover jobs to ${date(p.data!.endDate)}`, s.ok.count)}
+          {card("buy", tr("To buy"), ShoppingCart, "accent", tr("{value} at primary vendor prices", { value: money(s.buy.value, 0) }), s.buy.count)}
+          {card("late", tr("Can't arrive in time"), CalendarClock, "bad", tr("Runs out before an order placed today lands"), s.late.count)}
+          {card("urgent", tr("Urgent"), Zap, "warn", tr("Runs out within a week, or an urgent job is short"), s.urgent.count)}
+          {card("ok", tr("Covered"), CheckCircle2, "ok", tr("Stock and orders cover jobs to {date}", { date: date(p.data!.endDate) }), s.ok.count)}
         </div>
       )}
 
@@ -158,13 +159,13 @@ function PlanView() {
           <Truck className="h-5 w-5 text-accent" />
           <span className="font-semibold">{b.vendor.name}</span>
           <span className="text-sm text-muted">
-            {b.lines.length} item{b.lines.length === 1 ? "" : "s"} · {money(b.lines.reduce((a, l) => a + l.quantity * l.row.unitCost, 0))}
+            {trn(b.lines.length, "{n} item", "{n} items")} · {money(b.lines.reduce((a, l) => a + l.quantity * l.row.unitCost, 0))}
           </span>
           <Button className="ml-auto" variant="ghost" onClick={() => setBasket(Object.fromEntries(Object.entries(basket).filter(([k]) => k !== b.vendor.vendorId)))}>
-            Clear
+            {tr("Clear")}
           </Button>
           <Button variant="primary" onClick={() => setConfirm(b.vendor.vendorId)}>
-            <ShoppingCart className="h-4 w-4" /> Create order
+            <ShoppingCart className="h-4 w-4" /> {tr("Create order")}
           </Button>
         </div>
       ))}
@@ -172,10 +173,10 @@ function PlanView() {
       <section className="rounded-xl bg-panel shadow-panel ring-1 ring-line/70">
         <ListBar>
           <div className="w-full sm:w-80">
-            <SearchBox value={q} onChange={setQ} placeholder="Search part, description or vendor" />
+            <SearchBox value={q} onChange={setQ} placeholder={tr("Search part, description or vendor")} />
           </div>
           <label className="ml-auto flex items-center gap-2 text-sm text-muted">
-            Jobs due up to
+            {tr("Jobs due up to")}
             <Input type="date" value={endDate} onChange={(e) => e.target.value && setEndDate(e.target.value)} className="w-40!" />
           </label>
         </ListBar>
@@ -183,7 +184,7 @@ function PlanView() {
         {p.isLoading ? (
           <Loading />
         ) : (
-          <Table head={["Item", "Vendor & lead time", R("On hand"), R("Demand"), R("To buy"), R("Unit cost"), R("Total"), ""]} empty={filter === "buy" ? "Nothing to buy. Stock and open orders cover every job in this window." : "No items here."}>
+          <Table head={[tr("Item"), tr("Vendor & lead time"), R(tr("On hand")), R(tr("Demand")), R(tr("To buy")), R(tr("Unit cost")), R(tr("Total")), ""]} empty={filter === "buy" ? tr("Nothing to buy. Stock and open orders cover every job in this window.") : tr("No items here.")}>
             {rows.map((r) => {
               const shortNow = r.onHand < r.demand;
               return (
@@ -196,13 +197,13 @@ function PlanView() {
                     <div className="mt-1 flex flex-wrap gap-1">
                       {r.late && (
                         <Badge tone="bad">
-                          <AlertTriangle className="h-3 w-3" /> Short {date(r.shortageDate)}
+                          <AlertTriangle className="h-3 w-3" /> {tr("Short {date}", { date: date(r.shortageDate) })}
                         </Badge>
                       )}
-                      {!r.late && r.urgent && <Badge tone="warn">Short {date(r.shortageDate)}</Badge>}
+                      {!r.late && r.urgent && <Badge tone="warn">{tr("Short {date}", { date: date(r.shortageDate) })}</Badge>}
                       {r.drafts.map((d) => (
                         <Link key={d.poId} to={`/purchasing/orders/${d.poId}`}>
-                          <Badge tone="accent">Draft {d.poNumber}</Badge>
+                          <Badge tone="accent">{tr("Draft {number}", { number: d.poNumber })}</Badge>
                         </Link>
                       ))}
                     </div>
@@ -212,22 +213,23 @@ function PlanView() {
                       <>
                         <div>{r.vendor.name}</div>
                         <div className={cx("text-xs", r.late ? "font-medium text-bad" : "text-muted")}>
-                          {r.vendor.leadDays} days{r.vendorCount > 1 ? ` · ${r.vendorCount} vendors` : ""}
+                          {trn(r.vendor.leadDays, "{n} day", "{n} days")}
+                          {r.vendorCount > 1 ? ` · ${trn(r.vendorCount, "{n} vendor", "{n} vendors")}` : ""}
                         </div>
                       </>
                     ) : (
                       <button type="button" onClick={() => setDetail(r)} className="text-sm text-warn hover:underline">
-                        Add a vendor
+                        {tr("Add a vendor")}
                       </button>
                     )}
                   </Td>
                   <Td right>
                     <div className={cx("font-medium", shortNow && "text-bad")}>{q4(r.onHand)}</div>
-                    <div className="text-xs text-muted">{r.reorderPoint != null ? `min ${q4(r.reorderPoint)}` : "no min"}</div>
+                    <div className="text-xs text-muted">{r.reorderPoint != null ? tr("min {qty}", { qty: q4(r.reorderPoint) }) : tr("no min")}</div>
                   </Td>
                   <Td right>
                     <div className="font-medium">{q4(r.demand)}</div>
-                    <div className="text-xs text-muted">{r.incoming ? `${q4(r.incoming)} on order` : `${r.jobs} job${r.jobs === 1 ? "" : "s"}`}</div>
+                    <div className="text-xs text-muted">{r.incoming ? tr("{qty} on order", { qty: q4(r.incoming) }) : trn(r.jobs, "{n} job", "{n} jobs")}</div>
                   </Td>
                   <Td right>
                     <span className="inline-flex items-center gap-1">
@@ -235,7 +237,7 @@ function PlanView() {
                         type="number"
                         min={0}
                         step="any"
-                        aria-label={`Quantity to buy of ${r.partNumber}`}
+                        aria-label={tr("Quantity to buy of {part}", { part: r.partNumber })}
                         value={qty[r.id] ?? String(r.toBuy)}
                         onChange={(e) => setQty({ ...qty, [r.id]: e.target.value })}
                         className={cx("num h-9 w-24 rounded-md bg-panel-2 px-2 text-right font-medium outline-none ring-1 ring-line focus:ring-2 focus:ring-accent", r.toBuy > 0 && "ring-accent/60")}
@@ -247,12 +249,12 @@ function PlanView() {
                   <Td right className="font-medium">{money(Number(qty[r.id] ?? r.toBuy) * r.unitCost)}</Td>
                   <Td right>
                     {inBasket(r) ? (
-                      <Button variant="ghost" onClick={() => remove(r)} title="Take off the order">
+                      <Button variant="ghost" onClick={() => remove(r)} title={tr("Take off the order")}>
                         <X className="h-4 w-4" />
                       </Button>
                     ) : (
-                      <Button disabled={!r.vendor || !(Number(qty[r.id] ?? r.toBuy) > 0)} onClick={() => add(r)} title={r.vendor ? `Add to the ${r.vendor.name} order` : "Add a vendor first"}>
-                        <Plus className="h-4 w-4" /> Add
+                      <Button disabled={!r.vendor || !(Number(qty[r.id] ?? r.toBuy) > 0)} onClick={() => add(r)} title={r.vendor ? tr("Add to the {vendor} order", { vendor: r.vendor.name }) : tr("Add a vendor first")}>
+                        <Plus className="h-4 w-4" /> {tr("Add")}
                       </Button>
                     )}
                   </Td>
@@ -288,8 +290,8 @@ function ConfirmOrder({ basket, onClose, onDone }: { basket: Basket[string]; onC
   });
   const total = basket.lines.reduce((a, l) => a + l.quantity * l.row.unitCost, 0);
   return (
-    <Modal open onClose={onClose} title={`New order for ${basket.vendor.name}`} wide>
-      <Table head={["Item", R("Quantity"), "Arrives by", R("Unit cost"), R("Total")]}>
+    <Modal open onClose={onClose} title={tr("New order for {vendor}", { vendor: basket.vendor.name })} wide>
+      <Table head={[tr("Item"), R(tr("Quantity")), tr("Arrives by"), R(tr("Unit cost")), R(tr("Total"))]}>
         {basket.lines.map((l) => (
           <tr key={l.row.id}>
             <Td>
@@ -306,16 +308,16 @@ function ConfirmOrder({ basket, onClose, onDone }: { basket: Basket[string]; onC
         ))}
       </Table>
       <div className="mt-3 flex items-center justify-between">
-        <span className="text-sm text-muted">Saved as a draft. Check it, then mark it sent from the order page.</span>
+        <span className="text-sm text-muted">{tr("Saved as a draft. Check it, then mark it sent from the order page.")}</span>
         <span className="num text-lg font-semibold">{money(total)}</span>
       </div>
       <ErrorNote error={create.error} />
       <div className="mt-3 flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         <Button variant="primary" onClick={() => create.mutate()} disabled={create.isPending}>
-          Create draft order
+          {tr("Create draft order")}
         </Button>
       </div>
     </Modal>
@@ -342,8 +344,8 @@ function PlanDetail({ row, endDate, onClose }: { row: PlanRow; endDate: string; 
       <div className="mb-3">
         <ViewTabs
           views={[
-            { key: "supply", label: "Expected supply" },
-            { key: "vendors", label: "Vendors" },
+            { key: "supply", label: tr("Expected supply") },
+            { key: "vendors", label: tr("Vendors") },
           ]}
           value={tab}
           onChange={setTab}
@@ -372,14 +374,14 @@ function SupplyChart({ d }: { d: Detail }) {
   path += ` H ${W - pad.r}`;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => new Date(t0 + f * (t1 - t0)).toISOString().slice(0, 10));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Projected stock over time">
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={tr("Projected stock over time")}>
       <line x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} className="stroke-muted" strokeWidth="1" />
       {lo < 0 && <rect x={pad.l} y={y(0)} width={W - pad.l - pad.r} height={y(lo) - y(0)} className="fill-bad/10" />}
       {d.item.reorderPoint != null && (
         <>
           <line x1={pad.l} x2={W - pad.r} y1={y(d.item.reorderPoint)} y2={y(d.item.reorderPoint)} className="stroke-warn" strokeDasharray="4 4" />
           <text x={W - pad.r} y={y(d.item.reorderPoint) - 4} textAnchor="end" className="fill-warn text-[10px]">
-            minimum {q4(d.item.reorderPoint)}
+            {tr("minimum {qty}", { qty: q4(d.item.reorderPoint) })}
           </text>
         </>
       )}
@@ -387,7 +389,7 @@ function SupplyChart({ d }: { d: Detail }) {
         <>
           <line x1={x(d.arrival)} x2={x(d.arrival)} y1={pad.t} y2={H - pad.b} className="stroke-accent" strokeDasharray="3 3" />
           <text x={x(d.arrival) + 4} y={pad.t + 10} className="fill-accent text-[10px]">
-            order today arrives
+            {tr("order today arrives")}
           </text>
         </>
       )}
@@ -411,7 +413,7 @@ function SupplyChart({ d }: { d: Detail }) {
 
 function Supply({ d }: { d: Detail }) {
   const events = [
-    ...d.demand.map((x) => ({ key: x.jobId, what: x.jobNumber, link: `/jobs/${x.jobId}`, sub: x.priority >= 90 ? "Urgent job" : "Job", change: -x.remaining, date: x.dueDate, status: x.status })),
+    ...d.demand.map((x) => ({ key: x.jobId, what: x.jobNumber, link: `/jobs/${x.jobId}`, sub: x.priority >= 90 ? tr("Urgent job") : tr("Job"), change: -x.remaining, date: x.dueDate, status: x.status })),
     ...d.incoming.map((x) => ({ key: x.poId, what: x.poNumber, link: `/purchasing/orders/${x.poId}`, sub: x.vendor, change: x.remaining, date: x.dueDate, status: x.status })),
   ].sort((a, b) => (a.date ?? "") < (b.date ?? "") ? -1 : 1);
   const bal = d.timeline.at(-1)?.balance ?? d.onHand;
@@ -425,7 +427,7 @@ function Supply({ d }: { d: Detail }) {
           ["Projected", q4(bal)],
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-panel-2 px-3 py-2">
-            <div className="text-xs text-muted">{k}</div>
+            <div className="text-xs text-muted">{tr(k ?? "")}</div>
             <div className={cx("num text-lg font-semibold", k === "Projected" && bal < 0 && "text-bad")}>
               {v} <span className="text-xs font-normal text-muted">{d.item.uom}</span>
             </div>
@@ -437,11 +439,15 @@ function Supply({ d }: { d: Detail }) {
       </div>
       {d.shortageDate && (
         <p className={cx("rounded-lg px-3 py-2 text-sm", d.arrival && d.arrival > d.shortageDate ? "bg-bad-soft text-bad" : "bg-warn-soft text-warn")}>
-          Stock runs out on {date(d.shortageDate)}.{" "}
-          {d.arrival ? (d.arrival > d.shortageDate ? `An order placed today arrives ${date(d.arrival)}, too late: expedite, use another vendor or move the job.` : `An order placed today arrives ${date(d.arrival)}, in time.`) : "Add a vendor to see when an order would arrive."}
+          {tr("Stock runs out on {date}.", { date: date(d.shortageDate) })}{" "}
+          {d.arrival
+            ? d.arrival > d.shortageDate
+              ? tr("An order placed today arrives {date}, too late: expedite, use another vendor or move the job.", { date: date(d.arrival) })
+              : tr("An order placed today arrives {date}, in time.", { date: date(d.arrival) })
+            : tr("Add a vendor to see when an order would arrive.")}
         </p>
       )}
-      <Table head={["Source", "Status", "Date", R("Change")]} empty="No jobs need this item and nothing is on order.">
+      <Table head={[tr("Source"), tr("Status"), tr("Date"), R(tr("Change"))]} empty={tr("No jobs need this item and nothing is on order.")}>
         {events.map((e) => (
           <tr key={e.key + e.what}>
             <Td>
@@ -453,7 +459,7 @@ function Supply({ d }: { d: Detail }) {
             <Td>
               <Status value={e.status} />
             </Td>
-            <Td>{e.date ? date(e.date) : "No date"}</Td>
+            <Td>{e.date ? date(e.date) : tr("No date")}</Td>
             <Td right className={e.change > 0 ? "text-ok" : "text-bad"}>
               {e.change > 0 ? "+" : "−"}
               {q4(Math.abs(e.change))}
@@ -482,29 +488,29 @@ function VendorEditor({ itemId, current }: { itemId: string; current: Detail["ve
   const cell = "num h-9 w-full rounded-md bg-panel-2 px-2 text-right outline-none ring-1 ring-line focus:ring-2 focus:ring-accent";
   return (
     <div className="space-y-3">
-      <Table head={["Vendor", "Status", R("Lead days"), R("Unit cost"), R("Min order"), "Their part no.", ""]} empty="No vendors yet. Add one below.">
+      <Table head={[tr("Vendor"), tr("Status"), R(tr("Lead days")), R(tr("Unit cost")), R(tr("Min order")), tr("Their part no."), ""]} empty={tr("No vendors yet. Add one below.")}>
         {rows.map((r, i) => (
           <tr key={r.vendorId}>
             <Td className="font-medium">{name(r.vendorId)}</Td>
             <Td>
               <button type="button" onClick={() => set(i, "isPrimary", true)} className={cx("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1", r.isPrimary ? "bg-warn-soft text-warn ring-warn/50" : "text-muted ring-line hover:ring-accent")}>
-                <Star className={cx("h-3 w-3", r.isPrimary && "fill-warn")} /> {r.isPrimary ? "Primary" : "Make primary"}
+                <Star className={cx("h-3 w-3", r.isPrimary && "fill-warn")} /> {r.isPrimary ? tr("Primary") : tr("Make primary")}
               </button>
             </Td>
             <Td right>
-              <input className={cell} value={r.leadDays} onChange={(e) => set(i, "leadDays", e.target.value)} inputMode="numeric" aria-label="Lead days" />
+              <input className={cell} value={r.leadDays} onChange={(e) => set(i, "leadDays", e.target.value)} inputMode="numeric" aria-label={tr("Lead days")} />
             </Td>
             <Td right>
-              <input className={cell} value={r.unitCost} onChange={(e) => set(i, "unitCost", e.target.value)} inputMode="decimal" aria-label="Unit cost" />
+              <input className={cell} value={r.unitCost} onChange={(e) => set(i, "unitCost", e.target.value)} inputMode="decimal" aria-label={tr("Unit cost")} />
             </Td>
             <Td right>
-              <input className={cell} value={r.minOrder} onChange={(e) => set(i, "minOrder", e.target.value)} inputMode="decimal" placeholder="—" aria-label="Minimum order" />
+              <input className={cell} value={r.minOrder} onChange={(e) => set(i, "minOrder", e.target.value)} inputMode="decimal" placeholder="—" aria-label={tr("Minimum order")} />
             </Td>
             <Td>
-              <input className={cx(cell, "text-left")} value={r.vendorPartNumber} onChange={(e) => set(i, "vendorPartNumber", e.target.value)} aria-label="Vendor part number" />
+              <input className={cx(cell, "text-left")} value={r.vendorPartNumber} onChange={(e) => set(i, "vendorPartNumber", e.target.value)} aria-label={tr("Vendor part number")} />
             </Td>
             <Td right>
-              <button type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))} className="text-muted hover:text-bad" aria-label="Remove vendor">
+              <button type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))} className="text-muted hover:text-bad" aria-label={tr("Remove vendor")}>
                 <Trash2 className="h-4 w-4" />
               </button>
             </Td>
@@ -513,7 +519,7 @@ function VendorEditor({ itemId, current }: { itemId: string; current: Detail["ve
       </Table>
       <div className="flex flex-wrap items-center gap-2">
         <Select value={pick} onChange={(e) => setPick(e.target.value)} className="w-auto! min-w-56">
-          <option value="">Add a vendor…</option>
+          <option value="">{tr("Add a vendor…")}</option>
           {(all.data ?? [])
             .filter((v) => v.active && !rows.some((r) => r.vendorId === v.id))
             .map((v) => (
@@ -523,13 +529,13 @@ function VendorEditor({ itemId, current }: { itemId: string; current: Detail["ve
             ))}
         </Select>
         <Button disabled={!pick} onClick={() => (setRows([...rows, { vendorId: pick, isPrimary: rows.length === 0, leadDays: "7", unitCost: "", minOrder: "", vendorPartNumber: "" }]), setPick(""))}>
-          <Plus className="h-4 w-4" /> Add
+          <Plus className="h-4 w-4" /> {tr("Add")}
         </Button>
         <Link to="/purchasing?view=vendors" className="text-sm text-accent hover:underline">
-          New vendor
+          {tr("New vendor")}
         </Link>
         <Button className="ml-auto" variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>
-          {save.isSuccess && !save.isPending ? "Saved" : "Save vendors"}
+          {save.isSuccess && !save.isPending ? tr("Saved") : tr("Save vendors")}
         </Button>
       </div>
       <ErrorNote error={save.error} />
@@ -548,10 +554,10 @@ function OrdersView() {
       <ListBar>
         <ViewTabs
           views={[
-            { key: "open", label: "Open" },
-            { key: "draft", label: "Drafts" },
-            { key: "received", label: "Received" },
-            { key: "all", label: "All" },
+            { key: "open", label: tr("Open") },
+            { key: "draft", label: tr("Drafts") },
+            { key: "received", label: tr("Received") },
+            { key: "all", label: tr("All") },
           ]}
           value={status}
           onChange={setStatus}
@@ -560,7 +566,7 @@ function OrdersView() {
       {list.isLoading ? (
         <Loading />
       ) : (
-        <Table head={["Order", "Vendor", "Status", "Ordered", "Next due", R("Received"), R("Total")]} empty="No purchase orders here. Build one from the buying plan, or start a new order.">
+        <Table head={[tr("Order"), tr("Vendor"), tr("Status"), tr("Ordered"), tr("Next due"), R(tr("Received")), R(tr("Total"))]} empty={tr("No purchase orders here. Build one from the buying plan, or start a new order.")}>
           {(list.data ?? []).map((o) => (
             <tr key={o.id} className="cursor-pointer hover:bg-panel-2/60" onClick={() => nav(`/purchasing/orders/${o.id}`)}>
               <Td className="font-medium">{o.number}</Td>
@@ -575,7 +581,7 @@ function OrdersView() {
                   <span className="h-1.5 w-16 overflow-hidden rounded-full bg-panel-2">
                     <span className="block h-full bg-ok" style={{ width: `${o.receivedPct}%` }} />
                   </span>
-                  <span className="num w-9 text-right text-xs">{o.receivedPct}%</span>
+                  <span className="num w-9 text-right text-xs">{tr("{pct}%", { pct: o.receivedPct })}</span>
                 </span>
               </Td>
               <Td right>{money(o.total)}</Td>
@@ -587,6 +593,7 @@ function OrdersView() {
   );
 }
 
+// Labels are translated where the timeline is drawn.
 const PO_STAGES = [
   { key: "draft", label: "Draft" },
   { key: "sent", label: "Sent" },
@@ -650,54 +657,60 @@ export function PurchaseOrderPage() {
   return (
     <div className="space-y-5">
       <DetailTitle
-        parent={{ to: "/purchasing?view=orders", label: "Purchase orders" }}
-        title={isNew ? "New order" : d!.number}
+        parent={{ to: "/purchasing?view=orders", label: tr("Purchase orders") }}
+        title={isNew ? tr("New order") : d!.number}
         badge={d && <Status value={d.status} />}
-        sub={d ? `${d.vendor.name} · created ${date(d.createdAt)}${d.createdByName ? ` by ${d.createdByName}` : ""}` : "Choose the vendor and what to buy. It is saved as a draft."}
+        sub={
+          d
+            ? d.createdByName
+              ? tr("{vendor} · created {date} by {name}", { vendor: d.vendor.name, date: date(d.createdAt), name: d.createdByName })
+              : tr("{vendor} · created {date}", { vendor: d.vendor.name, date: date(d.createdAt) })
+            : tr("Choose the vendor and what to buy. It is saved as a draft.")
+        }
         actions={
           d &&
           !editing && (
             <>
               <Button onClick={() => printPo(d)}>
-                <Printer className="h-4 w-4" /> Print
+                <Printer className="h-4 w-4" /> {tr("Print")}
               </Button>
-              {d.status === "draft" && <Button onClick={startEdit}>Edit</Button>}
+              {d.status === "draft" && <Button onClick={startEdit}>{tr("Edit")}</Button>}
               {["draft", "sent"].includes(d.status) && received === 0 && (
                 <Button variant="ghost" className="text-bad" onClick={() => status.mutate("cancelled")}>
-                  Cancel order
+                  {tr("Cancel order")}
                 </Button>
               )}
               {d.status === "draft" && (
                 <Button variant="primary" onClick={() => status.mutate("sent")}>
-                  Mark as sent
+                  {trc("po", "Mark as sent")}
                 </Button>
               )}
               {["sent", "partial"].includes(d.status) && (
                 <Button variant="primary" onClick={() => setReceiveOpen(true)}>
-                  <Truck className="h-4 w-4" /> Receive
+                  <Truck className="h-4 w-4" /> {trc("verb", "Receive")}
                 </Button>
               )}
             </>
           )
         }
       />
-      {d && d.status !== "cancelled" && <StageTimeline stages={PO_STAGES} current={d.status} dates={{ draft: date(d.createdAt), sent: d.orderDate ? date(d.orderDate) : undefined }} />}
+      {d && d.status !== "cancelled" && <StageTimeline stages={PO_STAGES.map((s) => ({ ...s, label: tr(s.label) }))} current={d.status} dates={{ draft: date(d.createdAt), sent: d.orderDate ? date(d.orderDate) : undefined }} />}
       <ErrorNote error={status.error} />
       {d && (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <MetricCard label="Order total" value={money(d.total)} note={`${d.lines.length} line${d.lines.length === 1 ? "" : "s"}`} tone="accent" />
-          <MetricCard label="Received" value={`${Math.round(received * 100)}%`} note={`${d.receipts.length} receipt${d.receipts.length === 1 ? "" : "s"}`} tone={received >= 1 ? "ok" : received > 0 ? "warn" : "line"} />
-          <MetricCard label="Next due" value={nextDue ? date(nextDue) : "—"} note={nextDue && nextDue < todayIso() ? "Overdue: chase the vendor" : "Earliest open line"} tone={nextDue && nextDue < todayIso() ? "bad" : "line"} />
-          <MetricCard label="Payment terms" value={`${d.vendor.paymentTermsDays} days`} note={d.vendor.email ?? d.vendor.phone ?? "No contact saved"} tone="line" />
+          <MetricCard label={tr("Order total")} value={money(d.total)} note={trn(d.lines.length, "{n} line", "{n} lines")} tone="accent" />
+          <MetricCard label={tr("Received")} value={tr("{pct}%", { pct: Math.round(received * 100) })} note={trn(d.receipts.length, "{n} receipt", "{n} receipts")} tone={received >= 1 ? "ok" : received > 0 ? "warn" : "line"} />
+          <MetricCard label={tr("Next due")} value={nextDue ? date(nextDue) : "—"} note={nextDue && nextDue < todayIso() ? tr("Overdue: chase the vendor") : tr("Earliest open line")} tone={nextDue && nextDue < todayIso() ? "bad" : "line"} />
+          <MetricCard label={tr("Payment terms")} value={trn(d.vendor.paymentTermsDays, "{n} day", "{n} days")} note={d.vendor.email ?? d.vendor.phone ?? tr("No contact saved")} tone="line" />
         </div>
       )}
 
       <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
         <section className={recordCard}>
-          <div className="text-xs text-muted">Vendor</div>
+          <div className="text-xs text-muted">{tr("Vendor")}</div>
           {editing ? (
             <Select value={vendorId} onChange={(e) => setVendorId(e.target.value)} className="mt-1">
-              <option value="">Choose a vendor…</option>
+              <option value="">{tr("Choose a vendor…")}</option>
               {(vendorsQ.data ?? [])
                 .filter((v) => v.active)
                 .map((v) => (
@@ -711,22 +724,22 @@ export function PurchaseOrderPage() {
               <Link to={`/purchasing/vendors/${d!.vendor.id}`} className="mt-0.5 text-xl font-semibold hover:text-accent">
                 {d!.vendor.name}
               </Link>
-              <div className="mt-1 text-sm text-muted">{[d!.vendor.address.line1, d!.vendor.address.city, d!.vendor.address.region].filter(Boolean).join(", ") || "No address saved"}</div>
+              <div className="mt-1 text-sm text-muted">{[d!.vendor.address.line1, d!.vendor.address.city, d!.vendor.address.region].filter(Boolean).join(", ") || tr("No address saved")}</div>
             </>
           )}
-          <div className="mt-4 text-xs text-muted">Notes for the vendor</div>
+          <div className="mt-4 text-xs text-muted">{tr("Notes for the vendor")}</div>
           {editing ? <Textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1" /> : <p className="mt-1 whitespace-pre-wrap text-sm">{d!.notes || "—"}</p>}
         </section>
 
-        <TabPanel title="Lines">
+        <TabPanel title={tr("Lines")}>
           {editing ? (
             <div className="space-y-2">
               {lines.map((l, i) => (
                 <div key={i} className="grid grid-cols-[minmax(0,2fr)_100px_110px_150px_32px] items-end gap-2">
-                  <Field label={i === 0 ? "Item or description" : ""}>
+                  <Field label={i === 0 ? tr("Item or description") : ""}>
                     {!l.free ? (
                       <Select value={l.itemId} onChange={(e) => setLine(i, "itemId", e.target.value)}>
-                        <option value="">Choose an item…</option>
+                        <option value="">{tr("Choose an item…")}</option>
                         {(itemsQ.data ?? [])
                           .filter((it) => it.active && it.type !== "manufactured")
                           .map((it) => (
@@ -736,29 +749,29 @@ export function PurchaseOrderPage() {
                           ))}
                       </Select>
                     ) : (
-                      <Input value={l.description} placeholder="e.g. Saw blades, outside heat treat" onChange={(e) => setLine(i, "description", e.target.value)} />
+                      <Input value={l.description} placeholder={tr("e.g. Saw blades, outside heat treat")} onChange={(e) => setLine(i, "description", e.target.value)} />
                     )}
                   </Field>
-                  <Field label={i === 0 ? "Quantity" : ""}>
+                  <Field label={i === 0 ? tr("Quantity") : ""}>
                     <Input type="number" min={0} step="any" value={l.quantity} onChange={(e) => setLine(i, "quantity", e.target.value)} />
                   </Field>
-                  <Field label={i === 0 ? "Unit cost" : ""}>
+                  <Field label={i === 0 ? tr("Unit cost") : ""}>
                     <Input type="number" min={0} step="any" value={l.unitCost} onChange={(e) => setLine(i, "unitCost", e.target.value)} />
                   </Field>
-                  <Field label={i === 0 ? "Due" : ""}>
+                  <Field label={i === 0 ? tr("Due") : ""}>
                     <Input type="date" value={l.dueDate} onChange={(e) => setLine(i, "dueDate", e.target.value)} />
                   </Field>
-                  <button type="button" className="mb-2 text-muted hover:text-bad" onClick={() => setLines(lines.filter((_, j) => j !== i))} aria-label="Remove line">
+                  <button type="button" className="mb-2 text-muted hover:text-bad" onClick={() => setLines(lines.filter((_, j) => j !== i))} aria-label={tr("Remove line")}>
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               ))}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Button onClick={() => setLines([...lines, { itemId: "", description: "", quantity: "", unitCost: "", dueDate: "" }])}>
-                  <Plus className="h-4 w-4" /> Item line
+                  <Plus className="h-4 w-4" /> {tr("Item line")}
                 </Button>
                 <Button variant="ghost" onClick={() => setLines([...lines, { itemId: "", description: "", quantity: "", unitCost: "", dueDate: "", free: true }])}>
-                  <Plus className="h-4 w-4" /> Free-text line
+                  <Plus className="h-4 w-4" /> {tr("Free-text line")}
                 </Button>
                 <span className="num ml-auto text-lg font-semibold">{money(total)}</span>
               </div>
@@ -766,17 +779,17 @@ export function PurchaseOrderPage() {
               <div className="flex justify-end gap-2">
                 {!isNew && (
                   <Button variant="ghost" onClick={() => setEditing(false)}>
-                    Discard
+                    {tr("Discard")}
                   </Button>
                 )}
                 <Button variant="primary" disabled={!vendorId || save.isPending} onClick={() => save.mutate()}>
-                  {isNew ? "Create draft order" : "Save order"}
+                  {isNew ? tr("Create draft order") : tr("Save order")}
                 </Button>
               </div>
             </div>
           ) : (
             <>
-              <Table head={["Item", R("Ordered"), R("Received"), "Due", R("Unit cost"), R("Total")]}>
+              <Table head={[tr("Item"), R(tr("Ordered")), R(tr("Received")), tr("Due"), R(tr("Unit cost")), R(tr("Total"))]}>
                 {d!.lines.map((l) => (
                   <tr key={l.id}>
                     <Td>
@@ -785,7 +798,7 @@ export function PurchaseOrderPage() {
                           {l.partNumber}
                         </Link>
                       ) : (
-                        <span className="font-medium">Free text</span>
+                        <span className="font-medium">{tr("Free text")}</span>
                       )}
                       <div className="max-w-80 truncate text-xs text-muted">{l.description}</div>
                     </Td>
@@ -803,8 +816,8 @@ export function PurchaseOrderPage() {
               </Table>
               {d!.receipts.length > 0 && (
                 <>
-                  <h3 className="mb-2 mt-5 font-semibold">Receipts</h3>
-                  <Table head={["Lot", "Item", "Location", R("Quantity"), "By", "When"]}>
+                  <h3 className="mb-2 mt-5 font-semibold">{tr("Receipts")}</h3>
+                  <Table head={[tr("Lot"), tr("Item"), tr("Location"), R(tr("Quantity")), tr("By"), tr("When")]}>
                     {d!.receipts.map((r) => {
                       const line = d!.lines.find((l) => l.id === r.line_id);
                       return (
@@ -814,7 +827,7 @@ export function PurchaseOrderPage() {
                           <Td>{r.location}</Td>
                           <Td right>{q4(r.quantity)}</Td>
                           <Td className="text-muted">{r.user_name ?? "—"}</Td>
-                          <Td className="text-muted">{new Date(r.created_at).toLocaleString()}</Td>
+                          <Td className="text-muted">{new Date(r.created_at).toLocaleString(locale())}</Td>
                         </tr>
                       );
                     })}
@@ -843,13 +856,13 @@ function ReceiveOrder({ po, onClose, onDone }: { po: PoDetail; onClose: () => vo
   });
   const set = (id: string, k: string, v: string) => setF({ ...f, [id]: { ...f[id]!, [k]: v } });
   return (
-    <Modal open onClose={onClose} title={`Receive ${po.number}`} wide>
-      <p className="mb-3 text-sm text-muted">Enter what arrived. Each catalogue line goes into stock as a new lot at the order's price; leave a line at 0 if it did not come.</p>
-      <Table head={["Item", R("Still due"), R("Arrived"), "Location", "Heat or mill lot"]}>
+    <Modal open onClose={onClose} title={tr("Receive {number}", { number: po.number })} wide>
+      <p className="mb-3 text-sm text-muted">{tr("Enter what arrived. Each catalogue line goes into stock as a new lot at the order's price; leave a line at 0 if it did not come.")}</p>
+      <Table head={[tr("Item"), R(tr("Still due")), R(tr("Arrived")), tr("Location"), tr("Heat or mill lot")]}>
         {open.map((l) => (
           <tr key={l.id}>
             <Td>
-              <div className="font-medium">{l.partNumber ?? "Free text"}</div>
+              <div className="font-medium">{l.partNumber ?? tr("Free text")}</div>
               <div className="max-w-64 truncate text-xs text-muted">{l.description}</div>
             </Td>
             <Td right>{q4(l.quantity - l.quantityReceived)}</Td>
@@ -859,7 +872,7 @@ function ReceiveOrder({ po, onClose, onDone }: { po: PoDetail; onClose: () => vo
             <Td>
               {l.itemId ? (
                 <Select value={f[l.id]?.locationId ?? ""} onChange={(e) => set(l.id, "locationId", e.target.value)}>
-                  <option value="">Where it usually goes</option>
+                  <option value="">{tr("Where it usually goes")}</option>
                   {(locs.data ?? [])
                     .filter((x) => x.active)
                     .map((x) => (
@@ -869,7 +882,7 @@ function ReceiveOrder({ po, onClose, onDone }: { po: PoDetail; onClose: () => vo
                     ))}
                 </Select>
               ) : (
-                <span className="text-xs text-muted">Not stocked</span>
+                <span className="text-xs text-muted">{tr("Not stocked")}</span>
               )}
             </Td>
             <Td>{l.itemId && <Input value={f[l.id]?.heatNumber ?? ""} onChange={(e) => set(l.id, "heatNumber", e.target.value)} />}</Td>
@@ -879,10 +892,10 @@ function ReceiveOrder({ po, onClose, onDone }: { po: PoDetail; onClose: () => vo
       <ErrorNote error={save.error} />
       <div className="mt-3 flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>
-          Receive into stock
+          {tr("Receive into stock")}
         </Button>
       </div>
     </Modal>
@@ -896,11 +909,11 @@ function printPo(d: PoDetail) {
   const a = d.vendor.address;
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.number)}</title>
 <style>@page{size:letter;margin:.6in}body{font:13px system-ui,sans-serif;color:#111}h1{font-size:24px;margin:0}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border-bottom:1px solid #ccc;padding:6px;text-align:left}th{font-size:11px;color:#555}.r{text-align:right}.top{display:flex;justify-content:space-between}.m{color:#555}.tot{font-size:16px;font-weight:700}</style></head><body>
-<div class="top"><div><h1>Purchase order ${esc(d.number)}</h1><div class="m">Ordered ${esc(d.orderDate ?? "not yet sent")} · Terms ${d.vendor.paymentTermsDays} days</div></div></div>
+<div class="top"><div><h1>${esc(tr("Purchase order {number}", { number: d.number }))}</h1><div class="m">${esc(tr("Ordered {date}", { date: d.orderDate ? date(d.orderDate) : tr("not yet sent") }))} · ${esc(trn(d.vendor.paymentTermsDays, "Terms {n} day", "Terms {n} days"))}</div></div></div>
 <p><b>${esc(d.vendor.name)}</b><br>${esc([a.line1, a.line2, a.city, a.region, a.postalCode, a.country].filter(Boolean).join(", "))}<br>${esc(d.vendor.email ?? "")} ${esc(d.vendor.phone ?? "")}</p>
-<table><thead><tr><th>#</th><th>Item</th><th class="r">Quantity</th><th>Due</th><th class="r">Unit cost</th><th class="r">Total</th></tr></thead><tbody>
-${d.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.description)}</td><td class="r">${esc(l.quantity)} ${esc(l.uom ?? "")}</td><td>${esc(l.dueDate ?? "")}</td><td class="r">${esc(l.unitCost.toFixed(4))}</td><td class="r">${esc((l.quantity * l.unitCost).toFixed(2))}</td></tr>`).join("")}
-</tbody></table><p class="r tot">Total ${esc(d.total.toFixed(2))}</p>${d.notes ? `<p><b>Notes:</b> ${esc(d.notes)}</p>` : ""}</body></html>`);
+<table><thead><tr><th>#</th><th>${esc(tr("Item"))}</th><th class="r">${esc(tr("Quantity"))}</th><th>${esc(tr("Due"))}</th><th class="r">${esc(tr("Unit cost"))}</th><th class="r">${esc(tr("Total"))}</th></tr></thead><tbody>
+${d.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.description)}</td><td class="r">${esc(num(l.quantity, Number.isInteger(l.quantity) ? 0 : 4))} ${esc(l.uom ?? "")}</td><td>${esc(l.dueDate ? date(l.dueDate) : "")}</td><td class="r">${esc(num(l.unitCost, 4))}</td><td class="r">${esc(num(l.quantity * l.unitCost, 2))}</td></tr>`).join("")}
+</tbody></table><p class="r tot">${esc(tr("Total {amount}", { amount: num(d.total, 2) }))}</p>${d.notes ? `<p><b>${esc(tr("Notes:"))}</b> ${esc(d.notes)}</p>` : ""}</body></html>`);
   w.document.close();
   w.focus();
   w.print();
@@ -918,13 +931,13 @@ function VendorsView() {
     <section className="rounded-xl bg-panel shadow-panel ring-1 ring-line/70">
       <ListBar>
         <div className="w-full sm:w-72">
-          <SearchBox value={q} onChange={setQ} placeholder="Search vendors" />
+          <SearchBox value={q} onChange={setQ} placeholder={tr("Search vendors")} />
         </div>
         <Button className="ml-auto" variant="primary" onClick={() => setOpen(true)}>
-          <Plus className="h-4 w-4" /> Add vendor
+          <Plus className="h-4 w-4" /> {tr("Add vendor")}
         </Button>
       </ListBar>
-      <Table head={["Vendor", "City", "Contact", R("Items"), R("Open orders"), R("Open value"), "Terms"]} empty="No vendors yet. Add the companies you buy material and hardware from.">
+      <Table head={[tr("Vendor"), tr("City"), tr("Contact"), R(tr("Items")), R(tr("Open orders")), R(tr("Open value")), tr("Terms")]} empty={tr("No vendors yet. Add the companies you buy material and hardware from.")}>
         {rows.map((v) => (
           <tr key={v.id} className={cx("cursor-pointer hover:bg-panel-2/60", !v.active && "opacity-50")} onClick={() => nav(`/purchasing/vendors/${v.id}`)}>
             <Td className="font-medium">{v.name}</Td>
@@ -933,7 +946,7 @@ function VendorsView() {
             <Td right>{v.items}</Td>
             <Td right>{v.openOrders}</Td>
             <Td right>{money(v.openValue)}</Td>
-            <Td className="text-muted">{v.paymentTermsDays} days</Td>
+            <Td className="text-muted">{trn(v.paymentTermsDays, "{n} day", "{n} days")}</Td>
           </tr>
         ))}
       </Table>
@@ -965,7 +978,7 @@ function VendorModal({ vendor, onClose }: { vendor?: Vendor & { address: Record<
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
-    <Modal open onClose={onClose} title={vendor ? `Edit ${vendor.name}` : "Add vendor"}>
+    <Modal open onClose={onClose} title={vendor ? tr("Edit {name}", { name: vendor.name }) : tr("Add vendor")}>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -973,44 +986,44 @@ function VendorModal({ vendor, onClose }: { vendor?: Vendor & { address: Record<
           save.mutate();
         }}
       >
-        <Field label="Company name">
+        <Field label={tr("Company name")}>
           <Input value={f.name} onChange={set("name")} required />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Email">
+          <Field label={tr("Email")}>
             <Input type="email" value={f.email} onChange={set("email")} />
           </Field>
-          <Field label="Phone">
+          <Field label={tr("Phone")}>
             <Input value={f.phone} onChange={set("phone")} />
           </Field>
-          <Field label="Street">
+          <Field label={tr("Street")}>
             <Input value={f.line1} onChange={set("line1")} />
           </Field>
-          <Field label="City">
+          <Field label={tr("City")}>
             <Input value={f.city} onChange={set("city")} />
           </Field>
-          <Field label="State or region">
+          <Field label={tr("State or region")}>
             <Input value={f.region} onChange={set("region")} />
           </Field>
-          <Field label="Payment terms (days)">
+          <Field label={tr("Payment terms (days)")}>
             <Input type="number" min={0} value={f.paymentTermsDays} onChange={set("paymentTermsDays")} />
           </Field>
         </div>
-        <Field label="Notes">
+        <Field label={tr("Notes")}>
           <Textarea rows={2} value={f.notes} onChange={set("notes")} />
         </Field>
         {vendor && (
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Active (shown when ordering)
+            <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> {tr("Active (shown when ordering)")}
           </label>
         )}
         <ErrorNote error={save.error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" variant="primary" disabled={save.isPending}>
-            Save vendor
+            {tr("Save vendor")}
           </Button>
         </div>
       </form>
@@ -1036,21 +1049,21 @@ export function VendorPage() {
   return (
     <div className="space-y-5">
       <DetailTitle
-        parent={{ to: "/purchasing?view=vendors", label: "Vendors" }}
+        parent={{ to: "/purchasing?view=vendors", label: tr("Vendors") }}
         title={d.name}
-        badge={!d.active && <Badge>Inactive</Badge>}
+        badge={!d.active && <Badge>{tr("Inactive")}</Badge>}
         sub={[d.address.city, d.address.region].filter(Boolean).join(", ") || undefined}
-        actions={<Button onClick={() => setEdit(true)}>Edit</Button>}
+        actions={<Button onClick={() => setEdit(true)}>{tr("Edit")}</Button>}
       />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Items supplied" value={d.supplies.length} note={`Primary for ${d.supplies.filter((s) => s.isPrimary).length}`} tone="accent" />
-        <MetricCard label="Open orders" value={open.length} note={money(open.reduce((a, o) => a + o.total, 0))} tone="line" />
-        <MetricCard label="Ordered to date" value={money(d.orders.filter((o) => o.status !== "cancelled").reduce((a, o) => a + o.total, 0))} note={`${d.orders.length} orders`} tone="line" />
-        <MetricCard label="Payment terms" value={`${d.paymentTermsDays} days`} note={d.email ?? d.phone ?? "No contact saved"} tone="line" />
+        <MetricCard label={tr("Items supplied")} value={d.supplies.length} note={tr("Primary for {n}", { n: d.supplies.filter((s) => s.isPrimary).length })} tone="accent" />
+        <MetricCard label={tr("Open orders")} value={open.length} note={money(open.reduce((a, o) => a + o.total, 0))} tone="line" />
+        <MetricCard label={tr("Ordered to date")} value={money(d.orders.filter((o) => o.status !== "cancelled").reduce((a, o) => a + o.total, 0))} note={trn(d.orders.length, "{n} order", "{n} orders")} tone="line" />
+        <MetricCard label={tr("Payment terms")} value={trn(d.paymentTermsDays, "{n} day", "{n} days")} note={d.email ?? d.phone ?? tr("No contact saved")} tone="line" />
       </div>
       <div className="grid gap-5 xl:grid-cols-2">
-        <TabPanel title="Items they supply">
-          <Table head={["Item", "Status", R("Lead"), R("Cost"), R("Min order")]} empty="Not linked to any item yet. Add this vendor on an item from the buying plan.">
+        <TabPanel title={tr("Items they supply")}>
+          <Table head={[tr("Item"), tr("Status"), R(tr("Lead")), R(tr("Cost")), R(tr("Min order"))]} empty={tr("Not linked to any item yet. Add this vendor on an item from the buying plan.")}>
             {d.supplies.map((s) => (
               <tr key={s.itemId}>
                 <Td>
@@ -1059,16 +1072,16 @@ export function VendorPage() {
                   </Link>
                   <div className="text-xs text-muted">{s.description}</div>
                 </Td>
-                <Td>{s.isPrimary ? <Badge tone="warn">Primary</Badge> : <Badge>Secondary</Badge>}</Td>
-                <Td right>{s.leadDays} d</Td>
+                <Td>{s.isPrimary ? <Badge tone="warn">{tr("Primary")}</Badge> : <Badge>{tr("Secondary")}</Badge>}</Td>
+                <Td right>{tr("{n} d", { n: s.leadDays })}</Td>
                 <Td right>{money(s.unitCost, 4)}</Td>
                 <Td right>{s.minOrder != null ? q4(s.minOrder) : "—"}</Td>
               </tr>
             ))}
           </Table>
         </TabPanel>
-        <TabPanel title="Orders">
-          <Table head={["Order", "Status", "Ordered", R("Total")]} empty="No orders yet.">
+        <TabPanel title={tr("Orders")}>
+          <Table head={[tr("Order"), tr("Status"), tr("Ordered"), R(tr("Total"))]} empty={tr("No orders yet.")}>
             {d.orders.map((o) => (
               <tr key={o.id} className="cursor-pointer hover:bg-panel-2/60" onClick={() => nav(`/purchasing/orders/${o.id}`)}>
                 <Td className="font-medium">{o.number}</Td>

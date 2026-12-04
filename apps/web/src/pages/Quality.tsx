@@ -8,6 +8,7 @@ import { api } from "../api.ts";
 import { nominalText, targetText } from "../components/InspectionPlan.tsx";
 import { ErrorNote, Loading, MetricCard, PageHeader, R, Status, Table, TabPanel, Td } from "../components/ui.tsx";
 import { date, num } from "../format.ts";
+import { tr } from "../i18n/index.ts";
 
 interface Overview {
   plans: { itemId: string; partNumber: string; revision: string; description: string; balloons: number; critical: number }[];
@@ -42,16 +43,16 @@ export function QualityPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Quality" sub="Inspection plans on parts, readings from the floor, and anything out of tolerance." />
+      <PageHeader title={tr("Quality")} sub={tr("Inspection plans on parts, readings from the floor, and anything out of tolerance.")} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Readings this week" value={num(counts.week)} note={`${num(counts.total)} recorded in all`} tone="accent" />
-        <MetricCard label="Out of tolerance this week" value={num(counts.weekFailed)} note={counts.weekFailed ? "See the list below" : "Nothing out of tolerance"} tone={counts.weekFailed ? "bad" : "ok"} />
-        <MetricCard label="Readings in tolerance" value={firstPass == null ? "—" : `${num(firstPass, 1)}%`} note="All readings so far" tone={firstPass == null ? "line" : firstPass >= 98 ? "ok" : "warn"} />
-        <MetricCard label="Parts with a plan" value={num(plans.length)} note={`${num(plans.reduce((a, p) => a + p.balloons, 0))} balloons in all`} tone="line" />
+        <MetricCard label={tr("Readings this week")} value={num(counts.week)} note={tr("{n} recorded in all", { n: num(counts.total) })} tone="accent" />
+        <MetricCard label={tr("Out of tolerance this week")} value={num(counts.weekFailed)} note={counts.weekFailed ? tr("See the list below") : tr("Nothing out of tolerance")} tone={counts.weekFailed ? "bad" : "ok"} />
+        <MetricCard label={tr("Readings in tolerance")} value={firstPass == null ? "—" : `${num(firstPass, 1)}%`} note={tr("All readings so far")} tone={firstPass == null ? "line" : firstPass >= 98 ? "ok" : "warn"} />
+        <MetricCard label={tr("Parts with a plan")} value={num(plans.length)} note={tr("{n} balloons in all", { n: num(plans.reduce((a, p) => a + p.balloons, 0)) })} tone="line" />
       </div>
 
-      <TabPanel title="Out of tolerance">
-        <Table head={["Job", "Balloon", "Requirement", "Limits", R("Piece"), R("Reading"), "By", "When"]} empty="No out-of-tolerance readings. Good work.">
+      <TabPanel title={tr("Out of tolerance")}>
+        <Table head={[tr("Job"), tr("Balloon"), tr("Requirement"), tr("Limits"), R(tr("Piece")), R(tr("Reading")), tr("By"), tr("When")]} empty={tr("No out-of-tolerance readings. Good work.")}>
           {failures.map((f) => (
             <tr key={f.id}>
               <Td>
@@ -62,10 +63,10 @@ export function QualityPage() {
               <Td className="num">{f.number}</Td>
               <Td>{f.kind === "note" ? f.requirement : targetText({ ...f, datums: null })}</Td>
               <Td className="num text-muted">
-                {f.kind === "note" ? "Pass / fail" : `${f.lower == null ? "no min" : nominalText({ ...f, nominal: f.lower })} – ${f.upper == null ? "no max" : nominalText({ ...f, nominal: f.upper })}`}
+                {f.kind === "note" ? tr("Pass / fail") : `${f.lower == null ? tr("no min") : nominalText({ ...f, nominal: f.lower })} – ${f.upper == null ? tr("no max") : nominalText({ ...f, nominal: f.upper })}`}
               </Td>
               <Td right>{f.piece}</Td>
-              <Td right className="font-semibold text-bad">{f.value ?? "Fail"}</Td>
+              <Td right className="font-semibold text-bad">{f.value ?? tr("Fail")}</Td>
               <Td className="text-muted">{f.userName ?? "—"}</Td>
               <Td className="text-muted">{date(f.recordedAt)}</Td>
             </tr>
@@ -74,8 +75,8 @@ export function QualityPage() {
       </TabPanel>
 
       <div className="grid gap-5 xl:grid-cols-2">
-        <TabPanel title="Jobs being inspected">
-          <Table head={["Job", "Status", R("Balloons"), R("Readings"), R("Out of tol.")]} empty="No open jobs have an inspection plan yet.">
+        <TabPanel title={tr("Jobs being inspected")}>
+          <Table head={[tr("Job"), tr("Status"), R(tr("Balloons")), R(tr("Readings")), R(tr("Out of tol."))]} empty={tr("No open jobs have an inspection plan yet.")}>
             {active.map((a) => (
               <tr key={a.jobId}>
                 <Td>
@@ -94,13 +95,13 @@ export function QualityPage() {
             ))}
           </Table>
         </TabPanel>
-        <TabPanel title="Parts with an inspection plan">
-          <Table head={["Part", R("Balloons"), R("Critical")]} empty="No plans yet. Open a part and add balloons to its drawing under Inspection plan.">
+        <TabPanel title={tr("Parts with an inspection plan")}>
+          <Table head={[tr("Part"), R(tr("Balloons")), R(tr("Critical"))]} empty={tr("No plans yet. Open a part and add balloons to its drawing under Inspection plan.")}>
             {plans.map((p) => (
               <tr key={p.itemId}>
                 <Td>
                   <Link to={`/items/${p.itemId}`} className="font-medium text-accent hover:underline">
-                    {p.partNumber} rev {p.revision}
+                    {tr("{part} rev {rev}", { part: p.partNumber, rev: p.revision })}
                   </Link>
                   <div className="max-w-72 truncate text-xs text-muted">{p.description}</div>
                 </Td>

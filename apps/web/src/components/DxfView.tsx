@@ -1,6 +1,7 @@
 import DxfParser from "dxf-parser";
 import { Ruler } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { locale, tr } from "../i18n/index.ts";
 import { cx } from "./ui.tsx";
 
 type P = { x: number; y: number };
@@ -8,6 +9,8 @@ type Ent = { type: string; vertices?: P[]; shape?: boolean; center?: P; radius?:
 
 /** How close (in screen pixels) a click must be to a corner or hole centre to snap to it. */
 const SNAP_PX = 14;
+/** A number with a fixed count of decimals, in the chosen language. */
+const fixed = (n: number, d: number) => n.toLocaleString(locale(), { minimumFractionDigits: d, maximumFractionDigits: d });
 
 /** Flat-pattern viewer: draws lines, polylines, circles and arcs, reports size and cut length, and measures. */
 export default function DxfView({ url }: { url: string }) {
@@ -23,7 +26,7 @@ export default function DxfView({ url }: { url: string }) {
       try {
         const text = await (await fetch(url, { credentials: "same-origin" })).text();
         const dxf = new DxfParser().parseSync(text) as { entities: Ent[] } | null;
-        if (!dxf) throw new Error("Empty drawing");
+        if (!dxf) throw new Error(tr("Empty drawing"));
         const paths: string[] = [];
         // Points a measurement can snap to, in SVG coordinates (y flipped).
         const snaps: P[] = [];
@@ -56,7 +59,7 @@ export default function DxfView({ url }: { url: string }) {
             cut += r * sweep;
           }
         }
-        if (!paths.length) throw new Error("No lines, arcs or circles found in this DXF");
+        if (!paths.length) throw new Error(tr("No lines, arcs or circles found in this DXF"));
         if (!off) setData({ paths, snaps, box: [minX, -maxY, maxX - minX, maxY - minY], cut, holes });
       } catch (err) {
         if (!off) setError((err as Error).message);
@@ -68,7 +71,7 @@ export default function DxfView({ url }: { url: string }) {
   }, [url]);
 
   if (error) return <div className="flex h-full items-center justify-center text-sm text-bad">{error}</div>;
-  if (!data) return <div className="flex h-full items-center justify-center text-sm text-muted">Loading drawing…</div>;
+  if (!data) return <div className="flex h-full items-center justify-center text-sm text-muted">{tr("Loading drawing…")}</div>;
   const [x, y, w, h] = data.box;
   const pad = Math.max(w, h) * 0.05;
   const unit = Math.max(w, h) / 600;
@@ -91,7 +94,7 @@ export default function DxfView({ url }: { url: string }) {
   };
   const [a, b] = picks;
   const dist = a && b ? Math.hypot(a.x - b.x, a.y - b.y) : null;
-  const hint = !measuring ? null : !a ? "Click the first point on the drawing" : !b ? "Now click the second point" : "Click again to start a new measurement";
+  const hint = !measuring ? null : !a ? tr("Click the first point on the drawing") : !b ? tr("Now click the second point") : tr("Click again to start a new measurement");
   return (
     <div className="relative h-full min-h-[320px] w-full rounded-xl bg-panel-2">
       <svg
@@ -110,9 +113,10 @@ export default function DxfView({ url }: { url: string }) {
       </svg>
       {dist != null && (
         <div className="num pointer-events-none absolute right-3 top-3 rounded-md bg-[#F5C518] px-2.5 py-1 text-sm font-semibold text-[#172230] shadow-lg">
-          {dist.toFixed(2)} mm
+          {/* i18n-ignore: unit */}
+          {fixed(dist, 2)} mm
           <div className="text-xs font-normal">
-            X {Math.abs(a!.x - b!.x).toFixed(2)} · Y {Math.abs(a!.y - b!.y).toFixed(2)}
+            X {fixed(Math.abs(a!.x - b!.x), 2)} · Y {fixed(Math.abs(a!.y - b!.y), 2)}
           </div>
         </div>
       )}
@@ -120,8 +124,8 @@ export default function DxfView({ url }: { url: string }) {
       <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl bg-[#172230]/90 p-1 shadow-xl">
         <button
           type="button"
-          title="Measure: click two points"
-          aria-label="Measure"
+          title={tr("Measure: click two points")}
+          aria-label={tr("Measure")}
           aria-pressed={measuring}
           className={cx("flex h-9 w-9 items-center justify-center rounded-lg transition-colors", measuring ? "bg-[#4f6fe0] text-white" : "text-white/85 hover:bg-white/10 hover:text-white")}
           onClick={() => {
@@ -133,9 +137,9 @@ export default function DxfView({ url }: { url: string }) {
         </button>
       </div>
       <div className="num absolute left-3 top-3 rounded-lg bg-panel/90 px-2.5 py-1.5 text-xs shadow-panel">
-        <div className="text-muted">Flat size</div>
-        <div className="font-medium">{w.toFixed(2)} × {h.toFixed(2)}</div>
-        <div className="mt-1 text-muted">Cut length {data.cut.toFixed(1)} · {data.holes} holes</div>
+        <div className="text-muted">{tr("Flat size")}</div>
+        <div className="font-medium">{fixed(w, 2)} × {fixed(h, 2)}</div>
+        <div className="mt-1 text-muted">{tr("Cut length {cut} · {n} holes", { cut: fixed(data.cut, 1), n: data.holes })}</div>
       </div>
     </div>
   );

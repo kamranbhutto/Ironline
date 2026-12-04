@@ -222,7 +222,7 @@ export const readingsSchema = z.object({
 export async function recordReadings(db: Db, ctx: Ctx, jobId: string, input: z.infer<typeof readingsSchema>) {
   requireRole(ctx, RECORDERS);
   const j = await jobRow(db, ctx, jobId);
-  if (input.piece > Math.max(1, Math.ceil(j.quantity))) throw badRequest(`This job makes ${j.quantity} pieces`);
+  if (input.piece > Math.max(1, Math.ceil(j.quantity))) throw badRequest("This job makes {quantity} pieces", { quantity: j.quantity });
   const ids = input.readings.map((r) => r.characteristicId);
   const chars = await db.select().from(jobCharacteristics).where(and(eq(jobCharacteristics.jobId, jobId), inArray(jobCharacteristics.id, ids)));
   if (chars.length !== new Set(ids).size) throw badRequest("A reading points at a balloon that is not on this job");
@@ -235,7 +235,7 @@ export async function recordReadings(db: Db, ctx: Ctx, jobId: string, input: z.i
         await tx.delete(inspectionResults).where(and(eq(inspectionResults.characteristicId, c.id), eq(inspectionResults.piece, input.piece)));
         continue;
       }
-      if (c.kind !== "note" && r.value == null) throw badRequest(`Balloon ${c.number} needs a measured value`);
+      if (c.kind !== "note" && r.value == null) throw badRequest("Balloon {number} needs a measured value", { number: c.number });
       // The server decides pass/fail for numbers so a client cannot mark a bad part good.
       const passed = c.kind === "note" ? (r.passed ?? null) : inTolerance(c, r.value);
       if (passed === false) failed += 1;

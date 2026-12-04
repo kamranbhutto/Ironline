@@ -53,7 +53,7 @@ export async function saveUpload(db: Db, ctx: Ctx, entity: Entity, entityId: str
   await pipeline(file.file, createWriteStream(path));
   if (file.file.truncated) {
     await rm(path, { force: true });
-    throw new HttpError(413, "too_large", `Files can be up to ${MAX_FILE_BYTES / 1024 / 1024} MB`);
+    throw new HttpError(413, "too_large", "Files can be up to {mb} MB", undefined, { mb: MAX_FILE_BYTES / 1024 / 1024 });
   }
   const { size } = await stat(path);
   const [row] = await db

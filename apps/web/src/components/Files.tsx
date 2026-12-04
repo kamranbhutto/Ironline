@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Box, ChevronLeft, ChevronRight, Download, File as FileIcon, FileImage, FileText, Loader2, Maximize2, PenTool, Trash2, Upload } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api.ts";
+import { locale, tr, trJsx } from "../i18n/index.ts";
 import { useThumb } from "../thumbs.ts";
 import { Button, cx, ErrorNote, Loading, Modal } from "./ui.tsx";
 
@@ -31,6 +32,9 @@ const KIND_ICON = { cad: Box, mesh: Box, dxf: PenTool, pdf: FileText, image: Fil
 const ACCEPT = ".step,.stp,.iges,.igs,.brep,.stl,.obj,.glb,.gltf,.3mf,.ply,.dxf,.pdf,.png,.jpg,.jpeg,.webp,.gif,.sldprt,.sldasm,.slddrw,.f3d,.dwg,.x_t,.csv,.xlsx,.txt,.nc,.tap";
 const size = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
 const NATIVE_CAD = /\.(sldprt|sldasm|f3d|x_t|ipt|iam|catpart|prt)$/i;
+/** Where an inherited file comes from ("part" or "quote"), as a short note. */
+const fromText = (via: string, capital = false) =>
+  via === "quote" ? (capital ? tr("From the quote") : tr("from the quote")) : capital ? tr("From the part") : tr("from the part");
 
 /** A file in the strip: the model's snapshot once it has been viewed, otherwise its type. */
 function FileThumb({ file, active, onClick, className = "h-20 w-20" }: { file: FileRow; active: boolean; onClick: () => void; className?: string }) {
@@ -69,9 +73,9 @@ export function FilePreview({ file, compact = false, immersive = false }: { file
       {file.kind === "cad" && file.preview === "pending" ? (
         <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-3 rounded-xl bg-panel-2 p-6 text-center">
           <Loader2 className="h-8 w-8 animate-spin text-accent" />
-          <div className="text-sm font-medium">Preparing the 3D view…</div>
+          <div className="text-sm font-medium">{tr("Preparing the 3D view…")}</div>
           <p className="max-w-sm text-sm text-muted">
-            This happens once per upload. Large assemblies can take a minute or two; the model opens here by itself when it is ready.
+            {tr("This happens once per upload. Large assemblies can take a minute or two; the model opens here by itself when it is ready.")}
           </p>
         </div>
       ) : file.kind === "cad" && file.preview === "ready" ? (
@@ -92,11 +96,11 @@ export function FilePreview({ file, compact = false, immersive = false }: { file
           <div className="text-sm font-medium">{file.fileName}</div>
           <p className="max-w-sm text-sm text-muted">
             {NATIVE_CAD.test(file.fileName)
-              ? "This is a native CAD file. Export it as STEP from your CAD program and upload that copy to see it in 3D here."
-              : "This file type has no preview. Download it to open it."}
+              ? tr("This is a native CAD file. Export it as STEP from your CAD program and upload that copy to see it in 3D here.")
+              : tr("This file type has no preview. Download it to open it.")}
           </p>
           <a href={fileUrl(file.id, true)} className="text-sm font-medium text-accent hover:underline">
-            Download {size(file.size)}
+            {tr("Download {size}", { size: size(file.size) })}
           </a>
         </div>
       )}
@@ -112,7 +116,7 @@ export async function uploadFiles(entity: Entity, entityId: string, fs: File[]) 
     const res = await fetch(`/api/v1/files?entity=${entity}&entityId=${entityId}`, { method: "POST", body, credentials: "same-origin" });
     if (!res.ok) {
       const d = await res.json().catch(() => null);
-      throw new ApiError(res.status, d?.error?.message ?? `Upload failed (${res.status})`);
+      throw new ApiError(res.status, d?.error?.message ?? tr("Upload failed ({status})", { status: res.status }));
     }
   }
 }
@@ -137,8 +141,8 @@ export function PendingFiles({ files, onChange, busy = false }: { files: File[];
         className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line py-12 text-center hover:border-accent hover:bg-accent-soft/40"
       >
         {busy ? <Loader2 className="h-8 w-8 animate-spin text-accent" /> : <Upload className="h-8 w-8 text-accent" />}
-        <span className="text-sm font-medium">{busy ? "Saving the part and uploading…" : "Drop drawings and 3D models here, or click to choose"}</span>
-        <span className="text-xs text-muted">Fill in the part number and description first: the part is saved and the drawing opens here, ready for the operations</span>
+        <span className="text-sm font-medium">{busy ? tr("Saving the part and uploading…") : tr("Drop drawings and 3D models here, or click to choose")}</span>
+        <span className="text-xs text-muted">{tr("Fill in the part number and description first: the part is saved and the drawing opens here, ready for the operations")}</span>
       </button>
       {files.length > 0 && (
         <ul className="divide-y divide-line rounded-lg ring-1 ring-line">
@@ -147,7 +151,7 @@ export function PendingFiles({ files, onChange, busy = false }: { files: File[];
               <FileIcon className="h-4 w-4 shrink-0 text-muted" />
               <span className="min-w-0 flex-1 truncate">{f.name}</span>
               <span className="num text-xs text-muted">{size(f.size)}</span>
-              <button type="button" aria-label={`Remove ${f.name}`} className="rounded p-1 text-muted hover:bg-panel-2 hover:text-bad" onClick={() => onChange(files.filter((_, j) => j !== i))}>
+              <button type="button" aria-label={tr("Remove {name}", { name: f.name })} className="rounded p-1 text-muted hover:bg-panel-2 hover:text-bad" onClick={() => onChange(files.filter((_, j) => j !== i))}>
                 <Trash2 className="h-4 w-4" />
               </button>
             </li>
@@ -203,8 +207,8 @@ export function FilesPanel({ entity, entityId, height = 460, onCount }: { entity
           className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line py-14 text-center hover:border-accent hover:bg-accent-soft/40"
         >
           <Box className="h-8 w-8 text-accent" />
-          <span className="text-sm font-medium">Drop drawings and 3D models here, or click to choose</span>
-          <span className="text-xs text-muted">STEP, IGES, STL, OBJ, GLB, 3MF in 3D · DXF flat patterns · PDF and images</span>
+          <span className="text-sm font-medium">{tr("Drop drawings and 3D models here, or click to choose")}</span>
+          <span className="text-xs text-muted">{tr("STEP, IGES, STL, OBJ, GLB, 3MF in 3D · DXF flat patterns · PDF and images")}</span>
         </button>
       ) : (
         <div className="space-y-4">
@@ -212,17 +216,17 @@ export function FilesPanel({ entity, entityId, height = 460, onCount }: { entity
             <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2">
               <div className="min-w-0 truncate text-sm">
                 <span className="font-medium">{current?.fileName}</span>
-                {current?.inherited && <span className="text-muted"> · from the {current.inherited}</span>}
+                {current?.inherited && <span className="text-muted"> · {fromText(current.inherited)}</span>}
               </div>
               <div className="num flex items-center gap-1 text-sm text-muted">
-                <button type="button" aria-label="Previous file" className="rounded p-1 hover:bg-panel-2" onClick={() => setIdx((idx - 1 + files.length) % files.length)}>
+                <button type="button" aria-label={tr("Previous file")} className="rounded p-1 hover:bg-panel-2" onClick={() => setIdx((idx - 1 + files.length) % files.length)}>
                   <ChevronLeft className="h-4 w-4" />
                 </button>
                 {idx + 1} / {files.length}
-                <button type="button" aria-label="Next file" className="rounded p-1 hover:bg-panel-2" onClick={() => setIdx((idx + 1) % files.length)}>
+                <button type="button" aria-label={tr("Next file")} className="rounded p-1 hover:bg-panel-2" onClick={() => setIdx((idx + 1) % files.length)}>
                   <ChevronRight className="h-4 w-4" />
                 </button>
-                <Button variant="ghost" title="Full screen" aria-label="Full screen" onClick={() => setFull(true)}>
+                <Button variant="ghost" title={tr("Full screen")} aria-label={tr("Full screen")} onClick={() => setFull(true)}>
                   <Maximize2 className="h-4 w-4" />
                 </Button>
               </div>
@@ -232,19 +236,19 @@ export function FilesPanel({ entity, entityId, height = 460, onCount }: { entity
 
           <section className="overflow-hidden rounded-xl ring-1 ring-line">
             <header className="flex items-center justify-between gap-2 bg-panel-2/60 px-3 py-2">
-              <h3 className="font-semibold">File attachments</h3>
+              <h3 className="font-semibold">{tr("File attachments")}</h3>
               <Button variant="ghost" onClick={() => input.current?.click()}>
-                <Upload className="h-4 w-4" /> Upload
+                <Upload className="h-4 w-4" /> {tr("Upload")}
               </Button>
             </header>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead className="text-left text-[13px] text-muted">
                   <tr className="border-b border-line">
-                    <th className="w-20 px-3 py-2 font-medium">Preview</th>
-                    <th className="px-3 py-2 font-medium">Name</th>
-                    <th className="px-3 py-2 font-medium">Uploaded by</th>
-                    <th className="px-3 py-2 text-right font-medium">Actions</th>
+                    <th className="w-20 px-3 py-2 font-medium">{tr("Preview")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("Name")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("Uploaded by")}</th>
+                    <th className="px-3 py-2 text-right font-medium">{tr("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -260,23 +264,23 @@ export function FilesPanel({ entity, entityId, height = 460, onCount }: { entity
                         <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
                           <span className="num">{size(f.size)}</span>
                           <span>{f.fileName.split(".").pop()?.toUpperCase()}</span>
-                          {f.preview === "pending" && <span className="text-warn">Preparing 3D view…</span>}
-                          {f.preview === "failed" && <span className="text-bad">3D view failed</span>}
-                          {f.inherited && <span className="rounded bg-panel-2 px-1.5">From the {f.inherited}</span>}
+                          {f.preview === "pending" && <span className="text-warn">{tr("Preparing 3D view…")}</span>}
+                          {f.preview === "failed" && <span className="text-bad">{tr("3D view failed")}</span>}
+                          {f.inherited && <span className="rounded bg-panel-2 px-1.5">{fromText(f.inherited, true)}</span>}
                         </div>
                       </td>
                       <td className="px-3 py-2">
                         <div>{f.uploadedBy ?? "—"}</div>
-                        <div className="num text-xs text-muted">{new Date(f.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</div>
+                        <div className="num text-xs text-muted">{new Date(f.createdAt).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })}</div>
                       </td>
                       <td className="px-3 py-2">
                         <div className="flex justify-end gap-1">
-                          <Button variant="ghost" onClick={() => setIdx(i)} aria-label={`View ${f.fileName}`}>View</Button>
-                          <a href={fileUrl(f.id, true)} title="Download" aria-label={`Download ${f.fileName}`} className="inline-flex min-h-9 items-center rounded-lg px-2 text-ink hover:bg-panel-2">
+                          <Button variant="ghost" onClick={() => setIdx(i)} aria-label={tr("View {name}", { name: f.fileName })}>{tr("View")}</Button>
+                          <a href={fileUrl(f.id, true)} title={tr("Download")} aria-label={tr("Download {name}", { name: f.fileName })} className="inline-flex min-h-9 items-center rounded-lg px-2 text-ink hover:bg-panel-2">
                             <Download className="h-4 w-4" />
                           </a>
                           {!f.inherited && (
-                            <Button variant="ghost" title="Delete file" aria-label={`Delete ${f.fileName}`} className="text-bad" onClick={() => setConfirmDelete(f)}>
+                            <Button variant="ghost" title={tr("Delete file")} aria-label={tr("Delete {name}", { name: f.fileName })} className="text-bad" onClick={() => setConfirmDelete(f)}>
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           )}
@@ -288,23 +292,23 @@ export function FilesPanel({ entity, entityId, height = 460, onCount }: { entity
               </table>
             </div>
             <button type="button" onClick={() => input.current?.click()} className="w-full border-t border-dashed border-line px-3 py-3 text-center text-sm text-muted hover:bg-accent-soft/40 hover:text-accent">
-              Drop files here or <span className="font-medium text-accent">browse</span>
+              {trJsx("Drop files here or {browse}", { browse: <span className="font-medium text-accent">{tr("browse")}</span> })}
             </button>
           </section>
         </div>
       )}
-      {upload.isPending && <div className="mt-2 text-sm text-muted">Uploading…</div>}
+      {upload.isPending && <div className="mt-2 text-sm text-muted">{tr("Uploading…")}</div>}
       <div className="mt-2 space-y-2">
         <ErrorNote error={upload.error} />
         <ErrorNote error={remove.error} />
       </div>
-      <Modal open={!!confirmDelete} title="Delete file?" onClose={() => setConfirmDelete(null)}>
+      <Modal open={!!confirmDelete} title={tr("Delete file?")} onClose={() => setConfirmDelete(null)}>
         <p className="text-sm">
-          <span className="font-medium">{confirmDelete?.fileName}</span> will be removed from this record. This cannot be undone.
+          {trJsx("{name} will be removed from this record. This cannot be undone.", { name: <span className="font-medium">{confirmDelete?.fileName}</span> })}
         </p>
         <div className="mt-4 flex justify-end gap-2">
-          <Button onClick={() => setConfirmDelete(null)}>Keep it</Button>
-          <Button variant="danger" onClick={() => confirmDelete && remove.mutate(confirmDelete.id)} disabled={remove.isPending}>Delete file</Button>
+          <Button onClick={() => setConfirmDelete(null)}>{tr("Keep it")}</Button>
+          <Button variant="danger" onClick={() => confirmDelete && remove.mutate(confirmDelete.id)} disabled={remove.isPending}>{tr("Delete file")}</Button>
         </div>
       </Modal>
       {current && (

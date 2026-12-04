@@ -7,6 +7,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { fileUrl, type FileRow } from "./Files.tsx";
+import { tr } from "../i18n/index.ts";
 import { cx } from "./ui.tsx";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
@@ -104,7 +105,7 @@ export default function Drawing({
         c.getContext("2d")!.drawImage(off, 0, 0);
         setRatio(base.height / base.width);
       } catch (e) {
-        if (!cancelled && (e as Error)?.name !== "RenderingCancelledException") setError("This PDF could not be opened.");
+        if (!cancelled && (e as Error)?.name !== "RenderingCancelledException") setError(tr("This PDF could not be opened."));
       }
     })();
     return () => {
@@ -122,7 +123,7 @@ export default function Drawing({
   };
 
   if (!isPdf && file.kind !== "image") {
-    return <div className="flex h-60 items-center justify-center rounded-xl bg-panel-2 text-sm text-muted">Balloons go on a PDF or image drawing. Upload one under Drawings &amp; 3D.</div>;
+    return <div className="flex h-60 items-center justify-center rounded-xl bg-panel-2 text-sm text-muted">{tr("Balloons go on a PDF or image drawing. Upload one under Drawings & 3D.")}</div>;
   }
 
   return (
@@ -156,7 +157,7 @@ export default function Drawing({
                 }}
                 className="group absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2"
                 style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%` }}
-                aria-label={`Balloon ${b.number}`}
+                aria-label={tr("Balloon {n}", { n: b.number })}
               >
                 <span className={cx("num flex h-7 min-w-7 items-center justify-center rounded-full px-1 text-[13px] font-bold shadow ring-2 transition", TONE[b.tone])}>{b.number}</span>
                 {b.tag && <span className={cx("num rounded-md px-1.5 py-0.5 text-[12px] font-semibold shadow ring-1", b.tone === "bad" ? "bg-bad-soft text-bad ring-bad/40" : "bg-white text-ink ring-line")}>{b.tag}</span>}

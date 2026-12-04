@@ -18,14 +18,14 @@ async function wcCodeTaken(db: Db, ctx: Ctx, code: string, exceptId?: string) {
 
 export async function createWorkCenter(db: Db, ctx: Ctx, input: WorkCenterInput) {
   requireRole(ctx, EDITORS);
-  if (await wcCodeTaken(db, ctx, input.code)) throw conflict(`Work center ${input.code} already exists`);
+  if (await wcCodeTaken(db, ctx, input.code)) throw conflict("Work center {code} already exists", { code: input.code });
   const [row] = await db.insert(workCenters).values({ ...input, orgId: ctx.orgId }).returning();
   return row!;
 }
 
 export async function updateWorkCenter(db: Db, ctx: Ctx, id: string, input: Partial<WorkCenterInput>) {
   requireRole(ctx, EDITORS);
-  if (input.code && (await wcCodeTaken(db, ctx, input.code, id))) throw conflict(`Work center ${input.code} already exists`);
+  if (input.code && (await wcCodeTaken(db, ctx, input.code, id))) throw conflict("Work center {code} already exists", { code: input.code });
   const [row] = await db
     .update(workCenters)
     .set({ ...input, updatedAt: new Date() })
@@ -169,7 +169,7 @@ export async function createItem(db: Db, ctx: Ctx, input: ItemInput) {
   const { routing, bom, ...fields } = input;
   return db.transaction(async (tx) => {
     if (await partTaken(tx, ctx, fields.partNumber, fields.revision)) {
-      throw conflict(`Part ${fields.partNumber} rev ${fields.revision} already exists`);
+      throw conflict("Part {partNumber} rev {revision} already exists", { partNumber: fields.partNumber, revision: fields.revision });
     }
     const [row] = await tx
       .insert(items)
@@ -187,7 +187,7 @@ export async function updateItem(db: Db, ctx: Ctx, id: string, input: ItemInput)
   const { routing, bom, ...fields } = input;
   return db.transaction(async (tx) => {
     if (await partTaken(tx, ctx, fields.partNumber, fields.revision, id)) {
-      throw conflict(`Part ${fields.partNumber} rev ${fields.revision} already exists`);
+      throw conflict("Part {partNumber} rev {revision} already exists", { partNumber: fields.partNumber, revision: fields.revision });
     }
     const [row] = await tx
       .update(items)

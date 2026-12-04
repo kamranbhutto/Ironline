@@ -225,7 +225,7 @@ function checkFields(input: ReportInput) {
   for (const v of input.config.views) {
     const used = [...v.values.map((x) => x.field), v.groupBy?.field, v.breakdown, ...v.filters.map((f) => f.field)].filter((x): x is string => !!x && x !== "*");
     const bad = used.find((f) => !keys.has(f));
-    if (bad) throw badRequest(`"${bad}" is not a column of ${d.label}`);
+    if (bad) throw badRequest("\"{column}\" is not a column of {dataset}", { column: bad, dataset: d.label });
   }
 }
 

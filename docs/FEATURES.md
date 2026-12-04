@@ -4,6 +4,14 @@ Every capability a competitive job-shop ERP needs (from `research/competitor-cap
 plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 = roadmap phase.
 ★ = something we plan to do better than the market.
 
+## Languages
+
+| Feature | Status |
+|---|---|
+| English and French (France), switch in the top bar and on the log-in page | ✅ |
+| Dates, numbers and server messages in the chosen language | ✅ |
+| Other languages (add a dictionary in apps/web/src/i18n) | P3 |
+
 ## Files, drawings and 3D
 | Feature | Status |
 |---|---|

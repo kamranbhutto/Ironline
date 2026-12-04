@@ -148,14 +148,14 @@ export async function shipOrder(db: Db, ctx: Ctx, id: string, input: z.infer<typ
     // Lock the order and its lines so two people shipping at once cannot ship more than ordered.
     const [o] = await tx.select().from(salesOrders).where(and(eq(salesOrders.orgId, ctx.orgId), eq(salesOrders.id, id))).for("update");
     if (!o) throw notFound("Sales order");
-    if (!OPEN.includes(o.status)) throw conflict(`This order is ${o.status.replace("_", " ")}; it cannot be shipped`);
+    if (!OPEN.includes(o.status)) throw conflict("This order is {status}; it cannot be shipped", { status: o.status.replace("_", " ") });
     const lines = await tx.select().from(salesOrderLines).where(eq(salesOrderLines.salesOrderId, id)).for("update");
     const shipped: { lineNo: number; quantity: number }[] = [];
     for (const s of input.lines) {
       const l = lines.find((x) => x.id === s.lineId);
       if (!l) throw badRequest("A line is not on this order");
       const left = Math.round((l.quantity - l.quantityShipped) * 10000) / 10000;
-      if (s.quantity > left + 1e-9) throw badRequest(`Line ${l.lineNo}: only ${left} left to ship`);
+      if (s.quantity > left + 1e-9) throw badRequest("Line {line}: only {quantity} left to ship", { line: l.lineNo, quantity: left });
       await tx.update(salesOrderLines).set({ quantityShipped: sql`${salesOrderLines.quantityShipped} + ${s.quantity}` }).where(eq(salesOrderLines.id, l.id));
       l.quantityShipped += s.quantity;
       shipped.push({ lineNo: l.lineNo, quantity: s.quantity });
@@ -181,11 +181,11 @@ export async function setOrderStatus(db: Db, ctx: Ctx, id: string, input: z.infe
     if (input.status === "closed") {
       if (o.status !== "shipped") throw conflict("Ship the order before closing it");
     } else {
-      if (!["draft", ...OPEN].includes(o.status)) throw conflict(`A ${o.status} order cannot be cancelled`);
+      if (!["draft", ...OPEN].includes(o.status)) throw conflict("A {status} order cannot be cancelled", { status: o.status });
       if (lines.some((l) => l.quantityShipped > 0)) throw conflict("Part of this order has shipped; it cannot be cancelled");
       const top = lines.length ? await tx.select({ id: jobs.id, number: jobs.number, status: jobs.status }).from(jobs).where(inArray(jobs.salesOrderLineId, lines.map((l) => l.id))) : [];
       const started = top.find((j) => j.status === "in_progress");
-      if (started) throw conflict(`Job ${started.number} has started; finish or cancel it first`);
+      if (started) throw conflict("Job {number} has started; finish or cancel it first", { number: started.number });
       const ids = top.filter((j) => j.status === "planned" || j.status === "released").map((j) => j.id);
       if (ids.length) {
         const kids = await tx.select({ id: jobs.id }).from(jobs).where(and(inArray(jobs.parentJobId, ids), inArray(jobs.status, ["planned", "released"])));

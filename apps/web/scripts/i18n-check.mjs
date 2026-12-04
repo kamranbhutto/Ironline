@@ -9,6 +9,7 @@
  *            (fine when it is shown with tr(x.label) and the French is added)
  *  - key   : tr("…") / trn(…) text with no French entry
  *  - vars  : French entry whose {placeholders} differ from the English
+ *  - dup   : the same English key given different French in two dictionary files
  * Skip a line on purpose with a comment containing  i18n-ignore  on that line or the line above.
  * Exit code 1 when anything is reported.
  */
@@ -17,7 +18,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const SRC = new URL("../src/", import.meta.url).pathname;
-const TR_FUNCS = new Set(["tr", "trn", "trJsx", "trServer", "trStatus", "label"]);
+const TR_FUNCS = new Set(["tr", "trc", "trn", "trJsx", "trServer", "trStatus", "label"]);
 const TEXT_ATTRS = new Set(["label", "placeholder", "title", "aria-label", "alt", "hint", "sub", "note", "description", "text", "tooltip", "header", "empty", "emptyText", "confirmText", "heading", "caption", "help", "subtitle", "message"]);
 const TEXT_PROPS = new Set(["label", "title", "hint", "description", "text", "placeholder", "note", "sub", "help", "empty", "caption", "heading", "subtitle", "message", "tip", "unitLabel"]);
 const WORDS = /[A-Za-z]{2,}/;
@@ -47,12 +48,17 @@ const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join("
 
 // French dictionary
 const FR = new Map();
+const DUPS = [];
 const frDir = join(SRC, "i18n/fr");
 for (const f of readdirSync(frDir).filter((f) => f.endsWith(".ts"))) {
   walk(parseFile(join(frDir, f)), (n) => {
     if (n.type === "ObjectProperty" && n.value.type === "StringLiteral") {
       const k = n.key.type === "StringLiteral" ? n.key.value : n.key.type === "Identifier" ? n.key.name : null;
-      if (k != null) FR.set(k, { value: n.value.value, file: f });
+      if (k != null) {
+        const prev = FR.get(k);
+        if (prev && prev.value !== n.value.value) DUPS.push(`i18n/fr/${f}  dup  ${JSON.stringify(k)}: ${JSON.stringify(prev.value)} (${prev.file}) vs ${JSON.stringify(n.value.value)}`);
+        FR.set(k, { value: n.value.value, file: f });
+      }
     }
   });
 }
@@ -60,6 +66,7 @@ for (const f of readdirSync(frDir).filter((f) => f.endsWith(".ts"))) {
 const args = process.argv.slice(2);
 const files = args.length ? args.map((a) => (a.startsWith("/") ? a : join(process.cwd(), a))) : walkDir(SRC);
 const out = [];
+if (!process.argv.slice(2).length) out.push(...DUPS);
 const usedKeys = new Map();
 
 for (const file of files) {
@@ -73,7 +80,7 @@ for (const file of files) {
   walk(parseFile(file), (n, parents) => {
     if (n.type === "CallExpression" && TR_FUNCS.has(calleeName(n.callee))) {
       const name = calleeName(n.callee);
-      const keys = name === "trn" ? n.arguments.slice(1, 3) : n.arguments.slice(0, 1);
+      const keys = name === "trn" || name === "trc" ? n.arguments.slice(1, name === "trn" ? 3 : 2) : n.arguments.slice(0, 1);
       for (const a of keys) {
         const t = a && literalText(a);
         if (t != null && name !== "label" && name !== "trStatus") usedKeys.set(t, `${rel}:${a.loc.start.line}`);

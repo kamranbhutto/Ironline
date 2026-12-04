@@ -10,8 +10,11 @@ import { api, ApiError, qs, type Item, type ItemStock, type StockLocation, type 
 import { fileUrl } from "../components/Files.tsx";
 import { Badge, Button, cx, DetailTitle, ErrorNote, Field, Input, ListBar, Loading, MetricCard, Modal, PageHeader, R, SearchBox, Select, Status, Table, TabPanel, Td, ViewTabs } from "../components/ui.tsx";
 import { date, money, num } from "../format.ts";
+import { getLang, locale, tr, trJsx, trn, trc } from "../i18n/index.ts";
 
 const q4 = (n: number) => num(n, Number.isInteger(n) ? 0 : 2);
+/** Picks the singular or plural English key by the chosen language's rule (as trn does), for trJsx. */
+const plural = (n: number, one: string, other: string) => ((getLang() === "fr" ? Math.abs(n) < 2 : n === 1) ? one : other);
 const TYPE_LABEL: Record<string, string> = { material: "Material", purchased: "Bought", manufactured: "Made", service: "Service" };
 
 const KIND: Record<string, { label: string; tone: "ok" | "bad" | "warn" | "accent" | "muted" }> = {
@@ -43,51 +46,51 @@ export function InventoryPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Inventory"
-        sub="Stock on hand by lot and location, what open jobs still need, and every movement."
+        title={tr("Inventory")}
+        sub={tr("Stock on hand by lot and location, what open jobs still need, and every movement.")}
         actions={
           <>
             <Button onClick={() => setLocOpen(true)}>
-              <MapPin className="h-4 w-4" /> Locations
+              <MapPin className="h-4 w-4" /> {tr("Locations")}
             </Button>
             <Button onClick={() => nav("/inventory/stock-take")}>
-              <ClipboardList className="h-4 w-4" /> Stock take
+              <ClipboardList className="h-4 w-4" /> {tr("Stock take")}
             </Button>
             <Button variant="primary" onClick={() => setReceiveOpen(true)}>
-              <PackagePlus className="h-4 w-4" /> Receive stock
+              <PackagePlus className="h-4 w-4" /> {tr("Receive stock")}
             </Button>
           </>
         }
       />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Stock value" value={money(value, 0)} note={`${rows.filter((r) => r.onHand > 0).length} items in stock`} tone="accent" />
-        <MetricCard label="Short for open jobs" value={rows.filter(short).length} note="Needed by jobs is more than on hand" tone={rows.some(short) ? "bad" : "ok"} />
-        <MetricCard label="At or below reorder point" value={rows.filter(low).length} note="Time to buy" tone={rows.some(low) ? "warn" : "ok"} />
-        <MetricCard label="Remnants on the shelf" value={rows.reduce((a, r) => a + r.remnants, 0)} note="Off-cuts saved from jobs" tone="line" />
+        <MetricCard label={tr("Stock value")} value={money(value, 0)} note={trn(rows.filter((r) => r.onHand > 0).length, "{n} item in stock", "{n} items in stock")} tone="accent" />
+        <MetricCard label={tr("Short for open jobs")} value={rows.filter(short).length} note={tr("Needed by jobs is more than on hand")} tone={rows.some(short) ? "bad" : "ok"} />
+        <MetricCard label={tr("At or below reorder point")} value={rows.filter(low).length} note={tr("Time to buy")} tone={rows.some(low) ? "warn" : "ok"} />
+        <MetricCard label={tr("Remnants on the shelf")} value={rows.reduce((a, r) => a + r.remnants, 0)} note={tr("Off-cuts saved from jobs")} tone="line" />
       </div>
 
       <section className="rounded-xl bg-panel shadow-panel ring-1 ring-line/70">
         <ListBar>
           <ViewTabs
             views={[
-              { key: "all", label: "All" },
-              { key: "stocked", label: "In stock" },
-              { key: "short", label: "Short for jobs" },
-              { key: "low", label: "Reorder" },
-              { key: "remnants", label: "Remnants" },
+              { key: "all", label: tr("All") },
+              { key: "stocked", label: tr("In stock") },
+              { key: "short", label: tr("Short for jobs") },
+              { key: "low", label: tr("Reorder") },
+              { key: "remnants", label: tr("Remnants") },
             ]}
             value={view}
             onChange={setView}
           />
           <div className="ml-auto w-full sm:w-72">
-            <SearchBox value={q} onChange={setQ} placeholder="Search part number or description" />
+            <SearchBox value={q} onChange={setQ} placeholder={tr("Search part number or description")} />
           </div>
         </ListBar>
         {list.error && <ErrorNote error={list.error} />}
         {list.isLoading ? (
           <Loading />
         ) : (
-          <Table head={["Item", "Type", R("On hand"), R("On order"), R("Needed by jobs"), R("Available"), R("Reorder at"), R("Value"), "Lots"]} empty="Nothing here. Receive stock to start tracking it.">
+          <Table head={[tr("Item"), tr("Type"), R(tr("On hand")), R(tr("On order")), R(tr("Needed by jobs")), R(tr("Available")), R(tr("Reorder at")), R(tr("Value")), tr("Lots")]} empty={tr("Nothing here. Receive stock to start tracking it.")}>
             {shown.map((r) => (
               <tr key={r.id} className="cursor-pointer hover:bg-panel-2/60" onClick={() => nav(`/inventory/${r.id}`)}>
                 <Td>
@@ -95,7 +98,7 @@ export function InventoryPage() {
                   <div className="max-w-80 truncate text-xs text-muted">{r.description}</div>
                 </Td>
                 <Td>
-                  <Badge tone={r.type === "material" ? "warn" : "accent"}>{TYPE_LABEL[r.type] ?? r.type}</Badge>
+                  <Badge tone={r.type === "material" ? "warn" : "accent"}>{TYPE_LABEL[r.type] ? tr(TYPE_LABEL[r.type]!) : r.type}</Badge>
                 </Td>
                 <Td right className="font-medium">
                   {q4(r.onHand)} <span className="text-xs font-normal text-muted">{r.uom}</span>
@@ -139,7 +142,7 @@ async function uploadTo(entity: string, entityId: string, file: File) {
   const res = await fetch(`/api/v1/files?entity=${entity}&entityId=${entityId}`, { method: "POST", body, credentials: "same-origin" });
   if (!res.ok) {
     const d = await res.json().catch(() => null);
-    throw new ApiError(res.status, d?.error?.message ?? `Upload failed (${res.status})`);
+    throw new ApiError(res.status, d?.error?.message ?? tr("Upload failed ({status})", { status: res.status }));
   }
 }
 
@@ -178,7 +181,7 @@ export function ReceiveModal({ open, onClose, itemId }: { open: boolean; onClose
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const stockable = (items.data ?? []).filter((i) => i.active && i.type !== "service");
   return (
-    <Modal open={open} onClose={onClose} title="Receive stock">
+    <Modal open={open} onClose={onClose} title={tr("Receive stock")}>
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -187,9 +190,9 @@ export function ReceiveModal({ open, onClose, itemId }: { open: boolean; onClose
         }}
       >
         {!itemId && (
-          <Field label="Item">
+          <Field label={tr("Item")}>
             <Select value={f.itemId} onChange={set("itemId")} required>
-              <option value="">Choose a material or part…</option>
+              <option value="">{tr("Choose a material or part…")}</option>
               {stockable.map((i) => (
                 <option key={i.id} value={i.id}>
                   {i.partNumber} — {i.description}
@@ -199,15 +202,15 @@ export function ReceiveModal({ open, onClose, itemId }: { open: boolean; onClose
           </Field>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Field label={`Quantity${item ? ` (${item.uom})` : ""}`}>
+          <Field label={item ? tr("Quantity ({uom})", { uom: item.uom }) : tr("Quantity")}>
             <Input type="number" min={0} step="any" value={f.quantity} onChange={set("quantity")} required />
           </Field>
-          <Field label="Unit cost" hint={item ? `Blank uses the part's ${money(item.unitCost)}` : undefined}>
+          <Field label={tr("Unit cost")} hint={item ? tr("Blank uses the part's {cost}", { cost: money(item.unitCost) }) : undefined}>
             <Input type="number" min={0} step="any" value={f.unitCost} onChange={set("unitCost")} placeholder={item ? String(item.unitCost) : ""} />
           </Field>
-          <Field label="Location">
+          <Field label={tr("Location")}>
             <Select value={f.locationId} onChange={set("locationId")}>
-              <option value="">{locs.data?.length ? "Where it usually goes" : "MAIN (made for you)"}</option>
+              <option value="">{locs.data?.length ? tr("Where it usually goes") : tr("MAIN (made for you)")}</option>
               {(locs.data ?? []).filter((l) => l.active).map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.code}
@@ -216,26 +219,26 @@ export function ReceiveModal({ open, onClose, itemId }: { open: boolean; onClose
               ))}
             </Select>
           </Field>
-          <Field label="Size (optional)" hint="e.g. 48 x 96, 12 ft">
+          <Field label={tr("Size (optional)")} hint={tr("e.g. 48 x 96, 12 ft")}>
             <Input value={f.dimensions} onChange={set("dimensions")} />
           </Field>
-          <Field label="Heat or mill lot (optional)">
+          <Field label={tr("Heat or mill lot (optional)")}>
             <Input value={f.heatNumber} onChange={set("heatNumber")} />
           </Field>
-          <Field label="Supplier (optional)">
+          <Field label={tr("Supplier (optional)")}>
             <Input value={f.supplier} onChange={set("supplier")} />
           </Field>
         </div>
-        <Field label="Material certificate (optional)" hint="PDF or photo; kept with the lot and any remnants cut from it">
+        <Field label={tr("Material certificate (optional)")} hint={tr("PDF or photo; kept with the lot and any remnants cut from it")}>
           <input key={cert ? "picked" : "empty"} type="file" accept=".pdf,image/*" onChange={(e) => setCert(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
         </Field>
         <ErrorNote error={save.error} />
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" variant="primary" disabled={save.isPending}>
-            {save.isPending ? "Receiving…" : "Receive into a new lot"}
+            {save.isPending ? tr("Receiving…") : tr("Receive into a new lot")}
           </Button>
         </div>
       </form>
@@ -259,9 +262,9 @@ function LocationsModal({ open, onClose }: { open: boolean; onClose: () => void 
     onSuccess: () => qc.invalidateQueries({ queryKey: ["stock-locations"] }),
   });
   return (
-    <Modal open={open} onClose={onClose} title="Stock locations">
+    <Modal open={open} onClose={onClose} title={tr("Stock locations")}>
       <div className="space-y-3">
-        <Table head={["Code", "Name", R("Lots"), R("Value"), ""]} empty="No locations yet. The first receipt makes MAIN for you.">
+        <Table head={[tr("Code"), tr("Name"), R(tr("Lots")), R(tr("Value")), ""]} empty={tr("No locations yet. The first receipt makes MAIN for you.")}>
           {(locs.data ?? []).map((l) => (
             <tr key={l.id} className={cx(!l.active && "opacity-50")}>
               <Td className="font-medium">{l.code}</Td>
@@ -270,7 +273,7 @@ function LocationsModal({ open, onClose }: { open: boolean; onClose: () => void 
               <Td right>{money(l.value, 0)}</Td>
               <Td right>
                 <button type="button" className="text-sm text-accent hover:underline" onClick={() => toggle.mutate(l)}>
-                  {l.active ? "Retire" : "Use again"}
+                  {l.active ? tr("Retire") : tr("Use again")}
                 </button>
               </Td>
             </tr>
@@ -283,16 +286,17 @@ function LocationsModal({ open, onClose }: { open: boolean; onClose: () => void 
             add.mutate();
           }}
         >
-          <Field label="Code">
+          <Field label={tr("Code")}>
+            {/* i18n-ignore: example location code */}
             <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="RACK-A2" required className="w-32" />
           </Field>
           <div className="flex-1">
-            <Field label="Name">
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Bar rack, bay 2" />
+            <Field label={tr("Name")}>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("Bar rack, bay 2")} />
             </Field>
           </div>
           <Button type="submit" variant="primary" disabled={add.isPending}>
-            Add
+            {tr("Add")}
           </Button>
         </form>
         <ErrorNote error={add.error ?? toggle.error} />
@@ -315,40 +319,40 @@ export function ItemStockPage() {
   return (
     <div className="space-y-5">
       <DetailTitle
-        parent={{ to: "/inventory", label: "Inventory" }}
+        parent={{ to: "/inventory", label: tr("Inventory") }}
         title={d.item.partNumber}
-        badge={<Badge tone={d.item.type === "material" ? "warn" : "accent"}>{TYPE_LABEL[d.item.type] ?? d.item.type}</Badge>}
+        badge={<Badge tone={d.item.type === "material" ? "warn" : "accent"}>{TYPE_LABEL[d.item.type] ? tr(TYPE_LABEL[d.item.type]!) : d.item.type}</Badge>}
         sub={
           <>
             {d.item.description} ·{" "}
             <Link to={`/items/${d.item.id}`} className="text-accent hover:underline">
-              Open the part
+              {tr("Open the part")}
             </Link>
           </>
         }
         actions={
           <Button variant="primary" onClick={() => setReceiveOpen(true)}>
-            <PackagePlus className="h-4 w-4" /> Receive
+            <PackagePlus className="h-4 w-4" /> {trc("verb", "Receive")}
           </Button>
         }
       />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <MetricCard label="On hand" value={`${q4(d.onHand)} ${d.item.uom}`} note={`${d.lots.filter((l) => l.quantity > 0).length} lots`} tone="accent" />
-        <MetricCard label="Needed by open jobs" value={q4(d.needed)} note={`${d.demand.filter((x) => x.remaining > 0).length} jobs`} tone="line" />
-        <MetricCard label="Available" value={q4(d.available)} note={d.available < 0 ? "Short: buy or move stock" : "After open jobs"} tone={d.available < 0 ? "bad" : "ok"} />
-        <MetricCard label="Value" value={money(d.value)} note="At each lot's cost" tone="line" />
+        <MetricCard label={tr("On hand")} value={`${q4(d.onHand)} ${d.item.uom}`} note={trn(d.lots.filter((l) => l.quantity > 0).length, "{n} lot", "{n} lots")} tone="accent" />
+        <MetricCard label={tr("Needed by open jobs")} value={q4(d.needed)} note={trn(d.demand.filter((x) => x.remaining > 0).length, "{n} job", "{n} jobs")} tone="line" />
+        <MetricCard label={tr("Available")} value={q4(d.available)} note={d.available < 0 ? tr("Short: buy or move stock") : tr("After open jobs")} tone={d.available < 0 ? "bad" : "ok"} />
+        <MetricCard label={tr("Value")} value={money(d.value)} note={tr("At each lot's cost")} tone="line" />
         <ReorderCard d={d} low={low} />
       </div>
 
       <TabPanel
-        title="Stock"
+        title={tr("Stock")}
         tabs={
           <ViewTabs
             views={[
-              { key: "lots", label: `Lots (${d.lots.filter((l) => l.quantity > 0).length})` },
-              { key: "ledger", label: "Transactions" },
-              { key: "demand", label: "Open jobs" },
-              { key: "certs", label: "Certificates" },
+              { key: "lots", label: tr("Lots ({n})", { n: d.lots.filter((l) => l.quantity > 0).length }) },
+              { key: "ledger", label: tr("Transactions") },
+              { key: "demand", label: tr("Open jobs") },
+              { key: "certs", label: tr("Certificates") },
             ]}
             value={tab}
             onChange={setTab}
@@ -358,7 +362,7 @@ export function ItemStockPage() {
         {tab === "lots" && <LotsTable d={d} />}
         {tab === "ledger" && <Ledger d={d} />}
         {tab === "demand" && (
-          <Table head={["Job", "Status", "Due", R("Required"), R("Picked"), R("Still needed")]} empty="No open job needs this item.">
+          <Table head={[tr("Job"), tr("Status"), tr("Due"), R(tr("Required")), R(tr("Picked")), R(tr("Still needed"))]} empty={tr("No open job needs this item.")}>
             {d.demand.map((x) => (
               <tr key={x.jobId}>
                 <Td>
@@ -397,9 +401,17 @@ function ReorderCard({ d, low }: { d: ItemStock; low: boolean }) {
     return (
       <button type="button" onClick={() => setEdit(true)} className="text-left">
         <MetricCard
-          label="Reorder point"
-          value={d.item.reorderPoint == null ? "Not set" : q4(d.item.reorderPoint)}
-          note={d.item.reorderPoint == null ? "Click to set" : low ? `Reorder ${d.item.reorderQuantity != null ? q4(d.item.reorderQuantity) : "now"}` : `Order ${d.item.reorderQuantity != null ? q4(d.item.reorderQuantity) : "—"} when reached`}
+          label={tr("Reorder point")}
+          value={d.item.reorderPoint == null ? tr("Not set") : q4(d.item.reorderPoint)}
+          note={
+            d.item.reorderPoint == null
+              ? tr("Click to set")
+              : low
+                ? d.item.reorderQuantity != null
+                  ? tr("Reorder {qty}", { qty: q4(d.item.reorderQuantity) })
+                  : tr("Reorder now")
+                : tr("Order {qty} when reached", { qty: d.item.reorderQuantity != null ? q4(d.item.reorderQuantity) : "—" })
+          }
           tone={low ? "warn" : "line"}
         />
       </button>
@@ -408,20 +420,20 @@ function ReorderCard({ d, low }: { d: ItemStock; low: boolean }) {
     <div className="rounded-xl bg-panel px-4 py-3 shadow-panel ring-2 ring-accent">
       <div className="grid grid-cols-2 gap-2">
         <label className="text-xs text-muted">
-          Reorder at
+          {tr("Reorder at")}
           <Input type="number" min={0} step="any" value={pt} onChange={(e) => setPt(e.target.value)} />
         </label>
         <label className="text-xs text-muted">
-          Order qty
+          {tr("Order qty")}
           <Input type="number" min={0} step="any" value={qty} onChange={(e) => setQty(e.target.value)} />
         </label>
       </div>
       <div className="mt-2 flex justify-end gap-2">
         <Button variant="ghost" onClick={() => setEdit(false)}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}>
-          Save
+          {tr("Save")}
         </Button>
       </div>
       <ErrorNote error={save.error} />
@@ -438,14 +450,14 @@ function LotsTable({ d }: { d: ItemStock }) {
   const lots = d.lots.filter((l) => empty || l.quantity > 0);
   return (
     <div className="space-y-2">
-      <Table head={["Lot", "Location", "Size", "Heat / supplier", R("Quantity"), R("Unit cost"), R("Value"), "Received", "Cert", ""]} empty="No stock. Receive some to create the first lot.">
+      <Table head={[tr("Lot"), tr("Location"), tr("Size"), tr("Heat / supplier"), R(tr("Quantity")), R(tr("Unit cost")), R(tr("Value")), tr("Received"), tr("Cert"), ""]} empty={tr("No stock. Receive some to create the first lot.")}>
         {lots.map((l) => (
           <tr key={l.id} className={cx(l.quantity === 0 && "text-muted")}>
             <Td>
               <div className="num font-medium">{l.lotNumber}</div>
               {l.remnant && (
                 <Badge tone="accent">
-                  <Scissors className="h-3 w-3" /> Remnant
+                  <Scissors className="h-3 w-3" /> {tr("Remnant")}
                 </Badge>
               )}
             </Td>
@@ -464,23 +476,23 @@ function LotsTable({ d }: { d: ItemStock }) {
             <Td>
               {l.certs.length ? (
                 l.certs.map((c) => (
-                  <a key={c.id} href={fileUrl(c.id)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-accent hover:underline" title={c.inherited ? "From the parent lot" : c.fileName}>
-                    <FileCheck2 className="h-4 w-4" /> {c.inherited ? "Parent's" : "View"}
+                  <a key={c.id} href={fileUrl(c.id)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-accent hover:underline" title={c.inherited ? tr("From the parent lot") : c.fileName}>
+                    <FileCheck2 className="h-4 w-4" /> {c.inherited ? tr("Parent's") : tr("View")}
                   </a>
                 ))
               ) : (
                 <button type="button" className="text-sm text-muted hover:text-accent" onClick={() => setAct({ lot: l, mode: "cert" })}>
-                  Add
+                  {tr("Add")}
                 </button>
               )}
             </Td>
             <Td right>
               <span className="flex justify-end gap-3 text-sm">
                 <button type="button" className="text-accent hover:underline" onClick={() => setAct({ lot: l, mode: "move" })}>
-                  Move
+                  {tr("Move")}
                 </button>
                 <button type="button" className="text-accent hover:underline" onClick={() => setAct({ lot: l, mode: "adjust" })}>
-                  Adjust
+                  {trc("verb", "Adjust")}
                 </button>
               </span>
             </Td>
@@ -488,7 +500,7 @@ function LotsTable({ d }: { d: ItemStock }) {
         ))}
       </Table>
       <label className="flex items-center gap-2 text-sm text-muted">
-        <input type="checkbox" checked={empty} onChange={(e) => setEmpty(e.target.checked)} /> Show used-up lots
+        <input type="checkbox" checked={empty} onChange={(e) => setEmpty(e.target.checked)} /> {tr("Show used-up lots")}
       </label>
       {act && <LotAction act={act} uom={d.item.uom} locations={locs.data ?? []} onClose={() => setAct(null)} onDone={done} />}
     </div>
@@ -508,7 +520,8 @@ function LotAction({ act, uom, locations, onClose, onDone }: { act: { lot: Stock
     },
     onSuccess: onDone,
   });
-  const title = act.mode === "adjust" ? `Adjust lot ${act.lot.lotNumber}` : act.mode === "move" ? `Move lot ${act.lot.lotNumber}` : `Certificate for lot ${act.lot.lotNumber}`;
+  const lot = act.lot.lotNumber;
+  const title = act.mode === "adjust" ? tr("Adjust lot {lot}", { lot }) : act.mode === "move" ? tr("Move lot {lot}", { lot }) : tr("Certificate for lot {lot}", { lot });
   return (
     <Modal open onClose={onClose} title={title}>
       <form
@@ -520,16 +533,16 @@ function LotAction({ act, uom, locations, onClose, onDone }: { act: { lot: Stock
       >
         {act.mode === "adjust" && (
           <>
-            <Field label={`Quantity now (${uom})`} hint={`Was ${q4(act.lot.quantity)}`}>
+            <Field label={tr("Quantity now ({uom})", { uom })} hint={tr("Was {qty}", { qty: q4(act.lot.quantity) })}>
               <Input type="number" min={0} step="any" value={qty} onChange={(e) => setQty(e.target.value)} required />
             </Field>
-            <Field label="Reason">
-              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Damaged end cut off, found in wrong rack" required />
+            <Field label={tr("Reason")}>
+              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={tr("e.g. Damaged end cut off, found in wrong rack")} required />
             </Field>
           </>
         )}
         {act.mode === "move" && (
-          <Field label="Move the whole lot to">
+          <Field label={tr("Move the whole lot to")}>
             <Select value={loc} onChange={(e) => setLoc(e.target.value)}>
               {locations
                 .filter((l) => l.active)
@@ -543,17 +556,17 @@ function LotAction({ act, uom, locations, onClose, onDone }: { act: { lot: Stock
           </Field>
         )}
         {act.mode === "cert" && (
-          <Field label="Mill or material certificate" hint="Remnants cut from this lot show it too">
+          <Field label={tr("Mill or material certificate")} hint={tr("Remnants cut from this lot show it too")}>
             <input type="file" accept=".pdf,image/*" required onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
           </Field>
         )}
         <ErrorNote error={save.error} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" variant="primary" disabled={save.isPending}>
-            {act.mode === "adjust" ? "Save quantity" : act.mode === "move" ? "Move lot" : "Upload certificate"}
+            {act.mode === "adjust" ? tr("Save quantity") : act.mode === "move" ? tr("Move lot") : tr("Upload certificate")}
           </Button>
         </div>
       </form>
@@ -563,19 +576,19 @@ function LotAction({ act, uom, locations, onClose, onDone }: { act: { lot: Stock
 
 function Ledger({ d }: { d: ItemStock }) {
   const [q, setQ] = useState("");
-  const rows = d.ledger.filter((t) => !q || [t.lotNumber, t.jobNumber, t.location, t.dimensions, t.note, t.userName, KIND[t.kind]?.label].some((v) => v?.toLowerCase().includes(q.toLowerCase())));
+  const rows = d.ledger.filter((t) => !q || [t.lotNumber, t.jobNumber, t.location, t.dimensions, t.note, t.userName, KIND[t.kind] && tr(KIND[t.kind]!.label)].some((v) => v?.toLowerCase().includes(q.toLowerCase())));
   return (
     <div className="space-y-2">
       <div className="w-full sm:w-80">
-        <SearchBox value={q} onChange={setQ} placeholder="Search lot, job, location, person" />
+        <SearchBox value={q} onChange={setQ} placeholder={tr("Search lot, job, location, person")} />
       </div>
-      <Table head={["What", "Lot / location", "Size", R("Change"), R("Value change"), "By", "When"]} empty="No movements yet.">
+      <Table head={[tr("What"), tr("Lot / location"), tr("Size"), R(tr("Change")), R(tr("Value change")), tr("By"), tr("When")]} empty={tr("No movements yet.")}>
         {rows.map((t) => {
           const k = KIND[t.kind] ?? { label: t.kind, tone: "muted" as const };
           return (
             <tr key={t.id}>
               <Td>
-                <div className="font-medium">{k.label}</div>
+                <div className="font-medium">{KIND[t.kind] ? tr(k.label) : k.label}</div>
                 <div className="text-xs text-muted">
                   {t.jobId ? (
                     <Link to={`/jobs/${t.jobId}`} className="text-accent hover:underline">
@@ -588,7 +601,7 @@ function Ledger({ d }: { d: ItemStock }) {
                 </div>
               </Td>
               <Td>
-                <div className="num">{t.lotNumber ?? <span className="text-muted">Untracked</span>}</div>
+                <div className="num">{t.lotNumber ?? <span className="text-muted">{tr("Untracked")}</span>}</div>
                 <div className="text-xs text-muted">{t.location ?? ""}</div>
               </Td>
               <Td className="text-muted">{t.dimensions ?? "—"}</Td>
@@ -607,11 +620,11 @@ function Ledger({ d }: { d: ItemStock }) {
               ) : (
                 // Untracked picks and returns are recorded for the job but did not move shelf stock.
                 <Td right className="text-muted" colSpan={2}>
-                  <span className="num">{q4(Math.abs(t.quantity))}</span> <span className="text-xs">not from stock</span>
+                  <span className="num">{q4(Math.abs(t.quantity))}</span> <span className="text-xs">{tr("not from stock")}</span>
                 </Td>
               )}
               <Td className="text-muted">{t.userName ?? "—"}</Td>
-              <Td className="whitespace-nowrap text-muted">{new Date(t.createdAt).toLocaleString()}</Td>
+              <Td className="whitespace-nowrap text-muted">{new Date(t.createdAt).toLocaleString(locale())}</Td>
             </tr>
           );
         })}
@@ -623,7 +636,7 @@ function Ledger({ d }: { d: ItemStock }) {
 function Certificates({ d }: { d: ItemStock }) {
   const lots = d.lots.filter((l) => l.certs.length || l.usedOn.length);
   return (
-    <Table head={["Lot", "Heat", "Certificate", "Used on jobs"]} empty="No certificates yet. Add one when receiving, or from the Lots tab.">
+    <Table head={[tr("Lot"), tr("Heat"), tr("Certificate"), tr("Used on jobs")]} empty={tr("No certificates yet. Add one when receiving, or from the Lots tab.")}>
       {lots.map((l) => (
         <tr key={l.id}>
           <Td className="num font-medium">{l.lotNumber}</Td>
@@ -633,11 +646,11 @@ function Certificates({ d }: { d: ItemStock }) {
               l.certs.map((c) => (
                 <a key={c.id} href={fileUrl(c.id, true)} className="flex items-center gap-1 text-accent hover:underline">
                   <Download className="h-4 w-4" /> {c.fileName}
-                  {c.inherited && <span className="text-xs text-muted">(parent lot)</span>}
+                  {c.inherited && <span className="text-xs text-muted">{tr("(parent lot)")}</span>}
                 </a>
               ))
             ) : (
-              <span className="text-warn">Missing</span>
+              <span className="text-warn">{tr("Missing")}</span>
             )}
           </Td>
           <Td>
@@ -650,7 +663,7 @@ function Certificates({ d }: { d: ItemStock }) {
                 ))}
               </span>
             ) : (
-              <span className="text-muted">Not used yet</span>
+              <span className="text-muted">{tr("Not used yet")}</span>
             )}
           </Td>
         </tr>
@@ -664,6 +677,7 @@ function Certificates({ d }: { d: ItemStock }) {
 type SheetRow = { lotId: string; partNumber: string; description: string; uom: string; location: string; lotNumber: string; dimensions: string | null; quantity: number; unitCost: number };
 type Preview = { checked: number; changes: { lotId: string; lotNumber: string; partNumber: string; before: number; counted: number; delta: number; value: number; movedSinceDownload: boolean }[]; valueChange: number; applied: boolean };
 
+// English column names; translated with tr() when the sheet is written (see toCsv).
 const HEAD = ["Lot ID (do not change)", "Part number", "Description", "Unit", "Location", "Lot", "Size", "Quantity on sheet", "Counted quantity"];
 
 function toCsv(rows: SheetRow[]) {
@@ -671,7 +685,7 @@ function toCsv(rows: SheetRow[]) {
     const s = v == null ? "" : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  return [HEAD, ...rows.map((r) => [r.lotId, r.partNumber, r.description, r.uom, r.location, r.lotNumber, r.dimensions ?? "", r.quantity, ""])].map((r) => r.map(esc).join(",")).join("\n");
+  return [HEAD.map((h) => tr(h)), ...rows.map((r) => [r.lotId, r.partNumber, r.description, r.uom, r.location, r.lotNumber, r.dimensions ?? "", r.quantity, ""])].map((r) => r.map(esc).join(",")).join("\n");
 }
 
 /** Small CSV reader (quoted fields, commas and newlines inside quotes). */
@@ -741,10 +755,12 @@ export function StockTakePage() {
     setPreview(null);
     const grid = parseCsv(await file.text());
     const head = grid[0]?.map((h) => h.trim().toLowerCase()) ?? [];
-    const iId = head.findIndex((h) => h.startsWith("lot id"));
-    const iExp = head.findIndex((h) => h.startsWith("quantity on sheet"));
-    const iCnt = head.findIndex((h) => h.startsWith("counted"));
-    if (iId < 0 || iExp < 0 || iCnt < 0) return setProblem("This is not a stock-take sheet from Ironline. Download the sheet in step 1 and fill in the Counted quantity column.");
+    // Accept the English column names and the French ones (the sheet is written in the chosen language).
+    const col = (en: string, full: string) => head.findIndex((h) => h.startsWith(en) || h.startsWith(tr(full).toLowerCase()));
+    const iId = col("lot id", "Lot ID (do not change)");
+    const iExp = col("quantity on sheet", "Quantity on sheet");
+    const iCnt = col("counted", "Counted quantity");
+    if (iId < 0 || iExp < 0 || iCnt < 0) return setProblem(tr("This is not a stock-take sheet from Ironline. Download the sheet in step 1 and fill in the Counted quantity column."));
     const out: { lotId: string; counted: number; expected: number }[] = [];
     const bad: number[] = [];
     grid.slice(1).forEach((r, i) => {
@@ -754,8 +770,8 @@ export function StockTakePage() {
       if (!Number.isFinite(n) || n < 0) bad.push(i + 2);
       else out.push({ lotId: (r[iId] ?? "").trim(), counted: n, expected: Number(r[iExp] ?? 0) });
     });
-    if (bad.length) return setProblem(`Row${bad.length > 1 ? "s" : ""} ${bad.slice(0, 8).join(", ")} ha${bad.length > 1 ? "ve" : "s"} a counted quantity that is not a number of 0 or more.`);
-    if (!out.length) return setProblem("No counted quantities found. Fill in the Counted quantity column for the lots you counted.");
+    if (bad.length) return setProblem(bad.length > 1 ? tr("Rows {rows} have a counted quantity that is not a number of 0 or more.", { rows: bad.slice(0, 8).join(", ") }) : tr("Row {rows} has a counted quantity that is not a number of 0 or more.", { rows: bad[0] }));
+    if (!out.length) return setProblem(tr("No counted quantities found. Fill in the Counted quantity column for the lots you counted."));
     setRows(out);
     check.mutate(out);
   };
@@ -763,46 +779,47 @@ export function StockTakePage() {
   const flagged = preview?.changes.filter((c) => c.movedSinceDownload).length ?? 0;
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <DetailTitle parent={{ to: "/inventory", label: "Inventory" }} title="Stock take" sub="Count what is on the shelves in a spreadsheet, then load the counts back in." />
-      <Step n={1} title="Download the stock sheet" active={!rows}>
-        <p className="text-sm text-muted">One row per lot with stock (CSV, opens in Excel, Numbers or Google Sheets). Fill in "Counted quantity" for the lots you count; leave it blank to keep a lot as it is. Keep the Lot ID column as it is.</p>
+      <DetailTitle parent={{ to: "/inventory", label: tr("Inventory") }} title={tr("Stock take")} sub={tr("Count what is on the shelves in a spreadsheet, then load the counts back in.")} />
+      <Step n={1} title={tr("Download the stock sheet")} active={!rows}>
+        <p className="text-sm text-muted">{tr('One row per lot with stock (CSV, opens in Excel, Numbers or Google Sheets). Fill in "Counted quantity" for the lots you count; leave it blank to keep a lot as it is. Keep the Lot ID column as it is.')}</p>
         <Button className="mt-3" variant={downloaded ? "secondary" : "primary"} onClick={download}>
-          <Download className="h-4 w-4" /> Download sheet
+          <Download className="h-4 w-4" /> {tr("Download sheet")}
         </Button>
       </Step>
-      <Step n={2} title="Load your counts" active={!!downloaded || !!rows}>
-        <p className="text-sm text-muted">Save the filled sheet as CSV and choose it here. Nothing changes until you confirm in step 3.</p>
+      <Step n={2} title={tr("Load your counts")} active={!!downloaded || !!rows}>
+        <p className="text-sm text-muted">{tr("Save the filled sheet as CSV and choose it here. Nothing changes until you confirm in step 3.")}</p>
         <input ref={input} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
         <Button className="mt-3" onClick={() => input.current?.click()}>
-          <Upload className="h-4 w-4" /> Choose counted sheet
+          <Upload className="h-4 w-4" /> {tr("Choose counted sheet")}
         </Button>
         {problem && <p className="mt-2 text-sm text-bad">{problem}</p>}
         <ErrorNote error={check.error} />
       </Step>
-      <Step n={3} title="Check and save the changes" active={!!preview}>
+      <Step n={3} title={tr("Check and save the changes")} active={!!preview}>
         {!preview ? (
-          <p className="text-sm text-muted">The differences between your counts and the system appear here.</p>
+          <p className="text-sm text-muted">{tr("The differences between your counts and the system appear here.")}</p>
         ) : preview.applied ? (
           <p className="rounded-lg bg-ok-soft px-3 py-2 text-ok">
-            Saved. {preview.changes.length} lot{preview.changes.length === 1 ? "" : "s"} updated, stock value changed by {money(preview.valueChange)}.{" "}
+            {trn(preview.changes.length, "Saved. {n} lot updated, stock value changed by {value}.", "Saved. {n} lots updated, stock value changed by {value}.", { value: money(preview.valueChange) })}{" "}
             <Link to="/inventory" className="font-medium underline">
-              Back to inventory
+              {tr("Back to inventory")}
             </Link>
           </p>
         ) : (
           <div className="space-y-3">
             <p className="text-sm">
-              {preview.checked} lot{preview.checked === 1 ? "" : "s"} counted · <b>{preview.changes.length}</b> differ{preview.changes.length === 1 ? "s" : ""} · value change <b className={preview.valueChange < 0 ? "text-bad" : "text-ok"}>{money(preview.valueChange)}</b>
+              {trn(preview.checked, "{n} lot counted", "{n} lots counted")} · {trJsx(plural(preview.changes.length, "{n} differs", "{n} differ"), { n: <b>{preview.changes.length}</b> })} ·{" "}
+              {trJsx("value change {value}", { value: <b className={preview.valueChange < 0 ? "text-bad" : "text-ok"}>{money(preview.valueChange)}</b> })}
             </p>
-            {flagged > 0 && <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{flagged} lot{flagged === 1 ? "" : "s"} moved after the sheet was downloaded (marked below). Check those counts before saving.</p>}
+            {flagged > 0 && <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{trn(flagged, "{n} lot moved after the sheet was downloaded (marked below). Check those counts before saving.", "{n} lots moved after the sheet was downloaded (marked below). Check those counts before saving.")}</p>}
             {preview.changes.length > 0 && (
-              <Table head={["Part", "Lot", R("System"), R("Counted"), R("Difference"), R("Value")]}>
+              <Table head={[tr("Part"), tr("Lot"), R(tr("System")), R(tr("Counted")), R(tr("Difference")), R(tr("Value"))]}>
                 {preview.changes.map((c) => (
                   <tr key={c.lotId} className={cx(c.movedSinceDownload && "bg-warn-soft/50")}>
                     <Td className="font-medium">{c.partNumber}</Td>
                     <Td className="num">
                       {c.lotNumber}
-                      {c.movedSinceDownload && <span className="ml-1 text-xs text-warn">moved since download</span>}
+                      {c.movedSinceDownload && <span className="ml-1 text-xs text-warn">{tr("moved since download")}</span>}
                     </Td>
                     <Td right>{q4(c.before)}</Td>
                     <Td right>{q4(c.counted)}</Td>
@@ -818,10 +835,10 @@ export function StockTakePage() {
             <ErrorNote error={apply.error} />
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => (setRows(null), setPreview(null))}>
-                Start over
+                {tr("Start over")}
               </Button>
               <Button variant="primary" disabled={!preview.changes.length || apply.isPending} onClick={() => apply.mutate()}>
-                {apply.isPending ? "Saving…" : `Save ${preview.changes.length} change${preview.changes.length === 1 ? "" : "s"}`}
+                {apply.isPending ? tr("Saving…") : trn(preview.changes.length, "Save {n} change", "Save {n} changes")}
               </Button>
             </div>
           </div>
@@ -847,16 +864,16 @@ export function PartStock({ itemId }: { itemId: string }) {
           ["Value", money(d.value)],
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-panel-2 px-3 py-2.5">
-            <div className="text-xs text-muted">{k}</div>
+            <div className="text-xs text-muted">{tr(k!)}</div>
             <div className={cx("num mt-0.5 text-lg font-semibold", k === "Available" && d.available < 0 && "text-bad")}>{v}</div>
           </div>
         ))}
       </div>
-      <Table head={["Lot", "Location", "Size", R("Quantity")]} empty="No stock of this part.">
+      <Table head={[tr("Lot"), tr("Location"), tr("Size"), R(tr("Quantity"))]} empty={tr("No stock of this part.")}>
         {lots.slice(0, 6).map((l) => (
           <tr key={l.id}>
             <Td className="num">
-              {l.lotNumber} {l.remnant && <Badge tone="accent">Remnant</Badge>}
+              {l.lotNumber} {l.remnant && <Badge tone="accent">{tr("Remnant")}</Badge>}
             </Td>
             <Td>{l.location}</Td>
             <Td className="text-muted">{l.dimensions ?? "—"}</Td>
@@ -865,7 +882,7 @@ export function PartStock({ itemId }: { itemId: string }) {
         ))}
       </Table>
       <Link to={`/inventory/${itemId}`} className="inline-block text-sm font-medium text-accent hover:underline">
-        Open stock, transactions and certificates
+        {tr("Open stock, transactions and certificates")}
       </Link>
     </div>
   );

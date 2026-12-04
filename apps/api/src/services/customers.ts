@@ -61,7 +61,7 @@ export async function createCustomer(db: Db, ctx: Ctx, input: CustomerInput) {
   requireRole(ctx, EDITORS);
   return db.transaction(async (tx) => {
     const code = input.code || (await nextNumber(tx, ctx.orgId, "customer"));
-    if (await codeTaken(db, ctx, code)) throw conflict(`Customer code ${code} is already used`);
+    if (await codeTaken(db, ctx, code)) throw conflict("Customer code {code} is already used", { code });
     const [row] = await tx
       .insert(customers)
       .values({ ...clean(input), code, orgId: ctx.orgId, createdBy: ctx.userId, updatedBy: ctx.userId })
@@ -73,7 +73,7 @@ export async function createCustomer(db: Db, ctx: Ctx, input: CustomerInput) {
 
 export async function updateCustomer(db: Db, ctx: Ctx, id: string, input: Partial<CustomerInput>) {
   requireRole(ctx, EDITORS);
-  if (input.code && (await codeTaken(db, ctx, input.code, id))) throw conflict(`Customer code ${input.code} is already used`);
+  if (input.code && (await codeTaken(db, ctx, input.code, id))) throw conflict("Customer code {code} is already used", { code: input.code });
   const [row] = await db
     .update(customers)
     .set({ ...clean(input), updatedAt: new Date(), updatedBy: ctx.userId })

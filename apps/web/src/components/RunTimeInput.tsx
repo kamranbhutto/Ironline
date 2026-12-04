@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { num } from "../format.ts";
+import { tr } from "../i18n/index.ts";
 
 /**
  * Run time per piece, typed in seconds or minutes but kept in hours (the value stored on
@@ -19,20 +21,21 @@ export function RunTimeInput(p: { hours: string; onChange: (hours: string) => vo
         type="number"
         min={0}
         step="any"
-        aria-label={p.label ?? `Run time per piece in ${unit === "s" ? "seconds" : "minutes"}`}
+        aria-label={p.label ?? (unit === "s" ? tr("Run time per piece in seconds") : tr("Run time per piece in minutes"))}
         disabled={p.disabled}
         value={shown}
         onChange={(e) => p.onChange(e.target.value === "" ? "" : String(Number(e.target.value) / PER_HOUR[unit]))}
         className={`num w-full min-w-0 rounded-l-lg bg-transparent text-right text-sm outline-none ${box}`}
       />
       <select
-        aria-label="Run time unit"
+        aria-label={tr("Run time unit")}
         disabled={p.disabled}
         value={unit}
         onChange={(e) => setUnit(e.target.value as Unit)}
         className="shrink-0 rounded-r-lg border-l border-line bg-panel-2 px-1.5 text-xs text-muted"
       >
-        <option value="s">sec</option>
+        <option value="s">{tr("sec")}</option>
+        {/* i18n-ignore: unit */}
         <option value="min">min</option>
       </select>
     </div>
@@ -41,6 +44,6 @@ export function RunTimeInput(p: { hours: string; onChange: (hours: string) => vo
 
 /** "1.8 s" or "2.5 min" for a run time held in hours. */
 export function runTimeText(hours: number): string {
-  if (hours > 0 && hours < 1 / 60) return `${Math.round(hours * 360000) / 100} s`;
-  return `${Math.round(hours * 6000) / 100} min`;
+  if (hours > 0 && hours < 1 / 60) return `${num(hours * 3600, 2)} s`;
+  return `${num(hours * 60, 2)} min`;
 }

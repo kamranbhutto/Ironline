@@ -9,6 +9,7 @@ import { useThumb } from "../thumbs.ts";
 import { printLabel } from "../printLabel.ts";
 import { Button, ButtonLink, Card, cx, MoreMenu, ErrorNote, InsetField, insetControl, ListBar, Loading, PageHeader, PillTabs, SearchBox, StageTimeline, Status, Table, Td, VarianceCard, ViewTabs, R } from "../components/ui.tsx";
 import { date, isPast, label, money, num } from "../format.ts";
+import { locale, tr, trJsx, trn, trStatus, trc } from "../i18n/index.ts";
 
 const OPEN = ["planned", "released", "in_progress"];
 const VIEWS = [
@@ -30,28 +31,28 @@ export function JobsPage() {
   return (
     <>
       <PageHeader
-        title="Jobs"
-        sub="Work orders on the shop floor, soonest due first"
+        title={tr("Jobs")}
+        sub={tr("Work orders on the shop floor, soonest due first")}
         actions={
           <>
-            <ButtonLink to="/floor/board">Schedule board</ButtonLink>
+            <ButtonLink to="/floor/board">{tr("Schedule board")}</ButtonLink>
             <ButtonLink to="/floor" variant="primary">
-              <HardHat className="h-4 w-4" /> Shop floor
+              <HardHat className="h-4 w-4" /> {tr("Shop floor")}
             </ButtonLink>
           </>
         }
       />
       <Card pad={false}>
         <ListBar>
-          <ViewTabs views={VIEWS} value={view} onChange={setView} />
+          <ViewTabs views={VIEWS.map((x) => ({ ...x, label: tr(x.label) }))} value={view} onChange={setView} />
           <div className="ml-auto w-full sm:w-72">
-            <SearchBox value={q} onChange={setQ} placeholder="Search job, part or customer" />
+            <SearchBox value={q} onChange={setQ} placeholder={tr("Search job, part or customer")} />
           </div>
         </ListBar>
         {list.isLoading ? (
           <Loading />
         ) : (
-          <Table head={["Job", "Customer", R("Qty"), "Due", "Progress", R("Est. cost"), R("Actual"), "Status"]} empty={view === "late" ? "No late jobs." : "No jobs here. Jobs are created from sales orders."}>
+          <Table head={[tr("Job"), tr("Customer"), R(tr("Qty")), tr("Due"), tr("Progress"), R(tr("Est. cost")), R(tr("Actual")), tr("Status")]} empty={view === "late" ? tr("No late jobs.") : tr("No jobs here. Jobs are created from sales orders.")}>
             {rows.map((j) => {
               const late = OPEN.includes(j.status) && isPast(j.dueDate);
               const pct = j.operationsTotal ? Math.round((j.operationsDone / j.operationsTotal) * 100) : 0;
@@ -62,7 +63,7 @@ export function JobsPage() {
                     <div className="max-w-64 truncate text-xs text-muted">{j.description}</div>
                   </Td>
                   <Td>
-                    <div>{j.customerName ?? "Stock"}</div>
+                    <div>{j.customerName ?? tr("Stock")}</div>
                     <div className="text-xs text-muted">{j.salesOrderNumber}</div>
                   </Td>
                   <Td right>{num(j.quantity, 4)}</Td>
@@ -98,20 +99,32 @@ const STAGES = [
 
 
 const LOG_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
-  created: () => "Job created",
-  status: (d) => `Status changed from ${String(d.from).replace("_", " ")} to ${String(d.to).replace("_", " ")}`,
-  updated: () => "Job details edited",
-  timer_started: (d) => `Started ${d.kind} timer on operation ${d.operation}`,
-  timer_stopped: (d) => `Stopped timer on operation ${d.operation}: ${d.good ?? 0} good${d.scrap ? `, ${d.scrap} scrap${d.reason ? ` (${d.reason})` : ""}` : ""}`,
-  operation_done: (d) => `Operation ${d.operation} complete: ${d.good} good${d.scrap ? `, ${d.scrap} scrap` : ""}${d.next ? ` · operation ${d.next} is ready` : ""}`,
-  material_picked: (d) => `Picked ${d.quantity} of ${d.material}`,
-  material_returned: (d) => `Returned ${d.quantity} of ${d.material}`,
-  file_added: (d) => `Added file ${d.file}`,
-  file_removed: (d) => `Removed file ${d.file}`,
-  inspection_failed: (d) => `Piece ${d.piece}: ${d.count} reading${d.count === 1 ? "" : "s"} out of tolerance`,
-  remnant_saved: (d) => `Saved remnant ${d.lot}: ${d.quantity} of ${d.material} (${d.dimensions})`,
-  inspection_plan_copied: (d) => `Inspection plan copied from the part (${d.balloons} balloons)`,
+  created: () => tr("Job created"),
+  status: (d) => tr("Status changed from {from} to {to}", { from: trStatus(String(d.from)).toLowerCase(), to: trStatus(String(d.to)).toLowerCase() }),
+  updated: () => tr("Job details edited"),
+  timer_started: (d) => tr("Started {kind} timer on operation {operation}", { kind: trStatus(String(d.kind)).toLowerCase(), operation: str(d.operation) }),
+  timer_stopped: (d) => {
+    const v = { operation: str(d.operation), good: str(d.good ?? 0), scrap: str(d.scrap), reason: str(d.reason) };
+    if (!d.scrap) return tr("Stopped timer on operation {operation}: {good} good", v);
+    return d.reason ? tr("Stopped timer on operation {operation}: {good} good, {scrap} scrap ({reason})", v) : tr("Stopped timer on operation {operation}: {good} good, {scrap} scrap", v);
+  },
+  operation_done: (d) => {
+    const v = { operation: str(d.operation), good: str(d.good), scrap: str(d.scrap) };
+    const main = d.scrap ? tr("Operation {operation} complete: {good} good, {scrap} scrap", v) : tr("Operation {operation} complete: {good} good", v);
+    return d.next ? `${main} · ${tr("operation {next} is ready", { next: str(d.next) })}` : main;
+  },
+  material_picked: (d) => tr("Picked {quantity} of {material}", { quantity: str(d.quantity), material: str(d.material) }),
+  material_returned: (d) => tr("Returned {quantity} of {material}", { quantity: str(d.quantity), material: str(d.material) }),
+  file_added: (d) => tr("Added file {file}", { file: str(d.file) }),
+  file_removed: (d) => tr("Removed file {file}", { file: str(d.file) }),
+  inspection_failed: (d) => trn(Number(d.count), "Piece {piece}: {n} reading out of tolerance", "Piece {piece}: {n} readings out of tolerance", { piece: str(d.piece), n: str(d.count) }),
+  remnant_saved: (d) => tr("Saved remnant {lot}: {quantity} of {material} ({dimensions})", { lot: str(d.lot), quantity: str(d.quantity), material: str(d.material), dimensions: str(d.dimensions) }),
+  inspection_plan_copied: (d) => tr("Inspection plan copied from the part ({balloons} balloons)", { balloons: str(d.balloons) }),
 };
+/** A log value as text, the way a template string would show it. */
+function str(x: unknown) {
+  return String(x);
+}
 
 type Tab = "files" | "log" | "scrap" | "cost" | "quality" | "certs";
 
@@ -176,7 +189,7 @@ export function JobDetailPage() {
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="flex flex-wrap items-center gap-1.5 text-[28px] font-semibold leading-tight tracking-tight">
-            <Link to="/jobs" className="text-accent hover:underline">Jobs</Link>
+            <Link to="/jobs" className="text-accent hover:underline">{tr("Jobs")}</Link>
             <ChevronRight className="h-6 w-6 text-muted" aria-hidden />
             <span className="num">{j.number}</span>
             {late && <Status value="late" />}
@@ -185,35 +198,38 @@ export function JobDetailPage() {
             {j.parent && (
               <>
                 <Link className="mr-1 inline-flex items-center gap-1 rounded-md bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent hover:underline" to={`/jobs/${j.parent.id}`}>
-                  <Boxes className="h-3 w-3" /> Piece of {j.parent.number}
+                  <Boxes className="h-3 w-3" /> {tr("Piece of {number}", { number: j.parent.number })}
                 </Link>{" "}
               </>
             )}
-            {j.description}
-            {j.salesOrderId && (
-              <>
-                {" for "}
-                <Link className="text-accent hover:underline" to={`/sales-orders/${j.salesOrderId}`}>{j.salesOrderNumber}</Link>
-                {j.customerPo && <> (PO {j.customerPo})</>}
-              </>
-            )}
+            {j.salesOrderId
+              ? trJsx("{job} for {order}", {
+                  job: j.description,
+                  order: (
+                    <>
+                      <Link className="text-accent hover:underline" to={`/sales-orders/${j.salesOrderId}`}>{j.salesOrderNumber}</Link>
+                      {j.customerPo && <> {tr("(PO {po})", { po: j.customerPo })}</>}
+                    </>
+                  ),
+                })
+              : j.description}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {["released", "in_progress"].includes(j.status) && workOp && (
             <ButtonLink to={`/floor/op/${workOp.id}`} variant="primary">
-              <HardHat className="h-4 w-4" /> Work on it
+              <HardHat className="h-4 w-4" /> {tr("Work on it")}
             </ButtonLink>
           )}
-          {j.status === "planned" && <Button variant="primary" onClick={() => move.mutate("released")} disabled={move.isPending}>Release to shop</Button>}
-          {j.status === "in_progress" && allOpsDone && <Button variant="primary" onClick={() => move.mutate("complete")} disabled={move.isPending}>Mark complete</Button>}
-          {j.status === "complete" && <Button variant="primary" onClick={() => move.mutate("closed")} disabled={move.isPending}>Close job</Button>}
+          {j.status === "planned" && <Button variant="primary" onClick={() => move.mutate("released")} disabled={move.isPending}>{tr("Release to shop")}</Button>}
+          {j.status === "in_progress" && allOpsDone && <Button variant="primary" onClick={() => move.mutate("complete")} disabled={move.isPending}>{tr("Mark complete")}</Button>}
+          {j.status === "complete" && <Button variant="primary" onClick={() => move.mutate("closed")} disabled={move.isPending}>{tr("Close job")}</Button>}
           <MoreMenu
             items={[
-              ...(j.status === "released" ? [{ label: "Back to planned", onClick: () => move.mutate("planned") }] : []),
-              ...(j.status === "in_progress" && !allOpsDone ? [{ label: "Mark complete (operations still open)", onClick: () => move.mutate("complete") }] : []),
-              ...(j.status === "complete" ? [{ label: "Reopen", onClick: () => move.mutate("in_progress") }] : []),
-              ...(j.status === "planned" || j.status === "released" ? [{ label: "Cancel job", onClick: () => move.mutate("cancelled"), danger: true }] : []),
+              ...(j.status === "released" ? [{ label: tr("Back to planned"), onClick: () => move.mutate("planned") }] : []),
+              ...(j.status === "in_progress" && !allOpsDone ? [{ label: tr("Mark complete (operations still open)"), onClick: () => move.mutate("complete") }] : []),
+              ...(j.status === "complete" ? [{ label: tr("Reopen"), onClick: () => move.mutate("in_progress") }] : []),
+              ...(j.status === "planned" || j.status === "released" ? [{ label: tr("Cancel job"), onClick: () => move.mutate("cancelled"), danger: true }] : []),
             ]}
           />
         </div>
@@ -222,35 +238,35 @@ export function JobDetailPage() {
 
       <div className="mb-5 px-1">
         {j.status === "cancelled" ? (
-          <div className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">This job was cancelled.</div>
+          <div className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{tr("This job was cancelled.")}</div>
         ) : (
-          <StageTimeline stages={STAGES} current={j.status} dates={stageDates(j)} />
+          <StageTimeline stages={STAGES.map((x) => ({ ...x, label: tr(x.label) }))} current={j.status} dates={stageDates(j)} />
         )}
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-5">
-        <VarianceCard label="Material cost" partial={!finished} actual={started ? c.materialActual : null} estimate={c.materialEstimate} />
-        <VarianceCard label="Labor cost" partial={!finished} actual={started ? c.laborActual : null} estimate={c.laborEstimate} />
-        <VarianceCard label="Total cost" partial={!finished} actual={started ? totalAct : null} estimate={totalEst} />
+        <VarianceCard label={tr("Material cost")} partial={!finished} actual={started ? c.materialActual : null} estimate={c.materialEstimate} />
+        <VarianceCard label={tr("Labor cost")} partial={!finished} actual={started ? c.laborActual : null} estimate={c.laborEstimate} />
+        <VarianceCard label={tr("Total cost")} partial={!finished} actual={started ? totalAct : null} estimate={totalEst} />
         {finished ? (
-          <VarianceCard label="Margin" actual={j.revenue != null ? j.revenue - totalAct : null} estimate={marginEst} moreIsBetter />
+          <VarianceCard label={tr("Margin")} actual={j.revenue != null ? j.revenue - totalAct : null} estimate={marginEst} moreIsBetter />
         ) : (
           <VarianceCard
-            label="Projected margin"
+            label={tr("Projected margin")}
             actual={marginEst}
             estimate={null}
-            note={j.revenue ? `${num(((j.revenue - totalEst) / j.revenue) * 100, 1)}% · final when complete` : "Stock job"}
+            note={j.revenue ? tr("{pct}% · final when complete", { pct: num(((j.revenue - totalEst) / j.revenue) * 100, 1) }) : tr("Stock job")}
           />
         )}
-        <VarianceCard label="Revenue" actual={j.revenue} estimate={null} note={`${num(j.quantity, 4)} × ${money(j.revenue != null ? j.revenue / j.quantity : null)}`} />
+        <VarianceCard label={tr("Revenue")} actual={j.revenue} estimate={null} note={`${num(j.quantity, 4)} × ${money(j.revenue != null ? j.revenue / j.quantity : null)}`} />
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
         <section className="flex min-w-0 flex-col rounded-xl bg-panel p-4 shadow-panel ring-1 ring-line/70">
-          <div className="text-[15px] font-medium">{j.customerName ?? "Stock job"}</div>
+          <div className="text-[15px] font-medium">{j.customerName ?? tr("Stock job")}</div>
           <div className="num mt-1 text-[28px] font-semibold leading-tight">{j.number}</div>
           <div className="mt-3">
-            <div className="text-[11px] text-muted">Part</div>
+            <div className="text-[11px] text-muted">{tr("Part")}</div>
             {j.itemId ? (
               <Link to={`/items/${j.itemId}`} className="text-[17px] font-medium hover:text-accent hover:underline">{j.part?.name ?? j.description}</Link>
             ) : (
@@ -258,16 +274,19 @@ export function JobDetailPage() {
             )}
           </div>
           {j.part?.packSpec && (
-            <Link to={`/packaging/studio?item=${j.itemId}`} className="mt-3 block rounded-lg bg-panel-2 px-3 py-2 text-sm hover:ring-1 hover:ring-accent" title="Open the packing study">
-              <div className="text-[11px] text-muted">Packing</div>
+            <Link to={`/packaging/studio?item=${j.itemId}`} className="mt-3 block rounded-lg bg-panel-2 px-3 py-2 text-sm hover:ring-1 hover:ring-accent" title={tr("Open the packing study")}>
+              <div className="text-[11px] text-muted">{tr("Packing")}</div>
               <div>
-                <b>{num(j.part.packSpec.perBox, 0)} per {j.part.packSpec.container.code}</b>, {num(j.part.packSpec.boxesPerPallet, 0)} per pallet
-                <span className="text-muted"> · {num(Math.ceil(j.quantity / j.part.packSpec.perBox), 0)} {Math.ceil(j.quantity / j.part.packSpec.perBox) === 1 ? "container" : "containers"} for this job</span>
+                {trJsx("{box}, {n} per pallet", {
+                  box: <b>{tr("{n} per {container}", { n: num(j.part.packSpec.perBox, 0), container: j.part.packSpec.container.code })}</b>,
+                  n: num(j.part.packSpec.boxesPerPallet, 0),
+                })}
+                <span className="text-muted"> · {trn(Math.ceil(j.quantity / j.part.packSpec.perBox), "{n} container for this job", "{n} containers for this job", { n: num(Math.ceil(j.quantity / j.part.packSpec.perBox), 0) })}</span>
               </div>
             </Link>
           )}
           <div className="mt-4 space-y-3">
-            <InsetField label="Status" tone={STATUS_TONE[j.status]}>
+            <InsetField label={tr("Status")} tone={STATUS_TONE[j.status]}>
               <select
                 className={cx(insetControl, "text-[17px] font-medium", j.status === "in_progress" && "text-ok")}
                 value={j.status}
@@ -279,58 +298,58 @@ export function JobDetailPage() {
                 ))}
               </select>
             </InsetField>
-            <InsetField label="Priority">
+            <InsetField label={tr("Priority")}>
               <select className={insetControl} value={form.priority} onChange={set("priority")} disabled={!editable}>
-                <option value="90">Urgent</option>
-                <option value="70">High</option>
-                <option value="50">Normal</option>
-                <option value="30">Low</option>
-                {!["90", "70", "50", "30"].includes(form.priority) && <option value={form.priority}>Custom ({form.priority})</option>}
+                <option value="90">{tr("Urgent")}</option>
+                <option value="70">{tr("High")}</option>
+                <option value="50">{tr("Normal")}</option>
+                <option value="30">{tr("Low")}</option>
+                {!["90", "70", "50", "30"].includes(form.priority) && <option value={form.priority}>{tr("Custom ({priority})", { priority: form.priority })}</option>}
               </select>
             </InsetField>
             <div className="grid grid-cols-2 gap-3">
-              <InsetField label="Due" tone={late ? "bad" : undefined}>
+              <InsetField label={tr("Due")} tone={late ? "bad" : undefined}>
                 <input type="date" className={cx(insetControl, late && "text-bad")} value={form.dueDate} onChange={set("dueDate")} disabled={!editable} />
               </InsetField>
-              <InsetField label="Quantity">
+              <InsetField label={tr("Quantity")}>
                 <div className="num text-[15px]">
                   {num(j.quantity, 4)}
-                  {j.quantityCompleted > 0 && <span className="text-xs text-muted"> · {num(j.quantityCompleted, 4)} done</span>}
+                  {j.quantityCompleted > 0 && <span className="text-xs text-muted"> · {tr("{n} done", { n: num(j.quantityCompleted, 4) })}</span>}
                 </div>
               </InsetField>
             </div>
-            <InsetField label="Internal notes">
-              <textarea rows={6} className={cx(insetControl, "resize-y text-sm leading-relaxed")} value={form.notes} onChange={set("notes")} disabled={!editable} placeholder="Repeat order, approvals, special handling…" />
+            <InsetField label={tr("Internal notes")}>
+              <textarea rows={6} className={cx(insetControl, "resize-y text-sm leading-relaxed")} value={form.notes} onChange={set("notes")} disabled={!editable} placeholder={tr("Repeat order, approvals, special handling…")} />
             </InsetField>
           </div>
           <ErrorNote error={save.error} />
           <div className="mt-auto flex flex-wrap items-center justify-end gap-2 pt-4">
             {dirty && (
               <>
-                <Button onClick={() => setDirty(false)}>Discard</Button>
-                <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}>Save changes</Button>
+                <Button onClick={() => setDirty(false)}>{tr("Discard")}</Button>
+                <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}>{tr("Save changes")}</Button>
               </>
             )}
             <Button
               onClick={() => printLabel({ jobNumber: j.number, part: j.part ? `${j.part.partNumber} rev ${j.part.revision}` : j.description, name: j.part?.name ?? j.description, customer: j.customerName, quantity: j.quantity, dueDate: j.dueDate })}
-              title="Print a label for the parts or bin"
+              title={tr("Print a label for the parts or bin")}
             >
-              <Printer className="h-4 w-4" /> Label
+              <Printer className="h-4 w-4" /> {tr("Label")}
             </Button>
           </div>
         </section>
 
         <section className="min-w-0 rounded-xl bg-panel shadow-panel ring-1 ring-line/70">
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
-            <h2 className="text-xl font-semibold">Details</h2>
+            <h2 className="text-xl font-semibold">{tr("Details")}</h2>
             <PillTabs<Tab>
               tabs={[
-                { key: "files", label: "Attachments", count: fileCount },
-                { key: "log", label: "Log", count: j.log.length },
-                { key: "scrap", label: "Scrap", count: scrapTotal || undefined },
-                { key: "cost", label: "Cost" },
-                { key: "quality", label: "Quality" },
-                { key: "certs", label: "Report" },
+                { key: "files", label: tr("Attachments"), count: fileCount },
+                { key: "log", label: tr("Log"), count: j.log.length },
+                { key: "scrap", label: tr("Scrap"), count: scrapTotal || undefined },
+                { key: "cost", label: tr("Cost") },
+                { key: "quality", label: tr("Quality") },
+                { key: "certs", label: tr("Report") },
               ]}
               value={tab}
               onChange={setTab}
@@ -339,7 +358,7 @@ export function JobDetailPage() {
           <div className="p-4">
             {tab === "files" && <FilesPanel entity="job" entityId={j.id} onCount={setFileCount} height={440} />}
             {tab === "cost" && (
-              <Table head={["Op", "Work center", R("Est. hours"), R("Actual hours"), R("Est. cost"), R("Actual cost"), R("Difference")]}>
+              <Table head={[tr("Op"), tr("Work center"), R(tr("Est. hours")), R(tr("Actual hours")), R(tr("Est. cost")), R(tr("Actual cost")), R(tr("Difference"))]}>
                 {j.operations.map((o) => {
                   const estH = o.setupHours + o.runHoursPerUnit * j.quantity;
                   const diff = o.actualCost - o.estimatedCost;
@@ -366,9 +385,10 @@ export function JobDetailPage() {
                   <li key={e.id} className="flex gap-3 text-sm">
                     <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden />
                     <div>
+                      {/* i18n-ignore: an action with no text yet shows its code */}
                       <div>{(LOG_TEXT[e.action] ?? (() => e.action.replace(/_/g, " ")))(e.data)}</div>
                       <div className="text-xs text-muted">
-                        {new Date(e.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                        {new Date(e.createdAt).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })}
                         {e.userName && ` · ${e.userName}`}
                       </div>
                     </div>
@@ -390,10 +410,10 @@ function ScrapView({ j }: { j: JobDetail }) {
   const reasons = j.log.filter((e) => Number(e.data.scrap) > 0);
   const made = j.operations.reduce((a, o) => a + o.quantityGood + o.quantityScrap, 0);
   const scrap = j.operations.reduce((a, o) => a + o.quantityScrap, 0);
-  if (!scrap) return <p className="py-10 text-center text-sm text-muted">No scrap reported on this job.</p>;
+  if (!scrap) return <p className="py-10 text-center text-sm text-muted">{tr("No scrap reported on this job.")}</p>;
   return (
     <div className="space-y-5">
-      <Table head={["Op", "Work center", R("Good"), R("Scrap"), R("Scrap rate")]}>
+      <Table head={[tr("Op"), tr("Work center"), R(tr("Good")), R(tr("Scrap")), R(tr("Scrap rate"))]}>
         {j.operations.map((o) => (
           <tr key={o.id}>
             <Td className="text-muted">{o.sequence}</Td>
@@ -405,15 +425,18 @@ function ScrapView({ j }: { j: JobDetail }) {
         ))}
       </Table>
       <div className="text-sm text-muted">
-        {num(scrap, 4)} scrapped of {num(made, 4)} made across all operations.
+        {tr("{scrap} scrapped of {made} made across all operations.", { scrap: num(scrap, 4), made: num(made, 4) })}
       </div>
       {reasons.length > 0 && (
         <ol className="space-y-2">
           {reasons.map((e) => (
             <li key={e.id} className="text-sm">
-              <span className="font-medium text-bad">{String(e.data.scrap)} scrap</span> on operation {String(e.data.operation)}
-              {e.data.reason ? `: ${String(e.data.reason)}` : ""}
-              <span className="text-xs text-muted"> · {new Date(e.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}{e.userName && ` · ${e.userName}`}</span>
+              {trJsx(e.data.reason ? "{scrap} on operation {operation}: {reason}" : "{scrap} on operation {operation}", {
+                scrap: <span className="font-medium text-bad">{tr("{n} scrap", { n: String(e.data.scrap) })}</span>,
+                operation: String(e.data.operation),
+                reason: String(e.data.reason),
+              })}
+              <span className="text-xs text-muted"> · {new Date(e.createdAt).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })}{e.userName && ` · ${e.userName}`}</span>
             </li>
           ))}
         </ol>
@@ -430,12 +453,12 @@ function PieceJobs({ j }: { j: JobDetail }) {
   return (
     <section className="mt-5 min-w-0 overflow-hidden rounded-xl bg-panel shadow-panel ring-1 ring-line/70">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-panel-2/60 px-4 py-2.5">
-        <h2 className="text-lg font-semibold">Pieces for this assembly</h2>
+        <h2 className="text-lg font-semibold">{tr("Pieces for this assembly")}</h2>
         <span className="text-sm text-muted">
-          {done} of {j.children.length} finished
+          {tr("{done} of {total} finished", { done, total: j.children.length })}
         </span>
         <span className={cx("ml-auto rounded-md px-2 py-0.5 text-xs font-medium", waiting ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok")}>
-          {waiting ? "Assembly waits until every piece is finished" : "All pieces ready: assembly can start"}
+          {waiting ? tr("Assembly waits until every piece is finished") : tr("All pieces ready: assembly can start")}
         </span>
       </header>
       <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -453,11 +476,12 @@ function PieceJobs({ j }: { j: JobDetail }) {
                   <span className="block h-full bg-ok" style={{ width: `${pct}%` }} />
                 </span>
                 <span className="num">
-                  {c.operationsTotal ? `${c.operationsDone}/${c.operationsTotal} steps` : "No routing yet"}
+                  {c.operationsTotal ? tr("{done}/{total} steps", { done: c.operationsDone, total: c.operationsTotal }) : tr("No routing yet")}
                 </span>
               </div>
               <div className="num mt-1 text-xs text-muted">
-                {num(c.quantityCompleted, 4)} of {num(c.quantity, 4)} made{c.pieces ? ` · ${c.pieces} sub-pieces` : ""}
+                {tr("{done} of {total} made", { done: num(c.quantityCompleted, 4), total: num(c.quantity, 4) })}
+                {c.pieces ? ` · ${tr("{n} sub-pieces", { n: c.pieces })}` : ""}
               </div>
             </Link>
           );
@@ -486,26 +510,26 @@ function BomRouting({ j }: { j: JobDetail }) {
   return (
     <section className="mt-5 min-w-0 overflow-hidden rounded-xl bg-panel shadow-panel ring-1 ring-line/70">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-panel-2/60 px-4 py-2.5">
-        <h2 className="text-lg font-semibold">Bill of materials &amp; routing</h2>
+        <h2 className="text-lg font-semibold">{tr("Bill of materials & routing")}</h2>
         <span className="flex items-center gap-1.5 text-sm text-muted">
-          <Lock className="h-3.5 w-3.5" aria-hidden /> Read-only view
+          <Lock className="h-3.5 w-3.5" aria-hidden /> {tr("Read-only view")}
         </span>
-        <span className="hidden text-sm text-muted lg:inline">This is the job's own copy; changing the part does not change it.</span>
+        <span className="hidden text-sm text-muted lg:inline">{tr("This is the job's own copy; changing the part does not change it.")}</span>
         <div className="ml-auto flex flex-wrap gap-1">
           <Button variant="ghost" onClick={() => setOpen(false)}>
-            <ChevronUp className="h-4 w-4" /> Collapse all
+            <ChevronUp className="h-4 w-4" /> {tr("Collapse all")}
           </Button>
           <Button variant="ghost" onClick={() => setOpen(true)}>
-            <ChevronDown className="h-4 w-4" /> Expand all
+            <ChevronDown className="h-4 w-4" /> {tr("Expand all")}
           </Button>
           {j.itemId && (
             <ButtonLink to={`/items/${j.itemId}`} variant="ghost">
-              <Pencil className="h-4 w-4" /> Edit part routing
+              <Pencil className="h-4 w-4" /> {tr("Edit part routing")}
             </ButtonLink>
           )}
           {canRebuild && (
-            <Button variant={j.operations.length ? "ghost" : "primary"} onClick={() => rebuild.mutate()} disabled={rebuild.isPending} title="Replace this job's steps and materials with the part's current routing and bill of materials">
-              <RefreshCw className="h-4 w-4" /> Copy routing from the part
+            <Button variant={j.operations.length ? "ghost" : "primary"} onClick={() => rebuild.mutate()} disabled={rebuild.isPending} title={tr("Replace this job's steps and materials with the part's current routing and bill of materials")}>
+              <RefreshCw className="h-4 w-4" /> {tr("Copy routing from the part")}
             </Button>
           )}
         </div>
@@ -514,7 +538,7 @@ function BomRouting({ j }: { j: JobDetail }) {
         {rebuild.error && <ErrorNote error={rebuild.error} />}
         {canRebuild && !j.operations.length && (
           <p className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
-            This job was made before its part had a routing. Add the steps on the part (Edit part routing), then click <b>Copy routing from the part</b>.
+            {trJsx("This job was made before its part had a routing. Add the steps on the part (Edit part routing), then click {button}.", { button: <b>{tr("Copy routing from the part")}</b> })}
           </p>
         )}
         <div className="rounded-xl ring-1 ring-line">
@@ -527,18 +551,19 @@ function BomRouting({ j }: { j: JobDetail }) {
               <div className="truncate text-muted">{j.part?.name ?? j.description}</div>
               {j.part && (
                 <span className={cx("mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium", custom ? "bg-ok-soft text-ok" : "bg-accent-soft text-accent")}>
-                  {custom ? "Custom" : (TYPE_LABEL[j.part.type] ?? label(j.part.type))}
+                  {custom ? tr("Custom") : TYPE_LABEL[j.part.type] ? tr(TYPE_LABEL[j.part.type]!) : label(j.part.type)}
                 </span>
               )}
             </div>
             <div className="grid grid-cols-3 gap-2">
               {[
+                // i18n-ignore: "ea" is a unit code
                 ["Quantity", `${num(j.quantity, 4)} ${j.part?.uom ?? "ea"}`],
                 ["Unit cost", money(j.quantity ? est / j.quantity : null)],
                 ["Total cost", money(est)],
               ].map(([k, v]) => (
                 <div key={k} className="min-w-28 rounded-lg bg-panel-2 px-3 py-2 text-center">
-                  <div className="text-xs text-muted">{k}</div>
+                  <div className="text-xs text-muted">{tr(k!)}</div>
                   <div className="num mt-0.5 text-lg font-semibold">{v}</div>
                 </div>
               ))}
@@ -548,8 +573,8 @@ function BomRouting({ j }: { j: JobDetail }) {
           {open && (
             <div className="space-y-5 border-t border-line p-3">
               <div className="min-w-0">
-                <h3 className="mb-2 text-sm font-semibold">Routing</h3>
-                <Table head={["Op", "Work center", "Step", R("Hours"), R("Good / scrap"), "Progress", "Status", ""]} empty="This job has no operations.">
+                <h3 className="mb-2 text-sm font-semibold">{tr("Routing")}</h3>
+                <Table head={[tr("Op"), tr("Work center"), tr("Step"), R(tr("Hours")), R(tr("Good / scrap")), tr("Progress"), tr("Status"), ""]} empty={tr("This job has no operations.")}>
                   {j.operations.map((o) => {
                     const estH = o.setupHours + o.runHoursPerUnit * j.quantity;
                     const pct = o.status === "done" ? 100 : Math.min(99, Math.round((o.quantityGood / j.quantity) * 100));
@@ -579,7 +604,7 @@ function BomRouting({ j }: { j: JobDetail }) {
                         <Td><Status value={o.status} /></Td>
                         <Td>
                           {(o.status === "ready" || o.status === "running") && ["released", "in_progress"].includes(j.status) && (
-                            <Link to={`/floor/op/${o.id}`} className="text-sm font-medium text-accent hover:underline">Open</Link>
+                            <Link to={`/floor/op/${o.id}`} className="text-sm font-medium text-accent hover:underline">{trc("verb", "Open")}</Link>
                           )}
                         </Td>
                       </tr>
@@ -588,15 +613,15 @@ function BomRouting({ j }: { j: JobDetail }) {
                 </Table>
               </div>
               <div className="min-w-0">
-                <h3 className="mb-2 text-sm font-semibold">Materials and services</h3>
-                <Table head={["Item", R("Required"), R("Picked"), R("To pick"), R("Cost")]} empty="No materials.">
+                <h3 className="mb-2 text-sm font-semibold">{tr("Materials and services")}</h3>
+                <Table head={[tr("Item"), R(tr("Required")), R(tr("Picked")), R(tr("To pick")), R(tr("Cost"))]} empty={tr("No materials.")}>
                   {j.materials.map((m) => {
                     const left = Math.max(0, m.quantityRequired - m.quantityIssued);
                     return (
                       <tr key={m.id}>
                         <Td className="min-w-48 whitespace-normal">
                           {m.description}
-                          {m.kind === "service" && <div className="text-xs text-muted">Outside service</div>}
+                          {m.kind === "service" && <div className="text-xs text-muted">{tr("Outside service")}</div>}
                         </Td>
                         <Td right>{num(m.quantityRequired, 4)}</Td>
                         <Td right>{num(m.quantityIssued, 4)}</Td>

@@ -10,6 +10,7 @@ import { PartStock } from "./Inventory.tsx";
 import { PartPacking } from "./PartPacking.tsx";
 import { Badge, Button, ButtonLink, Card, cx, DetailTitle, ErrorNote, InsetField, insetControl, Loading, MetricCard, PageHeader, PillTabs, recordCard, SearchBox, Status, TabPanel, Table, Td, R, ListBar, ViewTabs } from "../components/ui.tsx";
 import { money, num } from "../format.ts";
+import { tr, trn } from "../i18n/index.ts";
 
 const TYPES = [
   ["manufactured", "Made in house"],
@@ -17,7 +18,10 @@ const TYPES = [
   ["material", "Raw material"],
   ["service", "Outside service"],
 ] as const;
-const typeLabel = (t: string) => TYPES.find((x) => x[0] === t)?.[1] ?? t;
+const typeLabel = (t: string) => {
+  const l = TYPES.find((x) => x[0] === t)?.[1];
+  return l ? tr(l) : t;
+};
 
 export function ItemsPage() {
   const [q, setQ] = useState("");
@@ -27,19 +31,19 @@ export function ItemsPage() {
   return (
     <>
       <PageHeader
-        title="Parts & materials"
-        sub="Everything you make, buy or stock, with routings and bills of material"
-        actions={<ButtonLink to="/items/new" variant="primary"><Plus className="h-4 w-4" /> Add part</ButtonLink>}
+        title={tr("Parts & materials")}
+        sub={tr("Everything you make, buy or stock, with routings and bills of material")}
+        actions={<ButtonLink to="/items/new" variant="primary"><Plus className="h-4 w-4" /> {tr("Add part")}</ButtonLink>}
       />
       <Card pad={false}>
         <ListBar>
-          <ViewTabs views={[{ key: "", label: "All" }, { key: "manufactured", label: "Made in house" }, { key: "purchased", label: "Bought" }, { key: "material", label: "Raw material" }, { key: "service", label: "Services" }]} value={type} onChange={setType} />
+          <ViewTabs views={[{ key: "", label: tr("All") }, { key: "manufactured", label: tr("Made in house") }, { key: "purchased", label: tr("Bought") }, { key: "material", label: tr("Raw material") }, { key: "service", label: tr("Services") }]} value={type} onChange={setType} />
           <div className="ml-auto w-full sm:w-72">
-            <SearchBox value={q} onChange={setQ} placeholder="Search part number or description" />
+            <SearchBox value={q} onChange={setQ} placeholder={tr("Search part number or description")} />
           </div>
         </ListBar>
         {list.isLoading ? <Loading /> : (
-          <Table head={["Part number", "Rev", "Description", "Type", R("Unit cost"), R("Price"), ""]} empty="No parts yet.">
+          <Table head={[tr("Part number"), tr("Rev"), tr("Description"), tr("Type"), R(tr("Unit cost")), R(tr("Price")), ""]} empty={tr("No parts yet.")}>
             {(list.data ?? []).map((i) => (
               <tr key={i.id} className="cursor-pointer hover:bg-panel-2" onClick={() => nav(`/items/${i.id}`)}>
                 <Td className="num font-medium">{i.partNumber}</Td>
@@ -118,7 +122,7 @@ export function ItemEditorPage() {
           try {
             await uploadFiles("item", saved.id, toUpload);
           } catch (e) {
-            uploadError = `The part was saved, but a drawing did not upload: ${(e as Error).message}. Drop it again below.`;
+            uploadError = tr("The part was saved, but a drawing did not upload: {error}. Drop it again below.", { error: (e as Error).message });
           }
         }
         nav(`/items/${saved.id}`, { replace: true, state: uploadError ? { uploadError } : null });
@@ -148,14 +152,14 @@ export function ItemEditorPage() {
   return (
     <form ref={formRef} onSubmit={(e) => (e.preventDefault(), save.mutate(undefined))}>
       <DetailTitle
-        parent={{ to: "/items", label: "Parts & materials" }}
-        title={id ? <>{form.partNumber}<span className="font-normal text-muted"> rev {form.revision}</span></> : "New part"}
-        badge={id ? <Badge tone={custom ? "ok" : "accent"}>{custom ? "Custom" : typeLabel(form.type)}</Badge> : undefined}
-        sub={id ? form.description : "Part number, routing and bill of material"}
+        parent={{ to: "/items", label: tr("Parts & materials") }}
+        title={id ? <>{form.partNumber}<span className="font-normal text-muted"> {tr("rev {rev}", { rev: form.revision })}</span></> : tr("New part")}
+        badge={id ? <Badge tone={custom ? "ok" : "accent"}>{custom ? tr("Custom") : typeLabel(form.type)}</Badge> : undefined}
+        sub={id ? form.description : tr("Part number, routing and bill of material")}
         actions={
           <>
-            {save.isSuccess && <span className="text-sm text-ok">Saved</span>}
-            <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? (queued.length ? "Saving and uploading…" : "Saving…") : "Save part"}</Button>
+            {save.isSuccess && <span className="text-sm text-ok">{tr("Saved")}</span>}
+            <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? (queued.length ? tr("Saving and uploading…") : tr("Saving…")) : tr("Save part")}</Button>
           </>
         }
       />
@@ -163,66 +167,66 @@ export function ItemEditorPage() {
       {uploadError && <div className="mb-4"><ErrorNote error={new Error(uploadError)} /></div>}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-5">
-        <MetricCard label={made ? "Cost per piece" : "Unit cost"} value={money(cost10)} tone="line" note={made ? (has ? "At a batch of 10" : "Add routing and materials") : `Per ${form.uom || "unit"}`} />
-        <MetricCard label="List price" value={price ? money(price) : "—"} tone="accent" note={price ? `Per ${form.uom || "unit"}` : "Not set"} />
+        <MetricCard label={made ? tr("Cost per piece") : tr("Unit cost")} value={money(cost10)} tone="line" note={made ? (has ? tr("At a batch of 10") : tr("Add routing and materials")) : tr("Per {unit}", { unit: form.uom || tr("unit") })} />
+        <MetricCard label={tr("List price")} value={price ? money(price) : "—"} tone="accent" note={price ? tr("Per {unit}", { unit: form.uom || tr("unit") }) : tr("Not set")} />
         <MetricCard
-          label="Margin"
+          label={tr("Margin")}
           value={marginPct == null ? "—" : `${num(marginPct, 1)}%`}
           tone={marginPct == null ? "line" : marginPct < 15 ? "bad" : "ok"}
-          badge={marginPct != null && marginPct < 15 ? <Badge tone="bad">Under 15%</Badge> : undefined}
-          note={marginPct == null ? "Needs a cost and a price" : made ? "At list price, batch of 10" : "At list price"}
+          badge={marginPct != null && marginPct < 15 ? <Badge tone="bad">{tr("Under 15%")}</Badge> : undefined}
+          note={marginPct == null ? tr("Needs a cost and a price") : made ? tr("At list price, batch of 10") : tr("At list price")}
         />
-        {made && <MetricCard label="Setup per job" value={money(setupCost)} tone="line" note={`${num(form.routing.reduce((a, r) => a + Number(r.setupHours || 0), 0), 2)} h before the first piece`} />}
-        {made && <MetricCard label="Run time" value={`${num(hoursPerPiece * 60, 1)} min`} tone="line" note={`Per piece over ${form.routing.length} ${form.routing.length === 1 ? "step" : "steps"}`} />}
+        {made && <MetricCard label={tr("Setup per job")} value={money(setupCost)} tone="line" note={tr("{hours} h before the first piece", { hours: num(form.routing.reduce((a, r) => a + Number(r.setupHours || 0), 0), 2) })} />}
+        {made && <MetricCard label={tr("Run time")} value={`${num(hoursPerPiece * 60, 1)} min`} tone="line" note={trn(form.routing.length, "Per piece over {n} step", "Per piece over {n} steps")} />}
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
         <section className={recordCard}>
           <div className="text-[15px] font-medium">{typeLabel(form.type)}</div>
-          <div className="num mt-1 truncate text-[28px] font-semibold leading-tight">{form.partNumber || "New part"}</div>
+          <div className="num mt-1 truncate text-[28px] font-semibold leading-tight">{form.partNumber || tr("New part")}</div>
           <div className="mt-4 space-y-3">
             <div className="grid grid-cols-3 gap-3">
-              <InsetField label="Part number" className="col-span-2" tone={fields.partNumber ? "bad" : undefined}>
+              <InsetField label={tr("Part number")} className="col-span-2" tone={fields.partNumber ? "bad" : undefined}>
                 <input className={cx(insetControl, "num font-medium")} value={form.partNumber} onChange={set("partNumber")} required />
               </InsetField>
-              <InsetField label="Revision"><input className={insetControl} value={form.revision} onChange={set("revision")} /></InsetField>
+              <InsetField label={tr("Revision")}><input className={insetControl} value={form.revision} onChange={set("revision")} /></InsetField>
             </div>
             {fields.partNumber && <div className="text-xs text-bad">{fields.partNumber}</div>}
-            <InsetField label="Description" tone={fields.description ? "bad" : undefined}>
+            <InsetField label={tr("Description")} tone={fields.description ? "bad" : undefined}>
               <textarea rows={2} className={cx(insetControl, "resize-y")} value={form.description} onChange={set("description")} required />
             </InsetField>
             <div className="grid grid-cols-2 gap-3">
-              <InsetField label="Type">
-                <select className={insetControl} value={form.type} onChange={set("type")}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+              <InsetField label={tr("Type")}>
+                <select className={insetControl} value={form.type} onChange={set("type")}>{TYPES.map(([v, l]) => <option key={v} value={v}>{tr(l)}</option>)}</select>
               </InsetField>
-              <InsetField label="Unit"><input className={insetControl} value={form.uom} onChange={set("uom")} /></InsetField>
+              <InsetField label={tr("Unit")}><input className={insetControl} value={form.uom} onChange={set("uom")} /></InsetField>
               {made ? (
-                <InsetField label="Cost per piece (from routing)">
+                <InsetField label={tr("Cost per piece (from routing)")}>
                   <div className="num text-[15px]">{money(cost10)}</div>
                 </InsetField>
               ) : (
-                <InsetField label="Unit cost"><input type="number" step="0.0001" min={0} className={cx(insetControl, "num")} value={form.unitCost} onChange={set("unitCost")} /></InsetField>
+                <InsetField label={tr("Unit cost")}><input type="number" step="0.0001" min={0} className={cx(insetControl, "num")} value={form.unitCost} onChange={set("unitCost")} /></InsetField>
               )}
-              <InsetField label="List price"><input type="number" step="0.01" min={0} className={cx(insetControl, "num")} value={form.salePrice} onChange={set("salePrice")} /></InsetField>
+              <InsetField label={tr("List price")}><input type="number" step="0.01" min={0} className={cx(insetControl, "num")} value={form.salePrice} onChange={set("salePrice")} /></InsetField>
             </div>
-            <InsetField label="Status" tone={form.active ? "ok" : undefined}>
+            <InsetField label={tr("Status")} tone={form.active ? "ok" : undefined}>
               <select className={insetControl} value={form.active ? "1" : "0"} onChange={(e) => setForm({ ...form, active: e.target.value === "1" })}>
-                <option value="1">Active</option>
-                <option value="0">Inactive (hidden from new quotes)</option>
+                <option value="1">{tr("Active")}</option>
+                <option value="0">{tr("Inactive (hidden from new quotes)")}</option>
               </select>
             </InsetField>
           </div>
         </section>
 
         <TabPanel
-          title="Details"
+          title={tr("Details")}
           tabs={
             <PillTabs<PartTab>
               tabs={[
-                { key: "files", label: "Drawings & 3D", count: fileCount },
-                { key: "cost", label: "Cost", disabled: !made },
-                { key: "stock", label: "Stock", disabled: !id },
-                { key: "packing", label: "Packing", disabled: !id || form.type === "service" },
+                { key: "files", label: tr("Drawings & 3D"), count: fileCount },
+                { key: "cost", label: tr("Cost"), disabled: !made },
+                { key: "stock", label: tr("Stock"), disabled: !id },
+                { key: "packing", label: tr("Packing"), disabled: !id || form.type === "service" },
               ]}
               value={tab}
               onChange={setTab}
@@ -253,9 +257,9 @@ export function ItemEditorPage() {
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-3">
                 {[
-                  ["Setup (once per job)", setupCost],
-                  ["Labor per piece", laborPerPiece],
-                  ["Material per piece", matPerPiece],
+                  [tr("Setup (once per job)"), setupCost],
+                  [tr("Labor per piece"), laborPerPiece],
+                  [tr("Material per piece"), matPerPiece],
                 ].map(([k, v]) => (
                   <div key={k as string} className="rounded-lg bg-panel-2 px-3 py-2.5">
                     <div className="text-xs text-muted">{k}</div>
@@ -263,7 +267,7 @@ export function ItemEditorPage() {
                   </div>
                 ))}
               </div>
-              <Table head={["Batch size", R("Cost each"), R("Batch cost"), R("Margin at list")]}>
+              <Table head={[tr("Batch size"), R(tr("Cost each")), R(tr("Batch cost")), R(tr("Margin at list"))]}>
                 {[1, 10, 25, 100, 500].map((q) => {
                   const each = setupCost / q + laborPerPiece + matPerPiece;
                   return (
@@ -297,7 +301,7 @@ export function ItemEditorPage() {
             unitCost={made ? (has ? setupCost / 10 + laborPerPiece + matPerPiece : null) : Number(form.unitCost || 0)}
           />
         ) : (
-          <p className="mt-5 rounded-xl bg-panel p-4 text-sm text-muted shadow-panel ring-1 ring-line/70">Add work centers first under Setup → Work centers, then build this part's routing here.</p>
+          <p className="mt-5 rounded-xl bg-panel p-4 text-sm text-muted shadow-panel ring-1 ring-line/70">{tr("Add work centers first under Setup → Work centers, then build this part's routing here.")}</p>
         ))}
 
       {id && made && (
@@ -306,7 +310,7 @@ export function ItemEditorPage() {
           files={files.data ?? []}
           operations={form.routing.map((r, i) => ({
             sequence: (i + 1) * 10,
-            label: `${(i + 1) * 10} · ${wcs.data?.find((w) => w.id === r.workCenterId)?.name ?? "Step"}${r.description ? ` — ${r.description}` : ""}`,
+            label: `${(i + 1) * 10} · ${wcs.data?.find((w) => w.id === r.workCenterId)?.name ?? tr("Step")}${r.description ? ` — ${r.description}` : ""}`,
           }))}
         />
       )}

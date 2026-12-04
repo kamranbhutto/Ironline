@@ -1,6 +1,7 @@
 import { useParams } from "react-router";
 import { BRAND } from "@ironline/shared";
 import { ButtonLink, Card, PageHeader } from "../components/ui.tsx";
+import { tr } from "../i18n/index.ts";
 
 const PLANNED: Record<string, { title: string; phase: string; points: string[] }> = {
   schedule: {
@@ -56,11 +57,11 @@ export function ComingSoonPage() {
   if (!p) return <NotFoundPage />;
   return (
     <>
-      <PageHeader title={p.title} sub={`Planned for ${p.phase}`} />
-      <Card title="What this module will do">
+      <PageHeader title={tr(p.title)} sub={tr("Planned for {phase}", { phase: p.phase })} />
+      <Card title={tr("What this module will do")}>
         <ul className="list-disc space-y-1.5 pl-5 text-sm">
           {p.points.map((pt) => (
-            <li key={pt}>{pt}</li>
+            <li key={pt}>{tr(pt)}</li>
           ))}
         </ul>
       </Card>
@@ -71,9 +72,9 @@ export function ComingSoonPage() {
 export function NotFoundPage() {
   return (
     <div className="py-20 text-center">
-      <h1 className="text-xl font-semibold">Page not found</h1>
+      <h1 className="text-xl font-semibold">{tr("Page not found")}</h1>
       <div className="mt-4">
-        <ButtonLink to="/">Go to the dashboard</ButtonLink>
+        <ButtonLink to="/">{tr("Go to the dashboard")}</ButtonLink>
       </div>
     </div>
   );
