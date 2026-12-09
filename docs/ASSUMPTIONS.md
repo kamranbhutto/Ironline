@@ -189,3 +189,8 @@ adapts.
       silently: "Use N days on the quote" does it on purpose.
     - It is a promise, not a reservation: two quotes calculated the same day both see the same
       free stock and queues until one is won and its jobs exist.
+54. **Orders that are cancelled, shipped or closed take no new work**: no new job, no
+    release, no "make the missing parts". Piece jobs follow their assembly's order.
+55. **Close short** a partly received purchase order when the vendor will not deliver the
+    rest. It is marked received, the history keeps what was not delivered and why, and the
+    rest no longer counts as on the way (buying plan, stock "on order", delivery dates).

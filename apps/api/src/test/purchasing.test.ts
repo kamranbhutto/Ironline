@@ -91,3 +91,19 @@ describe("receiving before the due date", () => {
     expect((await call("GET", `/inventory/items/${clip.body.id}`)).body.onHand).toBe(1000);
   });
 });
+
+describe("closing a purchase order short", () => {
+  it("stops counting the rest as on the way", async () => {
+    const { call } = await shop(env.app);
+    const bar = await call("POST", "/items", { partNumber: "BAR-9", description: "Bar", type: "material", uom: "ft", unitCost: 3 });
+    const v = await call("POST", "/vendors", { name: "Short Co" });
+    const po = await call("POST", "/purchase-orders", { vendorId: v.body.id, lines: [{ itemId: bar.body.id, quantity: 100, unitCost: 3, dueDate: "2026-01-01" }] });
+    expect((await call("POST", `/purchase-orders/${po.body.id}/status`, { status: "received" })).status).toBe(409); // not partly received yet
+    await call("POST", `/purchase-orders/${po.body.id}/status`, { status: "sent" });
+    await call("POST", `/purchase-orders/${po.body.id}/receive`, { lines: [{ lineId: po.body.lines[0].id, quantity: 60 }] });
+    expect((await call("GET", "/inventory")).body.find((r: { id: string }) => r.id === bar.body.id).onOrder).toBe(40);
+    const closed = await call("POST", `/purchase-orders/${po.body.id}/status`, { status: "received", note: "Vendor out of stock" });
+    expect(closed.body.status).toBe("received");
+    expect((await call("GET", "/inventory")).body.find((r: { id: string }) => r.id === bar.body.id).onOrder).toBe(0);
+  });
+});

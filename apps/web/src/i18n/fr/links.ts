@@ -94,4 +94,10 @@ export default {
   "To buy: {list}": "À acheter : {list}",
   "The main vendor's lead time is used to date what must be bought.": "Le délai du fournisseur principal sert à dater ce qu'il faut acheter.",
   "Vendors for {part}": "Fournisseurs de {part}",
+  "Close short": "Solder la commande",
+  "Close {number} short": "Solder {number}",
+  "Use this when the vendor will not deliver the rest. It stops counting as on the way in the buying plan and in delivery dates, so the plan proposes to buy it again if jobs still need it.": "À utiliser quand le fournisseur ne livrera pas le reste. Il n'est plus compté comme en route dans le plan d'achat ni dans les dates de livraison : le plan propose de le racheter si les OF en ont encore besoin.",
+  "{part}: {n} not delivered": "{part} : {n} non livrés",
+  "Order {number} is no longer open (cancelled, shipped or closed): it takes no new work.": "La commande {number} n'est plus ouverte (annulée, expédiée ou clôturée) : elle ne prend plus de nouveau travail.",
+  "Only a partly received order can be closed short": "Seule une commande partiellement réceptionnée peut être soldée",
 } satisfies Record<string, string>;

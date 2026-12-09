@@ -615,6 +615,7 @@ export function PurchaseOrderPage() {
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<LineForm[]>([{ itemId: "", description: "", quantity: "", unitCost: "", dueDate: "" }]);
   const [receiveOpen, setReceiveOpen] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
   const d = po.data;
   const startEdit = () => {
     if (!d) return;
@@ -682,6 +683,11 @@ export function PurchaseOrderPage() {
               {d.status === "draft" && (
                 <Button variant="primary" onClick={() => status.mutate("sent")}>
                   {trc("po", "Mark as sent")}
+                </Button>
+              )}
+              {d.status === "partial" && (
+                <Button variant="ghost" onClick={() => setCloseOpen(true)}>
+                  {tr("Close short")}
                 </Button>
               )}
               {["sent", "partial"].includes(d.status) && (
@@ -837,8 +843,34 @@ export function PurchaseOrderPage() {
           )}
         </TabPanel>
       </div>
+      {d && closeOpen && <CloseShort po={d} onClose={() => setCloseOpen(false)} onDone={(x) => (refresh(x), setCloseOpen(false))} />}
       {d && receiveOpen && <ReceiveOrder po={d} onClose={() => setReceiveOpen(false)} onDone={(x) => (refresh(x), setReceiveOpen(false))} />}
     </div>
+  );
+}
+
+/** The rest of a partly received order will not come: stop counting it as on the way. */
+function CloseShort({ po, onClose, onDone }: { po: PoDetail; onClose: () => void; onDone: (x: PoDetail) => void }) {
+  const [note, setNote] = useState("");
+  const save = useMutation({ mutationFn: () => api<PoDetail>(`/purchase-orders/${po.id}/status`, "POST", { status: "received", note: note.trim() || null }), onSuccess: onDone });
+  const left = po.lines.filter((l) => l.quantityReceived < l.quantity);
+  return (
+    <Modal open onClose={onClose} title={tr("Close {number} short", { number: po.number })}>
+      <p className="mb-3 text-sm text-muted">{tr("Use this when the vendor will not deliver the rest. It stops counting as on the way in the buying plan and in delivery dates, so the plan proposes to buy it again if jobs still need it.")}</p>
+      <ul className="mb-3 space-y-0.5 text-sm">
+        {left.map((l) => (
+          <li key={l.id}>{tr("{part}: {n} not delivered", { part: l.partNumber ?? l.description, n: num(l.quantity - l.quantityReceived, 4) })}</li>
+        ))}
+      </ul>
+      <Field label={tr("Reason")}>
+        <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+      </Field>
+      <ErrorNote error={save.error} />
+      <div className="mt-3 flex justify-end gap-2">
+        <Button variant="ghost" onClick={onClose}>{tr("Cancel")}</Button>
+        <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>{tr("Close short")}</Button>
+      </div>
+    </Modal>
   );
 }
 

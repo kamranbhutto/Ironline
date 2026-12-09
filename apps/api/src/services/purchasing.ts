@@ -340,12 +340,17 @@ export async function getOrder(db: Db | Tx, ctx: Ctx, id: string) {
   return { ...po.po, vendor: po.vendor, createdByName: po.createdByName, lines, receipts: receipts.rows };
 }
 
-export const statusSchema = z.object({ status: z.enum(["sent", "cancelled", "draft"]) });
+export const statusSchema = z.object({
+  /** "received" on a partly received order = close it short: the rest will not come. */
+  status: z.enum(["sent", "cancelled", "draft", "received"]),
+  note: z.string().trim().max(300).nullish(),
+});
 /** The refusal for each status asked for; {status} is the order's current status. */
 const CANNOT_MARK: Record<z.infer<typeof statusSchema>["status"], string> = {
   sent: "A {status} order cannot be marked sent",
   cancelled: "A {status} order cannot be marked cancelled",
   draft: "A {status} order cannot be marked draft",
+  received: "Only a partly received order can be closed short",
 };
 
 export async function setOrderStatus(db: Db, ctx: Ctx, id: string, input: z.infer<typeof statusSchema>) {
@@ -358,13 +363,18 @@ export async function setOrderStatus(db: Db, ctx: Ctx, id: string, input: z.infe
     const ok =
       (input.status === "sent" && po.status === "draft") ||
       (input.status === "draft" && po.status === "sent" && !anyReceived) ||
-      (input.status === "cancelled" && ["draft", "sent"].includes(po.status) && !anyReceived);
+      (input.status === "cancelled" && ["draft", "sent"].includes(po.status) && !anyReceived) ||
+      (input.status === "received" && po.status === "partial");
     if (!ok) throw conflict(input.status === "cancelled" && anyReceived ? "Part of this order has been received, so it cannot be cancelled" : CANNOT_MARK[input.status], { status: po.status });
     await tx
       .update(purchaseOrders)
       .set({ status: input.status, orderDate: input.status === "sent" ? (po.orderDate ?? today()) : po.orderDate, updatedAt: new Date() })
       .where(eq(purchaseOrders.id, id));
-    await logEvent(tx, ctx, "purchase_order", id, "status", { from: po.status, to: input.status });
+    if (input.status === "received") {
+      // Closed short: what was not delivered stops counting as incoming (buying plan, delivery dates).
+      const left = await tx.select({ description: purchaseOrderLines.description, quantity: purchaseOrderLines.quantity, received: purchaseOrderLines.quantityReceived }).from(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, id));
+      await logEvent(tx, ctx, "purchase_order", id, "closed_short", { note: input.note ?? null, notDelivered: left.filter((l) => l.received < l.quantity).map((l) => ({ description: l.description, quantity: r4(l.quantity - l.received) })) });
+    } else await logEvent(tx, ctx, "purchase_order", id, "status", { from: po.status, to: input.status });
   });
   return getOrder(db, ctx, id);
 }

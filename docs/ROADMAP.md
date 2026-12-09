@@ -40,3 +40,33 @@ end in the browser and the tests pass.
 
 ## Status
 See the bottom of `README.md` for what is built so far.
+
+## Links still to build
+
+Found by checking every action in the API against the other sections (Dec 2026). Fixed in the
+same round: a cancelled, shipped or closed order takes no new or released jobs; a partly
+received purchase order can be closed short. Still to do, most likely to be hit first:
+
+1. **Failed inspections block nothing.** Rule: an open failure, or a piece still to inspect,
+   holds the last step and shipping until someone decides (rework, scrap, accept by concession).
+2. **Cancelling an order or job leaves loose ends.** Rule: cancel goes down the whole piece-job
+   tree, stops running work first, and returns picked material to stock.
+3. **A work center or part with open work can be made inactive.** Rule: refuse while open
+   steps, jobs, purchase orders or stock remain; inactive ones can't be used on new documents.
+4. **Shop-floor counts have no limit.** Rule: good + scrap of a step ≤ good parts of the step
+   before (or the job quantity for the first step).
+5. **The server lets a step be completed out of order** (only the operator screen hides it).
+   Rule: completing needs the step ready or running, with the same checks as starting it.
+6. **A stock take overwrites movements made after the sheet was printed.** Rule: refuse
+   those lots or ask.
+7. **A completed job can be reopened after its parts shipped.** Rule: no reopening after
+   shipping or close; reopening a piece job takes its stock back out.
+8. **Saving a remnant makes the job need that material again** (false demand in purchasing).
+9. **Closed and cancelled jobs can still be changed** (returns, remnants, rework, readings, due
+   date). Rule: read-only except notes and files.
+10. **Stock can be adjusted below what released jobs hold, with no warning.** Rule: name the
+    jobs that will go short and ask for a note.
+
+Not built yet, so nothing to check: invoicing, hold status on jobs, lots and orders.
+Also: opening some read-only screens finishes timed-out steps; that work should move to a
+background job.

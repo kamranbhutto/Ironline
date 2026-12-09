@@ -198,7 +198,7 @@ export function SalesOrderPage() {
           {tab === "lines" && (
             <div className="space-y-3">
               {d.lines.map((l) => (
-                <OrderLine key={l.id} l={l} onMakeJob={() => makeJob.mutate(l.id)} busy={makeJob.isPending} />
+                <OrderLine key={l.id} l={l} open={["draft", "confirmed", "in_production", "ready"].includes(d.status)} onMakeJob={() => makeJob.mutate(l.id)} busy={makeJob.isPending} />
               ))}
               <div className="flex justify-end gap-4 pt-1 text-sm">
                 <span className="text-muted">{tr("Order total")}</span>
@@ -259,7 +259,7 @@ function logText(e: SalesOrderDetail["log"][number]) {
 }
 
 /** One order line as a part card: thumbnail, part, quantity tiles and its jobs. */
-function OrderLine({ l, onMakeJob, busy }: { l: SalesOrderDetail["lines"][number]; onMakeJob: () => void; busy: boolean }) {
+function OrderLine({ l, open, onMakeJob, busy }: { l: SalesOrderDetail["lines"][number]; open: boolean; onMakeJob: () => void; busy: boolean }) {
   const files = useQuery({ queryKey: ["files", "item", l.itemId], queryFn: () => api<FileRow[]>(`/files?entity=item&entityId=${l.itemId}`), enabled: !!l.itemId });
   const thumb = useThumb((files.data ?? []).find((f) => f.kind === "cad" || f.kind === "mesh")?.id);
   const custom = !!l.partNumber && /^Q-\d+-\d+$/.test(l.partNumber);
@@ -313,12 +313,12 @@ function OrderLine({ l, onMakeJob, busy }: { l: SalesOrderDetail["lines"][number
         ) : (
           <>
             <span className="text-sm text-warn">{tr("No job yet")}</span>
-            <Button onClick={onMakeJob} disabled={busy}>{tr("Create job")}</Button>
+            {open && <Button onClick={onMakeJob} disabled={busy}>{tr("Create job")}</Button>}
           </>
         )}
         <span className="num ml-auto text-xs text-muted">{tr("{n} shipped", { n: num(l.quantityShipped, 4) })}</span>
       </div>
-      {l.jobs.length > 0 && l.missing > 0 && (
+      {open && l.jobs.length > 0 && l.missing > 0 && (
         <div className="flex flex-wrap items-center gap-3 border-t border-line bg-warn-soft px-3 py-2.5 text-sm">
           <span className="text-ink">{trn(l.missing, "{n} part is missing: the finished jobs made fewer good parts than ordered (scrap).", "{n} parts are missing: the finished jobs made fewer good parts than ordered (scrap).")}</span>
           <Button variant="primary" onClick={onMakeJob} disabled={busy}>{trn(l.missing, "Make the {n} missing part", "Make the {n} missing parts")}</Button>

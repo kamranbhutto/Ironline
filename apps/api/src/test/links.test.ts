@@ -97,4 +97,17 @@ describe("parts missing after scrap", () => {
     so = (await call("POST", `/sales-orders/${o.soId}/ship`, { lines: [{ lineId: o.lineId, quantity: 20 }] })).body;
     expect(so.status).toBe("shipped");
   });
+  it("a cancelled order takes no new or released jobs", async () => {
+    const { call } = await shop(env.app);
+    const wc = await call("POST", "/work-centers", { code: "SAW", name: "Saw", hourlyRate: 60 });
+    const part = await call("POST", "/items", { partNumber: "CX-1", description: "Cut", routing: [{ workCenterId: wc.body.id, runHoursPerUnit: 0.1 }] });
+    const cust = await call("POST", "/customers", { name: "Gone Co" });
+    const q = await call("POST", "/quotes", { customerId: cust.body.id, lines: [{ itemId: part.body.id, description: "Cut", quantity: 5 }] });
+    const o = await call("POST", `/quotes/${q.body.id}/convert`, { createJobs: false });
+    const so = await call("GET", `/sales-orders/${o.body.id}`);
+    expect((await call("POST", `/sales-orders/${o.body.id}/status`, { status: "cancelled" })).status).toBe(200);
+    const r = await call("POST", `/sales-order-lines/${so.body.lines[0].id}/jobs`);
+    expect(r.status).toBe(409);
+    expect(r.body.error.message).toContain("no longer open");
+  });
 });

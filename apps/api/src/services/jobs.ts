@@ -25,6 +25,21 @@ import { materialAvailability } from "./inventory.ts";
 import { cascadeStatus, childrenOf, onJobComplete, openChildren, spawnChildren } from "./subjobs.ts";
 import { missingForLine, refreshOrderForJob, refreshOrderStatus } from "./salesOrders.ts";
 
+/** Orders that still take work; a cancelled, shipped or closed order gets no new or released jobs. */
+const OPEN_ORDER = ["draft", "confirmed", "in_production", "ready"];
+
+/** Refuse work for an order that is no longer open (follows piece jobs up to their assembly). */
+async function assertOrderOpen(tx: Tx, ctx: Ctx, lineId: string | null, parentJobId: string | null) {
+  for (let depth = 0; !lineId && parentJobId && depth < 10; depth++) {
+    const [parent] = await tx.select({ lineId: jobs.salesOrderLineId, parentJobId: jobs.parentJobId }).from(jobs).where(and(eq(jobs.orgId, ctx.orgId), eq(jobs.id, parentJobId)));
+    lineId = parent?.lineId ?? null;
+    parentJobId = parent?.parentJobId ?? null;
+  }
+  if (!lineId) return;
+  const [o] = await tx.select({ number: salesOrders.number, status: salesOrders.status }).from(salesOrderLines).innerJoin(salesOrders, eq(salesOrders.id, salesOrderLines.salesOrderId)).where(eq(salesOrderLines.id, lineId));
+  if (o && !OPEN_ORDER.includes(o.status)) throw conflict("Order {number} is no longer open (cancelled, shipped or closed): it takes no new work.", { number: o.number });
+}
+
 /**
  * Create a job for one sales-order line. Operations and materials come from the quote
  * line it was sold from (what was priced), or else from the item's routing and BOM.
@@ -35,6 +50,7 @@ export async function createJobForOrderLine(tx: Tx, ctx: Ctx, salesOrderLineId: 
     .from(salesOrderLines)
     .where(and(eq(salesOrderLines.orgId, ctx.orgId), eq(salesOrderLines.id, salesOrderLineId)));
   if (!line) throw notFound("Sales order line");
+  await assertOrderOpen(tx, ctx, line.id, null);
   const q = quantity ?? line.quantity;
 
   let ops: { workCenterId: string | null; description: string | null; setupHours: number; runHoursPerUnit: number; rate: number }[] = [];
@@ -310,6 +326,7 @@ export async function setJobStatus(db: Db, ctx: Ctx, id: string, status: JobStat
     const from = job.status as JobStatus;
     if (!JOB_FLOW[from].includes(status)) throw conflict(CANNOT_MOVE[from], { status: status.replace("_", " ") });
     if (status === "released") {
+      await assertOrderOpen(tx, ctx, job.salesOrderLineId, job.parentJobId);
       const ops = await tx.select({ id: jobOperations.id }).from(jobOperations).where(eq(jobOperations.jobId, id)).orderBy(asc(jobOperations.sequence));
       if (!ops.length) throw badRequest("Add at least one operation before releasing the job");
       // Piece jobs go to the floor too; the assembly's first step waits until they are done.
