@@ -46,10 +46,11 @@ export const MANUAL = {
         title: "How the sections work together",
         text: ["Every section checks the one before it, so the shop cannot skip a step. This is the chain from the customer's order to the truck, and what stops each step until the step before is done."],
         flow: [
+          ["Quote → delivery date", "Before you promise a date, the quote's “Delivery date” tab checks every material (free stock, purchase orders on the way, vendor lead time) and every work center's queue, and gives the earliest ship date."],
           ["Quote → order", "A won quote becomes a sales order, and each line gets its job, with the part's operations and materials copied in."],
           ["Order → job", "The order shows each job, how many are made, and “material short” when the stock is not there. Click the job to see it."],
           ["Job → material", "The job page lists every material: needed, in stock, on order and short, with links to the buying plan and to receiving stock."],
-          ["Purchasing → stock", "The buying plan lists what the jobs need and is not in stock. Order it, then press “Receive” when it arrives: the stock goes up."],
+          ["Purchasing → stock", "The buying plan lists what the jobs need and is not in stock. Order it, then press “Receive” when it arrives: the stock goes up. A line not due yet asks you to confirm it really arrived early."],
           ["Stock → shop floor", "Material can only be picked from stock. The first step cannot start until all its material is picked. Stock is kept for the jobs released first: a job released later cannot take it."],
           ["Shop floor → job", "Each step is closed on the shop floor with its good and scrap parts. The job is complete only when every step is done."],
           ["Job → shipping", "Only the good parts of finished jobs can ship. The “Ship” button stays off until something is made."],
@@ -131,6 +132,18 @@ export const MANUAL = {
         tip: "The default terms of a new quote are written in the language of the person who creates it.",
       },
       {
+        title: "Delivery date: what the shop can really promise",
+        shot: "12b-quote-delivery",
+        text: ["Open the quote's “Delivery date” tab. Ironline works out when the order could ship if it were won today, from three things: the material, the purchase orders already on the way, and the work centers' queues. Example: 1000 armrests need 4000 clips; none are free and the vendor needs 30 days, so assembly starts in 30 days and the earliest ship date follows."],
+        steps: [
+          "Material: for each component it shows what is needed, what is free (stock minus what open jobs still need), and where the rest comes from: an open purchase order and its due date, or “Buy … today: arrives …” with the main vendor's lead time.",
+          "Shop: each step and its work center, the hours, how many working days it waits for the work already queued there, and its start and end. Pieces made in house come first.",
+          "Compare the calculated lead time with the one on the quote. If the quote promises less, press “Use N days on the quote” before sending it.",
+          "When the quote is won, the dialog offers the calculated date (each line its own), the quoted date (red if the shop cannot make it) or another date. “Show how it was calculated” opens the details. The order log keeps the calculation and what must be bought.",
+        ],
+        tip: "A red box lists what could not be checked, for example a material with no vendor lead time. Press “Set a vendor” on that line, enter the vendor and its lead time, and the date is recalculated.",
+      },
+      {
         title: "Sales orders",
         shot: "14-order",
         text: ["A sales order is what the customer ordered, with its due date. Winning a quote creates the order and its jobs. The order moves by itself: confirmed → in production → ready to ship → shipped."],
@@ -202,6 +215,7 @@ export const MANUAL = {
           "Go to Supply → Purchasing → Buying plan. Check the quantity to buy and press “Add”.",
           "In “Purchase orders”, open the order, check it and press “Mark as sent” when it is with the vendor.",
           "When the goods arrive press “Receive”: enter the quantities, location and heat or mill lot. The stock is updated.",
+          "A line whose due date is still ahead shows “Not due yet”. Receive it only if the goods are physically here: tick the box and say why (delivery note number, vendor message). The note is kept in the order's history.",
         ],
       },
       {
@@ -282,10 +296,11 @@ export const MANUAL = {
         title: "Comment les modules s'enchaînent",
         text: ["Chaque module vérifie le précédent : l'atelier ne peut pas sauter d'étape. Voici la chaîne de la commande du client jusqu'au camion, et ce qui bloque chaque étape tant que la précédente n'est pas faite."],
         flow: [
+          ["Devis → date de livraison", "Avant de promettre une date, l'onglet « Date de livraison » du devis vérifie chaque matière (stock libre, commandes fournisseur en route, délai du fournisseur) et la file d'attente de chaque poste, et donne la date d'expédition au plus tôt."],
           ["Devis → commande", "Un devis gagné devient une commande client, et chaque ligne reçoit son OF, avec les opérations et les matières de la pièce."],
           ["Commande → OF", "La commande montre chaque OF, combien de pièces sont fabriquées, et « matière manquante » quand le stock n'y est pas. Cliquez sur l'OF pour le voir."],
           ["OF → matière", "La page de l'OF liste chaque matière : besoin, en stock, en commande et manquant, avec des liens vers le plan d'achat et la réception de stock."],
-          ["Achats → stock", "Le plan d'achat liste ce dont les OF ont besoin et qui n'est pas en stock. Commandez-le, puis appuyez sur « Réceptionner » à l'arrivée : le stock augmente."],
+          ["Achats → stock", "Le plan d'achat liste ce dont les OF ont besoin et qui n'est pas en stock. Commandez-le, puis appuyez sur « Réceptionner » à l'arrivée : le stock augmente. Une ligne pas encore due demande de confirmer qu'elle est vraiment arrivée en avance."],
           ["Stock → atelier", "La matière ne se prélève que depuis le stock. La première étape ne peut pas démarrer tant que toute sa matière n'est pas prélevée. Le stock est réservé aux OF lancés en premier : un OF lancé après ne peut pas le prendre."],
           ["Atelier → OF", "Chaque étape est clôturée à l'atelier avec ses pièces bonnes et son rebut. L'OF n'est terminé que quand toutes les étapes sont faites."],
           ["OF → expédition", "Seules les pièces bonnes des OF terminés peuvent être expédiées. Le bouton « Expédier » reste grisé tant que rien n'est fabriqué."],
@@ -367,6 +382,18 @@ export const MANUAL = {
         tip: "Les conditions générales d'un nouveau devis sont écrites dans la langue de la personne qui le crée.",
       },
       {
+        title: "Date de livraison : ce que l'atelier peut vraiment promettre",
+        shot: "12b-quote-delivery",
+        text: ["Ouvrez l'onglet « Date de livraison » du devis. Ironline calcule quand la commande pourrait partir si elle était gagnée aujourd'hui, à partir de trois choses : la matière, les commandes fournisseur déjà en route et la file d'attente des postes. Exemple : 1000 accoudoirs demandent 4000 clips ; aucun n'est libre et le fournisseur demande 30 jours, donc l'assemblage commence dans 30 jours et la date d'expédition au plus tôt suit."],
+        steps: [
+          "Matière : pour chaque composant, le besoin, ce qui est libre (stock moins ce que les OF ouverts doivent encore prélever), et la provenance du reste : une commande fournisseur et sa date, ou « Acheter … aujourd'hui : arrive le … » avec le délai du fournisseur principal.",
+          "Atelier : chaque étape et son poste, les heures, combien de jours ouvrés elle attend derrière le travail déjà en file, son début et sa fin. Les pièces fabriquées en interne passent d'abord.",
+          "Comparez le délai calculé à celui du devis. Si le devis promet moins, appuyez sur « Mettre N jours sur le devis » avant de l'envoyer.",
+          "Quand le devis est gagné, la fenêtre propose la date calculée (chaque ligne la sienne), la date du devis (en rouge si l'atelier ne peut pas la tenir) ou une autre date. « Voir comment elle est calculée » ouvre le détail. Le journal de la commande garde le calcul et ce qu'il faut acheter.",
+        ],
+        tip: "Un encadré rouge liste ce qui n'a pas pu être vérifié, par exemple une matière sans délai fournisseur. Appuyez sur « Définir un fournisseur » sur cette ligne, saisissez le fournisseur et son délai, et la date est recalculée.",
+      },
+      {
         title: "Commandes clients",
         shot: "14-order",
         text: ["Une commande client est ce que le client a commandé, avec sa date d'échéance. Gagner un devis crée la commande et ses OF. La commande avance toute seule : confirmée → en production → prête à expédier → expédiée."],
@@ -438,6 +465,7 @@ export const MANUAL = {
           "Allez dans Achats et stock → Achats → Plan d'achat. Vérifiez la quantité à acheter et appuyez sur « Ajouter ».",
           "Dans « Bons de commande », ouvrez la commande, vérifiez-la et appuyez sur « Marquer envoyée » quand le fournisseur l'a reçue.",
           "À l'arrivée des marchandises, appuyez sur « Réceptionner » : saisissez les quantités, l'emplacement et le n° de coulée ou de lot usine. Le stock est mis à jour.",
+          "Une ligne dont la date prévue n'est pas encore passée affiche « Pas encore dû ». Ne la réceptionnez que si la marchandise est physiquement là : cochez la case et dites pourquoi (n° de bon de livraison, message du fournisseur). La note est gardée dans l'historique de la commande.",
         ],
       },
       {

@@ -118,6 +118,9 @@ await step("quotes", async () => {
   await shot("11-quotes");
   await go(`/quotes/${ids.quote}`);
   await shot("12-quote", { full: true });
+  await page.getByText(T("Delivery date"), { exact: true }).click();
+  await page.waitForTimeout(1500);
+  await shot("12b-quote-delivery", { full: true });
 });
 await step("orders", async () => {
   await go("/sales-orders");

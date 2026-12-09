@@ -470,7 +470,7 @@ function Supply({ d }: { d: Detail }) {
   );
 }
 
-function VendorEditor({ itemId, current }: { itemId: string; current: Detail["vendors"] }) {
+export function VendorEditor({ itemId, current }: { itemId: string; current: Detail["vendors"] }) {
   const qc = useQueryClient();
   const all = useQuery({ queryKey: ["vendors"], queryFn: () => api<Vendor[]>("/vendors") });
   const [rows, setRows] = useState(current.map((v) => ({ vendorId: v.vendorId, isPrimary: v.isPrimary, leadDays: String(v.leadDays), unitCost: String(v.unitCost), minOrder: v.minOrder == null ? "" : String(v.minOrder), vendorPartNumber: v.vendorPartNumber ?? "" })));
@@ -480,7 +480,7 @@ function VendorEditor({ itemId, current }: { itemId: string; current: Detail["ve
       api(`/items/${itemId}/vendors`, "PUT", {
         vendors: rows.map((r) => ({ vendorId: r.vendorId, isPrimary: r.isPrimary, leadDays: Number(r.leadDays) || 0, unitCost: Number(r.unitCost) || 0, minOrder: r.minOrder === "" ? null : Number(r.minOrder), vendorPartNumber: r.vendorPartNumber || null })),
       }),
-    onSuccess: () => (qc.invalidateQueries({ queryKey: ["purchase-plan"] }), qc.invalidateQueries({ queryKey: ["purchase-plan-item", itemId] }), qc.invalidateQueries({ queryKey: ["vendors"] })),
+    onSuccess: () => (qc.invalidateQueries({ queryKey: ["purchase-plan"] }), qc.invalidateQueries({ queryKey: ["purchase-plan-item", itemId] }), qc.invalidateQueries({ queryKey: ["vendors"] }), qc.invalidateQueries({ queryKey: ["quote-promise"] })),
   });
   const name = (id: string) => all.data?.find((v) => v.id === id)?.name ?? "…";
   const set = (i: number, k: string, v: string | boolean) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : k === "isPrimary" && v ? { ...r, isPrimary: false } : r)));

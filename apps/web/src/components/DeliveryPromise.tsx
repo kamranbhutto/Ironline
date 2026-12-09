@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
+import { VendorEditor } from "../pages/Purchasing.tsx";
 import { api } from "../api.ts";
 import { date, num } from "../format.ts";
 import { tr, trn } from "../i18n/index.ts";
-import { Badge, Loading, R, Table, Td } from "./ui.tsx";
+import { Badge, Loading, Modal, R, Table, Td } from "./ui.tsx";
 
 export type DeliveryPromise = {
   today: string;
@@ -48,8 +50,20 @@ export const usePromise = (quoteId: string | undefined, lineIds: string[] = [], 
     enabled: !!quoteId && enabled,
   });
 
+/** The part's vendors and lead times, edited right from the delivery date. */
+function VendorsModal({ itemId, title, onClose }: { itemId: string; title: string; onClose: () => void }) {
+  const v = useQuery({ queryKey: ["item-vendors", itemId], queryFn: () => api<Parameters<typeof VendorEditor>[0]["current"]>(`/items/${itemId}/vendors`) });
+  return (
+    <Modal open onClose={onClose} title={title} wide>
+      <p className="mb-3 text-sm text-muted">{tr("The main vendor's lead time is used to date what must be bought.")}</p>
+      {v.data ? <VendorEditor itemId={itemId} current={v.data} /> : <Loading />}
+    </Modal>
+  );
+}
+
 /** Where a material comes from, in words. */
 function Source({ m }: { m: DeliveryPromise["materials"][number] }) {
+  const [open, setOpen] = useState(false);
   if (m.source === "stock") return <Badge tone="ok">{tr("In stock")}</Badge>;
   const orders = m.fromOrders.map((o) => tr("{po} due {date}", { po: o.label, date: date(o.date) })).join(", ");
   if (m.source === "order") return <span className="text-sm">{tr("On order: {orders}", { orders })}</span>;
@@ -57,7 +71,8 @@ function Source({ m }: { m: DeliveryPromise["materials"][number] }) {
     return (
       <span className="text-sm text-bad">
         {tr("Buy {quantity} {unit}: no vendor lead time set", { quantity: num(m.toBuy, 4), unit: m.uom })}{" "}
-        <Link to={`/items/${m.itemId}`} className="underline">{tr("Set a vendor")}</Link>
+        <button type="button" className="underline" onClick={() => setOpen(true)}>{tr("Set a vendor")}</button>
+        {open && <VendorsModal itemId={m.itemId} title={tr("Vendors for {part}", { part: m.partNumber })} onClose={() => setOpen(false)} />}
       </span>
     );
   return (

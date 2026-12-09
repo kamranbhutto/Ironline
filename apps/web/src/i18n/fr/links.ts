@@ -92,4 +92,6 @@ export default {
   "calculated": "calculée",
   "Due date set ({how}). Shop could ship on {date}.": "Date promise fixée ({how}). L'atelier pouvait expédier le {date}.",
   "To buy: {list}": "À acheter : {list}",
+  "The main vendor's lead time is used to date what must be bought.": "Le délai du fournisseur principal sert à dater ce qu'il faut acheter.",
+  "Vendors for {part}": "Fournisseurs de {part}",
 } satisfies Record<string, string>;

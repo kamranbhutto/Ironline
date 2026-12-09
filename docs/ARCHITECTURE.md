@@ -76,6 +76,9 @@ ironline-erp/
         Reports, dashboards, AI assistant read across everything
 ```
 
+Every link between sections, what passes along it and the rule that guards it, is listed in
+`LINKS.md` (with a flow diagram).
+
 Rules that keep modules consistent:
 1. **Documents flow forward by conversion**, never by re-typing: a quote line becomes a
    sales-order line, which becomes a job; the job keeps a link back to both. Prices are
