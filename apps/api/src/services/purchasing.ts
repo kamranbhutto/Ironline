@@ -382,11 +382,15 @@ export const receiveSchema = z.object({
     )
     .min(1)
     .max(300),
+  /** Goods that came before their due date: the person receiving confirms it and says why. */
+  earlyNote: z.string().trim().max(300).nullish(),
 });
 
 /**
  * Receive some or all of a sent order. Each catalogue line becomes a new lot at the line's cost
  * with the vendor as supplier. Receiving more than ordered is refused (raise the order first).
+ * A line due after today is received only with an early-arrival note: the goods must really be
+ * here before the vendor's lead time ran out.
  */
 export async function receiveOrder(db: Db, ctx: Ctx, id: string, input: z.infer<typeof receiveSchema>) {
   requireRole(ctx, RECEIVERS);
@@ -401,6 +405,9 @@ export async function receiveOrder(db: Db, ctx: Ctx, id: string, input: z.infer<
       if (!line) throw badRequest("A received line is not on this order");
       const left = r4(line.quantity - line.quantityReceived);
       if (r.quantity > left + 1e-9) throw badRequest("{description}: only {quantity} left to receive", { description: line.description, quantity: left });
+      if (line.dueDate && line.dueDate > today() && !(input.earlyNote && input.earlyNote.length >= 3)) {
+        throw conflict("{description} is due on {date}. If it really arrived early, confirm it with a note.", { description: line.description, date: line.dueDate });
+      }
       if (line.itemId) {
         await receiveStock(tx, ctx, {
           itemId: line.itemId,
@@ -420,7 +427,8 @@ export async function receiveOrder(db: Db, ctx: Ctx, id: string, input: z.infer<
     }
     const done = lines.every((l) => l.quantityReceived >= l.quantity - 1e-9);
     await tx.update(purchaseOrders).set({ status: done ? "received" : "partial", updatedAt: new Date() }).where(eq(purchaseOrders.id, id));
-    await logEvent(tx, ctx, "purchase_order", id, "received", { lines: input.lines.length, complete: done });
+    const early = input.lines.some((r) => { const l = lines.find((x) => x.id === r.lineId); return !!l?.dueDate && l.dueDate > today(); });
+    await logEvent(tx, ctx, "purchase_order", id, "received", { lines: input.lines.length, complete: done, ...(early ? { early: input.earlyNote } : {}) });
   });
   return getOrder(db, ctx, id);
 }

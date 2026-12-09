@@ -19,8 +19,13 @@ export const date = (s: string | null | undefined) => {
   return d.toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
 };
 
-export const isPast = (isoDate: string | null | undefined) =>
-  !!isoDate && isoDate < new Date().toISOString().slice(0, 10);
+/** Today's date in the viewer's own time zone, as YYYY-MM-DD. */
+export const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+export const isPast = (isoDate: string | null | undefined) => !!isoDate && isoDate < todayIso();
 
 /** A status or kind code as a label in the chosen language: "in_production" → "In production". */
 export const label = (status: string) => trStatus(status);

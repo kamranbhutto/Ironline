@@ -8,11 +8,10 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, qs, type Item, type StockLocation } from "../api.ts";
 import { Badge, Button, cx, DetailTitle, ErrorNote, Field, Input, ListBar, Loading, MetricCard, Modal, PageHeader, R, recordCard, SearchBox, Select, StageTimeline, Status, Table, TabPanel, Td, Textarea, ViewTabs } from "../components/ui.tsx";
-import { date, money, num } from "../format.ts";
+import { date, money, num, todayIso } from "../format.ts";
 import { locale, tr, trn, trc } from "../i18n/index.ts";
 
 const q4 = (n: number) => num(n, Number.isInteger(n) ? 0 : 2);
-const todayIso = () => new Date().toISOString().slice(0, 10);
 const addDays = (iso: string, d: number) => {
   const x = new Date(`${iso}T00:00:00Z`);
   x.setUTCDate(x.getUTCDate() + d);
@@ -847,10 +846,16 @@ function ReceiveOrder({ po, onClose, onDone }: { po: PoDetail; onClose: () => vo
   const locs = useQuery({ queryKey: ["stock-locations"], queryFn: () => api<StockLocation[]>("/inventory/locations") });
   const open = po.lines.filter((l) => l.quantityReceived < l.quantity);
   const [f, setF] = useState<Record<string, { quantity: string; locationId: string; heatNumber: string }>>(Object.fromEntries(open.map((l) => [l.id, { quantity: String(Math.round((l.quantity - l.quantityReceived) * 10000) / 10000), locationId: "", heatNumber: "" }])));
+  // Lines due later than today arrive "early": the receiver confirms they are really here.
+  const [earlyOk, setEarlyOk] = useState(false);
+  const [earlyNote, setEarlyNote] = useState("");
+  const early = open.filter((l) => Number(f[l.id]?.quantity) > 0 && l.dueDate && l.dueDate > todayIso());
+  const blocked = early.length > 0 && !(earlyOk && earlyNote.trim().length >= 3);
   const save = useMutation({
     mutationFn: () =>
       api<PoDetail>(`/purchase-orders/${po.id}/receive`, "POST", {
         lines: open.filter((l) => Number(f[l.id]?.quantity) > 0).map((l) => ({ lineId: l.id, quantity: Number(f[l.id]!.quantity), locationId: f[l.id]!.locationId || null, heatNumber: f[l.id]!.heatNumber || null })),
+        earlyNote: early.length ? earlyNote.trim() : null,
       }),
     onSuccess: onDone,
   });
@@ -889,12 +894,27 @@ function ReceiveOrder({ po, onClose, onDone }: { po: PoDetail; onClose: () => vo
           </tr>
         ))}
       </Table>
+      {early.length > 0 && (
+        <div className="mt-3 space-y-2 rounded-xl bg-warn-soft px-4 py-3 text-sm ring-1 ring-warn/30">
+          <p className="font-medium text-warn">{tr("Not due yet: this order is still within the vendor's lead time.")}</p>
+          <ul className="space-y-0.5">
+            {early.map((l) => (
+              <li key={l.id}>{tr("{part} is due on {date}", { part: l.partNumber ?? l.description, date: date(l.dueDate) })}</li>
+            ))}
+          </ul>
+          <label className="flex items-start gap-2">
+            <input type="checkbox" checked={earlyOk} onChange={(e) => setEarlyOk(e.target.checked)} className="mt-1" />
+            <span>{tr("The goods are physically here now: they arrived early.")}</span>
+          </label>
+          <Input value={earlyNote} onChange={(e) => setEarlyNote(e.target.value)} maxLength={300} placeholder={tr("Why early (delivery note number, vendor message…)")} aria-label={tr("Why early")} />
+        </div>
+      )}
       <ErrorNote error={save.error} />
       <div className="mt-3 flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>
           {tr("Cancel")}
         </Button>
-        <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>
+        <Button variant="primary" disabled={save.isPending || blocked} onClick={() => save.mutate()}>
           {tr("Receive into stock")}
         </Button>
       </div>

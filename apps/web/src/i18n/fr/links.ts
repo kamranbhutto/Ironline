@@ -27,7 +27,13 @@ export default {
   "{n} parts are missing: the finished jobs made fewer good parts than ordered (scrap).": "{n} pièces manquent : les OF terminés ont fait moins de pièces bonnes que commandé (rebut).",
   "Make the {n} missing part": "Fabriquer {n} pièce manquante",
   "Make the {n} missing parts": "Fabriquer les {n} pièces manquantes",
+  "Not due yet: this order is still within the vendor's lead time.": "Pas encore dû : cette commande est encore dans le délai du fournisseur.",
+  "{part} is due on {date}": "{part} est attendu le {date}",
+  "The goods are physically here now: they arrived early.": "La marchandise est physiquement là : elle est arrivée en avance.",
+  "Why early (delivery note number, vendor message…)": "Pourquoi en avance (n° de bon de livraison, message du fournisseur…)",
+  "Why early": "Pourquoi en avance",
   // Server messages
+  "{description} is due on {date}. If it really arrived early, confirm it with a note.": "{description} est attendu le {date}. S'il est vraiment arrivé en avance, confirmez-le avec une note.",
   "Only {free} {unit} of {part} free for this job: {reserved} of the {onHand} in stock is kept for jobs released earlier ({jobs}). Receive or buy more first.": "Seulement {free} {unit} de {part} disponible pour cet OF : {reserved} des {onHand} en stock est réservé pour des OF lancés avant ({jobs}). Réceptionnez-en ou achetez-en plus d'abord.",
   "Every part of this line is made": "Toutes les pièces de cette ligne sont fabriquées",
   "Only {onHand} {unit} of {part} in stock, {quantity} asked. Receive it under Inventory or buy it under Purchasing first.": "Seulement {onHand} {unit} de {part} en stock, {quantity} demandé. Réceptionnez-la dans Stock ou achetez-la dans Achats d'abord.",

@@ -72,3 +72,22 @@ describe("purchasing", () => {
     expect((await other.call("GET", `/purchase-orders/${po.body.id}`)).status).toBe(404);
   });
 });
+
+describe("receiving before the due date", () => {
+  it("asks for an early-arrival note on a line not due yet", async () => {
+    const { call } = await shop(env.app);
+    const clip = await call("POST", "/items", { partNumber: "CLS001", description: "Clips", type: "purchased", uom: "ea", unitCost: 0.34 });
+    const v = await call("POST", "/vendors", { name: "Raymon" });
+    const due = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const po = await call("POST", "/purchase-orders", { vendorId: v.body.id, lines: [{ itemId: clip.body.id, quantity: 1000, unitCost: 0.34, dueDate: due }] });
+    await call("POST", `/purchase-orders/${po.body.id}/status`, { status: "sent" });
+    const line = po.body.lines[0].id;
+    const refused = await call("POST", `/purchase-orders/${po.body.id}/receive`, { lines: [{ lineId: line, quantity: 1000 }] });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toContain(`is due on ${due}`);
+    expect((await call("GET", `/inventory/items/${clip.body.id}`)).body.onHand).toBe(0);
+    const ok = await call("POST", `/purchase-orders/${po.body.id}/receive`, { lines: [{ lineId: line, quantity: 1000 }], earlyNote: "Vendor shipped early, BL 4471" });
+    expect(ok.body.status).toBe("received");
+    expect((await call("GET", `/inventory/items/${clip.body.id}`)).body.onHand).toBe(1000);
+  });
+});
