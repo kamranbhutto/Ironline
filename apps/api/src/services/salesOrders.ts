@@ -51,7 +51,13 @@ export async function getSalesOrder(db: Db, ctx: Ctx, id: string) {
   const lines = lineRows.map((r) => ({ ...r.line, partNumber: r.partNumber, revision: r.revision }));
   const jobRows = lines.length
     ? await db
-        .select({ id: jobs.id, number: jobs.number, status: jobs.status, salesOrderLineId: jobs.salesOrderLineId, dueDate: jobs.dueDate, quantity: jobs.quantity, quantityCompleted: jobs.quantityCompleted })
+        .select({
+          id: jobs.id, number: jobs.number, status: jobs.status, salesOrderLineId: jobs.salesOrderLineId, dueDate: jobs.dueDate, quantity: jobs.quantity, quantityCompleted: jobs.quantityCompleted,
+          // Stock materials this job still has to pick and that are not in stock, leaving out pieces its own piece jobs make (same rule as the job page).
+          materialShort: sql<number>`(select count(*)::int from job_materials m where m.job_id = "jobs"."id" and m.kind = 'material' and m.item_id is not null
+            and not exists (select 1 from jobs c where c.parent_job_id = "jobs"."id" and c.item_id = m.item_id and c.status <> 'cancelled')
+            and m.quantity_required - m.quantity_issued > 0.0000001 + coalesce((select sum(l.quantity) from stock_lots l where l.item_id = m.item_id and l.quantity > 0), 0))`,
+        })
         .from(jobs)
         .where(inArray(jobs.salesOrderLineId, lines.map((l) => l.id)))
     : [];
@@ -74,7 +80,12 @@ export async function getSalesOrder(db: Db, ctx: Ctx, id: string) {
     log: log.map((e) => ({ ...e, jobNumber: e.entity === "job" ? jobRows.find((j) => j.id === e.entityId)?.number ?? null : null })),
     customerName: row.customerName,
     quoteNumber: row.quoteNumber,
-    lines: lines.map((l) => ({ ...l, jobs: jobRows.filter((j) => j.salesOrderLineId === l.id) })),
+    lines: lines.map((l) => {
+      const mine = jobRows.filter((j) => j.salesOrderLineId === l.id);
+      // Made = good parts from finished jobs; only those can ship.
+      const made = Math.min(l.quantity, mine.filter((j) => j.status === "complete" || j.status === "closed").reduce((a, j) => a + j.quantityCompleted, 0));
+      return { ...l, jobs: mine, made, readyToShip: Math.max(0, Math.round((made - l.quantityShipped) * 10000) / 10000) };
+    }),
   };
 }
 
@@ -136,6 +147,19 @@ export async function refreshOrderForJob(tx: Tx, ctx: Ctx, jobId: string) {
   if (row) await refreshOrderStatus(tx, ctx, row.orderId);
 }
 
+/** Good parts made per order line: what its finished jobs (complete or closed) produced. */
+export async function madeByLine(db: Db | Tx, lineIds: string[]) {
+  const out = new Map<string, number>();
+  if (!lineIds.length) return out;
+  const rows = await db
+    .select({ lineId: jobs.salesOrderLineId, made: sql<number>`sum(${jobs.quantityCompleted})::float` })
+    .from(jobs)
+    .where(and(inArray(jobs.salesOrderLineId, lineIds), inArray(jobs.status, ["complete", "closed"])))
+    .groupBy(jobs.salesOrderLineId);
+  for (const r of rows) if (r.lineId) out.set(r.lineId, r.made);
+  return out;
+}
+
 export const shipSchema = z.object({
   lines: z.array(z.object({ lineId: z.uuid(), quantity: z.number().positive().max(1e9) })).min(1).max(500),
   note: z.string().trim().max(500).nullish(),
@@ -150,12 +174,18 @@ export async function shipOrder(db: Db, ctx: Ctx, id: string, input: z.infer<typ
     if (!o) throw notFound("Sales order");
     if (!OPEN.includes(o.status)) throw conflict("This order is {status}; it cannot be shipped", { status: o.status.replace("_", " ") });
     const lines = await tx.select().from(salesOrderLines).where(eq(salesOrderLines.salesOrderId, id)).for("update");
+    const made = await madeByLine(tx, lines.map((l) => l.id));
     const shipped: { lineNo: number; quantity: number }[] = [];
     for (const s of input.lines) {
       const l = lines.find((x) => x.id === s.lineId);
       if (!l) throw badRequest("A line is not on this order");
       const left = Math.round((l.quantity - l.quantityShipped) * 10000) / 10000;
       if (s.quantity > left + 1e-9) throw badRequest("Line {line}: only {quantity} left to ship", { line: l.lineNo, quantity: left });
+      // Only parts that were made (finished jobs) can go out.
+      const ready = Math.round((Math.min(l.quantity, made.get(l.id) ?? 0) - l.quantityShipped) * 10000) / 10000;
+      if (s.quantity > ready + 1e-9) {
+        throw conflict(ready > 0 ? "Line {line}: only {quantity} made and not yet shipped. Finish the job to ship more." : "Line {line}: nothing made yet to ship. Finish the job on the shop floor first.", { line: l.lineNo, quantity: Math.max(0, ready) });
+      }
       await tx.update(salesOrderLines).set({ quantityShipped: sql`${salesOrderLines.quantityShipped} + ${s.quantity}` }).where(eq(salesOrderLines.id, l.id));
       l.quantityShipped += s.quantity;
       shipped.push({ lineNo: l.lineNo, quantity: s.quantity });

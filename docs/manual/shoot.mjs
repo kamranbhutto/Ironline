@@ -51,6 +51,8 @@ const ids = {
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--use-angle=swiftshader"] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5, colorScheme: "light" });
 await context.addInitScript((l) => {
+  // Empty frames (about:blank) have no storage.
+  if (!window.localStorage) return;
   localStorage.setItem("ironline-lang", l);
   localStorage.setItem("ironline-theme", "light");
 }, lang);

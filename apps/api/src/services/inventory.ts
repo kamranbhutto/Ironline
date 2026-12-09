@@ -3,8 +3,9 @@
  *
  * Every change to stock is a row in stock_transactions (signed quantity, valued at the lot's
  * cost). A lot's quantity is a cache of its ledger rows, updated in the same database
- * transaction. Picking material for a job draws from lots oldest first (FIFO); anything picked
- * beyond the stock on hand is recorded as untracked so the floor is never blocked.
+ * transaction. Picking material for a job draws from lots oldest first (FIFO). A catalogue
+ * material can only be picked from stock on hand: receive or buy it first. Free-text materials
+ * (no part number) are not stock items and are recorded as untracked.
  */
 import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -143,8 +144,8 @@ async function heldByLot(tx: Tx, m: JobMaterial) {
 }
 
 /**
- * Take `quantity` for a job material: oldest lots of the item first, the rest untracked.
- * Returns the cost of what was taken.
+ * Take `quantity` for a job material: oldest lots of the item first. Refused when the stock on
+ * hand is not enough. Returns the cost of what was taken.
  */
 export async function consumeForJob(tx: Tx, ctx: Ctx, m: JobMaterial, quantity: number) {
   let left = r4(quantity);
@@ -154,6 +155,13 @@ export async function consumeForJob(tx: Tx, ctx: Ctx, m: JobMaterial, quantity: 
       select id, quantity::float, unit_cost::float from stock_lots
       where org_id = ${ctx.orgId} and item_id = ${m.itemId} and quantity > 0
       order by received_at, lot_number for update`);
+    const onHand = r4(lots.rows.reduce((a, l) => a + l.quantity, 0));
+    if (onHand + 1e-9 < left) {
+      const [it] = await tx.select({ partNumber: items.partNumber, uom: items.uom }).from(items).where(eq(items.id, m.itemId));
+      throw conflict("Only {onHand} {unit} of {part} in stock, {quantity} asked. Receive it under Inventory or buy it under Purchasing first.", {
+        onHand, unit: it?.uom ?? "", part: it?.partNumber ?? m.description, quantity: left,
+      });
+    }
     for (const lot of lots.rows) {
       if (left <= 0) break;
       const take = r4(Math.min(left, lot.quantity));
@@ -164,8 +172,8 @@ export async function consumeForJob(tx: Tx, ctx: Ctx, m: JobMaterial, quantity: 
     }
   }
   if (left > 0) {
-    // Not enough tracked stock (or a free-text material): record it so the floor keeps moving.
-    await post(tx, ctx, { itemId: m.itemId, lotId: null, kind: "consume", quantity: -left, unitCost: m.unitCost, jobId: m.jobId, jobMaterialId: m.id, note: "Untracked: picked beyond stock on hand" });
+    // A free-text material (not a stock item): recorded at the job's unit cost.
+    await post(tx, ctx, { itemId: m.itemId, lotId: null, kind: "consume", quantity: -left, unitCost: m.unitCost, jobId: m.jobId, jobMaterialId: m.id, note: "Untracked: not a stock item" });
     cost += left * m.unitCost;
   }
   return r4(cost);

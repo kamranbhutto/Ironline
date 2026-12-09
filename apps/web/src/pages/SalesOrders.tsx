@@ -72,7 +72,8 @@ export function SalesOrderPage() {
   const jobsDone = jobs.filter((j) => j.status === "complete" || j.status === "closed").length;
   const ordered = d.lines.reduce((a, l) => a + l.quantity, 0);
   const shipped = d.lines.reduce((a, l) => a + l.quantityShipped, 0);
-  const made = d.lines.reduce((a, l) => a + Math.min(l.quantity, l.jobs.reduce((b, j) => b + j.quantityCompleted, 0)), 0);
+  const made = d.lines.reduce((a, l) => a + l.made, 0);
+  const readyToShip = d.lines.reduce((a, l) => a + l.readyToShip, 0);
   const noJob = d.lines.filter((l) => !l.jobs.length).length;
   const daysLeft = d.dueDate ? Math.round((new Date(`${d.dueDate}T00:00:00`).getTime() - new Date(new Date().toDateString()).getTime()) / 86_400_000) : null;
   const dates: Record<string, string | undefined> = { confirmed: date(d.orderDate) };
@@ -88,7 +89,11 @@ export function SalesOrderPage() {
         badge={late ? <Status value="late" /> : <Status value={d.status} text={orderStatusText(d.status)} />}
         actions={
           <>
-            {open && ordered > shipped && <Button variant="primary" onClick={() => setShipOpen(true)}><Truck className="h-4 w-4" /> {tr("Ship")}</Button>}
+            {open && ordered > shipped && (
+              <Button variant="primary" onClick={() => setShipOpen(true)} disabled={readyToShip <= 0} title={readyToShip <= 0 ? tr("Nothing made yet to ship. Parts can ship once their job is finished.") : undefined}>
+                <Truck className="h-4 w-4" /> {tr("Ship")}
+              </Button>
+            )}
             {d.status === "shipped" && <Button variant="primary" onClick={() => setStatus.mutate("closed")} disabled={setStatus.isPending}>{tr("Close order")}</Button>}
             {shipments.length > 0 && <Button onClick={() => printSlip(d, shipments[0]!)}><Printer className="h-4 w-4" /> {tr("Packing slip")}</Button>}
             {open && shipped === 0 && <MoreMenu items={[{ label: tr("Cancel order"), danger: true, onClick: () => setConfirmCancel(true) }]} />}
@@ -103,6 +108,12 @@ export function SalesOrderPage() {
         }
       />
       <ErrorNote error={makeJob.error ?? setStatus.error} />
+      {open && readyToShip <= 0 && ordered > shipped && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-panel-2 px-4 py-3 text-sm ring-1 ring-line">
+          <Truck className="h-4 w-4 text-muted" />
+          <span>{tr("Nothing to ship yet: parts can ship once their job is finished on the shop floor. Open the job below to see its material and progress.")}</span>
+        </div>
+      )}
       {d.status === "ready" && (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-ok-soft px-4 py-3 text-sm text-ok ring-1 ring-ok/30">
           <Truck className="h-4 w-4" /> <span className="text-ink">{tr("Every job on this order is finished. It is ready to ship.")}</span>
@@ -287,6 +298,9 @@ function OrderLine({ l, onMakeJob, busy }: { l: SalesOrderDetail["lines"][number
                   <span className={cx("block h-full", j.status === "in_progress" ? "bg-live" : "bg-ok")} style={{ width: `${pct}%` }} />
                 </span>
                 <span className="num text-xs text-muted">{tr("{done} / {total} made", { done: num(j.quantityCompleted, 4), total: num(j.quantity, 4) })}</span>
+                {j.materialShort > 0 && ["planned", "released", "in_progress"].includes(j.status) && (
+                  <span className="rounded-full bg-bad-soft px-2 py-0.5 text-xs font-medium text-bad">{trn(j.materialShort, "{n} material short", "{n} materials short")}</span>
+                )}
               </Link>
             );
           })
@@ -305,10 +319,10 @@ function OrderLine({ l, onMakeJob, busy }: { l: SalesOrderDetail["lines"][number
 /** An order's status in words ("ready" means ready to ship). */
 export const orderStatusText = (s: string) => (s === "ready" ? tr("Ready to ship") : label(s));
 
-/** Record a delivery: how many of each line go out now (what is left, by default). */
+/** Record a delivery: how many of each line go out now (made and not yet shipped, by default). */
 function ShipDialog({ open, order, onClose }: { open: boolean; order: SalesOrderDetail; onClose: () => void }) {
   const qc = useQueryClient();
-  const left = (l: SalesOrderDetail["lines"][number]) => Math.max(0, Math.round((l.quantity - l.quantityShipped) * 10000) / 10000);
+  const left = (l: SalesOrderDetail["lines"][number]) => l.readyToShip;
   const [qty, setQty] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
   useEffect(() => {
@@ -332,12 +346,13 @@ function ShipDialog({ open, order, onClose }: { open: boolean; order: SalesOrder
   return (
     <Modal open={open} title={tr("Ship {number}", { number: order.number })} onClose={onClose}>
       <form className="space-y-3" onSubmit={(e) => (e.preventDefault(), ship.mutate())}>
-        <p className="text-sm text-muted">{tr("Enter how many of each line go out now. A packing slip opens to print when you ship.")}</p>
-        <Table head={[tr("Line"), R(tr("Ordered")), R(tr("Shipped")), R(tr("Ship now"))]}>
+        <p className="text-sm text-muted">{tr("Enter how many of each line go out now. Only parts that were made can ship. A packing slip opens to print when you ship.")}</p>
+        <Table head={[tr("Line"), R(tr("Ordered")), R(tr("Made")), R(tr("Shipped")), R(tr("Ship now"))]}>
           {order.lines.map((l) => (
             <tr key={l.id}>
               <Td><span className="font-medium">{l.partNumber ?? tr("Line {n}", { n: l.lineNo })}</span><div className="max-w-56 truncate text-xs text-muted">{l.description}</div></Td>
               <Td right>{num(l.quantity, 4)}</Td>
+              <Td right>{num(l.made, 4)}</Td>
               <Td right>{num(l.quantityShipped, 4)}</Td>
               <Td right>
                 <input type="number" min={0} max={left(l)} step="any" aria-label={tr("Ship now, line {n}", { n: l.lineNo })} value={qty[l.id] ?? ""} onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })} disabled={left(l) <= 0} className="num w-24 rounded-md bg-panel-2 px-2 py-1 text-right ring-1 ring-line" />

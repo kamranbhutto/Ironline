@@ -225,9 +225,17 @@ describe("orders follow their jobs, ship and close", () => {
     const opA = (await call("GET", `/jobs/${jobA}`)).body.operations[0].id;
     await call("POST", `/floor/operations/${opA}/complete`, { quantityGood: 10 });
     expect((await call("GET", `/sales-orders/${o.body.id}`)).body.status).toBe("in_production");
-    // Finish the second by hand: now ready to ship.
+    // Nothing of line B is made yet: it cannot ship, and the job cannot be marked complete by hand.
+    const lineB = (await call("GET", `/sales-orders/${o.body.id}`)).body.lines[1];
+    expect(lineB).toMatchObject({ made: 0, readyToShip: 0 });
+    const early = await call("POST", `/sales-orders/${o.body.id}/ship`, { lines: [{ lineId: lineB.id, quantity: 1 }] });
+    expect(early.status).toBe(409);
+    expect(early.body.error.message).toContain("nothing made yet");
     await call("POST", `/jobs/${jobB}/status`, { status: "in_progress" });
-    await call("POST", `/jobs/${jobB}/status`, { status: "complete" });
+    expect((await call("POST", `/jobs/${jobB}/status`, { status: "complete" })).status).toBe(409);
+    // Finish it on the floor: now ready to ship.
+    const opB = (await call("GET", `/jobs/${jobB}`)).body.operations[0].id;
+    await call("POST", `/floor/operations/${opB}/complete`, { quantityGood: 4 });
     so = (await call("GET", `/sales-orders/${o.body.id}`)).body;
     expect(so.status).toBe("ready");
     expect((await call("GET", "/sales-orders?status=open")).body.some((x: { id: string }) => x.id === so.id)).toBe(true);
@@ -240,6 +248,7 @@ describe("orders follow their jobs, ship and close", () => {
 
     // Ship part, then the rest.
     const [lA, lB] = so.lines;
+    expect(lA).toMatchObject({ made: 10, readyToShip: 10 });
     expect((await call("POST", `/sales-orders/${so.id}/ship`, { lines: [{ lineId: lA.id, quantity: 11 }] })).status).toBe(400);
     so = (await call("POST", `/sales-orders/${so.id}/ship`, { lines: [{ lineId: lA.id, quantity: 6 }], note: "Truck 1" })).body;
     expect(so.status).toBe("ready");
@@ -269,6 +278,9 @@ describe("shipping at the same time", () => {
     const cust = await call("POST", "/customers", { name: "Race Co" });
     const q = await call("POST", "/quotes", { customerId: cust.body.id, lines: [{ description: "Pin", quantity: 10, operations: [{ workCenterId: wc.body.id, runHoursPerUnit: 0.01 }] }] });
     const o = await call("POST", `/quotes/${q.body.id}/convert`, {});
+    const job = (await call("GET", `/sales-orders/${o.body.id}`)).body.lines[0].jobs[0].id;
+    await call("POST", `/jobs/${job}/status`, { status: "released" });
+    await call("POST", `/floor/operations/${(await call("GET", `/jobs/${job}`)).body.operations[0].id}/complete`, { quantityGood: 10 });
     const line = (await call("GET", `/sales-orders/${o.body.id}`)).body.lines[0];
     const tries = await Promise.all(Array.from({ length: 4 }, () => call("POST", `/sales-orders/${o.body.id}/ship`, { lines: [{ lineId: line.id, quantity: 6 }] })));
     expect(tries.filter((t) => t.status === 200)).toHaveLength(1);

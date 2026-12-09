@@ -51,15 +51,29 @@ describe("inventory", () => {
     expect(stock.body.needed).toBe(30);
     expect(stock.body.available).toBe(-10);
 
+    // Another material in stock must not count; the order line shows the job is short (30 needed, 20 in stock).
+    const plate = await call("POST", "/items", { partNumber: "PLATE-1", description: "Plate", type: "material", uom: "ea", unitCost: 1 });
+    await call("POST", "/inventory/receive", { itemId: plate.body.id, quantity: 500, unitCost: 1 });
+    expect((await call("GET", `/jobs/${jobId}`)).body.materials[0]).toMatchObject({ onHand: 20, onOrder: 0, uom: "in" });
+    expect((await call("GET", `/sales-orders/${order.body.id}`)).body.lines[0].jobs[0].materialShort).toBe(1);
+    // Material is picked only for a released job.
+    expect((await call("POST", `/floor/materials/${mat.id}/pick`, { quantity: 1 })).status).toBe(409);
+    await call("POST", `/jobs/${jobId}/status`, { status: "released" });
     // 12 in: all 10 of lot A (1.50) then 2 of lot B (2.50) = 20.
     await call("POST", `/floor/materials/${mat.id}/pick`, { quantity: 12 });
     let j = await call("GET", `/jobs/${jobId}`);
     expect(j.body.materials[0].issuedCost).toBe(20);
-    // 12 more: 8 left in lot B (20) + 4 untracked at the job's unit cost (2 each) = 28.
-    await call("POST", `/floor/materials/${mat.id}/pick`, { quantity: 12 });
+    // 12 more is refused: only 8 left in stock, and nothing is taken.
+    const over = await call("POST", `/floor/materials/${mat.id}/pick`, { quantity: 12 });
+    expect(over.status).toBe(409);
+    expect(over.body.error.message).toContain("Only 8 in of BAR-1 in stock");
     j = await call("GET", `/jobs/${jobId}`);
-    expect(j.body.materials[0].quantityIssued).toBe(24);
-    expect(j.body.materials[0].issuedCost).toBe(48);
+    expect(j.body.materials[0]).toMatchObject({ quantityIssued: 12, onHand: 8 });
+    // The 8 left in lot B (2.50) = 20 more.
+    await call("POST", `/floor/materials/${mat.id}/pick`, { quantity: 8 });
+    j = await call("GET", `/jobs/${jobId}`);
+    expect(j.body.materials[0].quantityIssued).toBe(20);
+    expect(j.body.materials[0].issuedCost).toBe(40);
     stock = await call("GET", `/inventory/items/${bar.body.id}`);
     expect(stock.body.onHand).toBe(0);
     expect(stock.body.lots.find((l: { id: string }) => l.id === lotA.body.id).usedOn[0].quantity).toBe(10);
@@ -77,7 +91,7 @@ describe("inventory", () => {
     expect(rem.body.remnant).toBe(true);
     expect(rem.body.unitCost).toBeGreaterThan(0);
     j = await call("GET", `/jobs/${jobId}`);
-    expect(j.body.materials[0].quantityIssued).toBe(15);
+    expect(j.body.materials[0].quantityIssued).toBe(11);
     expect((await call("POST", `/floor/materials/${mat.id}/remnant`, { quantity: 100, dimensions: "x" })).status).toBe(400);
 
     // Stock take: preview, then apply; a row changed since download is flagged.

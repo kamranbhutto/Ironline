@@ -215,7 +215,19 @@ export async function getJob(db: Db | Tx, ctx: Ctx, id: string) {
       .leftJoin(workCenters, eq(workCenters.id, jobOperations.workCenterId))
       .where(eq(jobOperations.jobId, id))
       .orderBy(asc(jobOperations.sequence)),
-    db.select().from(jobMaterials).where(eq(jobMaterials.jobId, id)).orderBy(asc(jobMaterials.sequence)),
+    db
+      .select({
+        m: jobMaterials,
+        // Stock of the material right now, and what is still to arrive on open purchase orders.
+        onHand: sql<number | null>`(select coalesce(sum(l.quantity), 0)::float from stock_lots l where l.item_id = "job_materials"."item_id" and l.quantity > 0)`,
+        onOrder: sql<number | null>`(select coalesce(sum(greatest(pl.quantity - pl.quantity_received, 0)), 0)::float from purchase_order_lines pl join purchase_orders p on p.id = pl.purchase_order_id where pl.item_id = "job_materials"."item_id" and p.status in ('draft', 'sent', 'partial'))`,
+        uom: items.uom,
+      })
+      .from(jobMaterials)
+      .leftJoin(items, eq(items.id, jobMaterials.itemId))
+      .where(eq(jobMaterials.jobId, id))
+      .orderBy(asc(jobMaterials.sequence))
+      .then((rows) => rows.map((r) => ({ ...r.m, onHand: r.m.itemId ? r.onHand ?? 0 : null, onOrder: r.m.itemId ? r.onOrder ?? 0 : null, uom: r.uom }))),
   ]);
   const log = await db
     .select({ id: events.id, action: events.action, data: events.data, createdAt: events.createdAt, userName: users.name })
@@ -288,11 +300,19 @@ export async function setJobStatus(db: Db, ctx: Ctx, id: string, status: JobStat
         await tx.update(jobOperations).set({ status: "ready" }).where(and(eq(jobOperations.id, ops[0]!.id), eq(jobOperations.status, "pending")));
       }
     }
+    let completed: number | undefined;
+    if (status === "complete") {
+      // Finished on the floor only: every step done, and the good parts of the last step are what was made.
+      const ops = await tx.select({ status: jobOperations.status, good: jobOperations.quantityGood }).from(jobOperations).where(eq(jobOperations.jobId, id)).orderBy(asc(jobOperations.sequence));
+      const open = ops.filter((o) => o.status !== "done").length;
+      if (open) throw conflict("{count} step(s) of this job are not finished. Complete them on the shop floor first.", { count: open });
+      completed = ops.at(-1)?.good ?? 0;
+    }
     if (status === "planned" || status === "cancelled") await cascadeStatus(tx, ctx, id, status);
     if (status === "planned") {
       await tx.update(jobOperations).set({ status: "pending" }).where(and(eq(jobOperations.jobId, id), eq(jobOperations.status, "ready")));
     }
-    await tx.update(jobs).set({ status, updatedAt: new Date() }).where(eq(jobs.id, id));
+    await tx.update(jobs).set({ status, ...(completed !== undefined ? { quantityCompleted: completed } : {}), updatedAt: new Date() }).where(eq(jobs.id, id));
     await logEvent(tx, ctx, "job", id, "status", { from, to: status });
     if (status === "complete") await onJobComplete(tx, ctx, id);
     await refreshOrderForJob(tx, ctx, id);

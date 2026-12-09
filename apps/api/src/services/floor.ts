@@ -379,7 +379,7 @@ export async function reworkParts(db: Db, ctx: Ctx, opId: string, input: z.infer
   });
 }
 
-/** Issue material to a job (negative quantity returns it). Stock locations arrive with Inventory. */
+/** Issue material to a released job from stock (negative quantity returns it). */
 export async function pickMaterial(db: Db, ctx: Ctx, jobMaterialId: string, quantity: number) {
   canWork(ctx);
   return db.transaction(async (tx) => {
@@ -387,7 +387,9 @@ export async function pickMaterial(db: Db, ctx: Ctx, jobMaterialId: string, quan
     if (!m) throw notFound("Material");
     const issued = r4(m.quantityIssued + quantity);
     if (issued < 0) throw badRequest("Only {quantity} has been picked, so at most that can be returned", { quantity: m.quantityIssued });
-    // Draw from stock (oldest lots first) or put back where it came from; never blocks the floor.
+    const [job] = await tx.select({ status: jobs.status }).from(jobs).where(eq(jobs.id, m.jobId));
+    if (quantity > 0 && !["released", "in_progress"].includes(job?.status ?? "")) throw conflict("Release the job before picking its material");
+    // Draw from stock (oldest lots first; refused if not in stock) or put back where it came from.
     const cost = quantity > 0 ? await consumeForJob(tx, ctx, m, quantity) : -(await returnFromJob(tx, ctx, m, -quantity));
     await tx
       .update(jobMaterials)

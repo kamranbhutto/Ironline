@@ -227,7 +227,6 @@ export function JobDetailPage() {
           <MoreMenu
             items={[
               ...(j.status === "released" ? [{ label: tr("Back to planned"), onClick: () => move.mutate("planned") }] : []),
-              ...(j.status === "in_progress" && !allOpsDone ? [{ label: tr("Mark complete (operations still open)"), onClick: () => move.mutate("complete") }] : []),
               ...(j.status === "complete" ? [{ label: tr("Reopen"), onClick: () => move.mutate("in_progress") }] : []),
               ...(j.status === "planned" || j.status === "released" ? [{ label: tr("Cancel job"), onClick: () => move.mutate("cancelled"), danger: true }] : []),
             ]}
@@ -243,6 +242,7 @@ export function JobDetailPage() {
           <StageTimeline stages={STAGES.map((x) => ({ ...x, label: tr(x.label) }))} current={j.status} dates={stageDates(j)} />
         )}
       </div>
+      {["planned", "released", "in_progress"].includes(j.status) && <MaterialCheck j={j} />}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-5">
         <VarianceCard label={tr("Material cost")} partial={!finished} actual={started ? c.materialActual : null} estimate={c.materialEstimate} />
@@ -614,7 +614,7 @@ function BomRouting({ j }: { j: JobDetail }) {
               </div>
               <div className="min-w-0">
                 <h3 className="mb-2 text-sm font-semibold">{tr("Materials and services")}</h3>
-                <Table head={[tr("Item"), R(tr("Required")), R(tr("Picked")), R(tr("To pick")), R(tr("Cost"))]} empty={tr("No materials.")}>
+                <Table head={[tr("Item"), R(tr("Required")), R(tr("Picked")), R(tr("To pick")), R(tr("In stock")), R(tr("Cost"))]} empty={tr("No materials.")}>
                   {j.materials.map((m) => {
                     const left = Math.max(0, m.quantityRequired - m.quantityIssued);
                     return (
@@ -626,6 +626,7 @@ function BomRouting({ j }: { j: JobDetail }) {
                         <Td right>{num(m.quantityRequired, 4)}</Td>
                         <Td right>{num(m.quantityIssued, 4)}</Td>
                         <Td right className={left > 0 && m.kind === "material" && j.status !== "planned" ? "text-warn" : "text-muted"}>{num(left, 4)}</Td>
+                        <Td right className={m.onHand != null && m.kind === "material" && m.onHand + 1e-9 < left ? "font-medium text-bad" : "text-muted"}>{m.onHand == null ? "—" : num(m.onHand, 4)}</Td>
                         <Td right>
                           {money(m.quantityIssued * m.unitCost)} <span className="text-muted">/ {money(m.estimatedCost)}</span>
                         </Td>
@@ -639,5 +640,70 @@ function BomRouting({ j }: { j: JobDetail }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Is there enough material in stock to make this job? Lists what is short, what is on order,
+ * and links to buying and receiving it. Work cannot start before the material is picked, and
+ * it can only be picked from stock.
+ */
+function MaterialCheck({ j }: { j: JobDetail }) {
+  const mats = j.materials.filter((m) => m.kind === "material");
+  if (!mats.length) return null;
+  const rows = mats.map((m) => {
+    const toPick = Math.max(0, Math.round((m.quantityRequired - m.quantityIssued) * 10000) / 10000);
+    // Pieces made in house by this job's own piece jobs come into stock when those finish.
+    const piece = m.itemId ? j.children.find((c) => c.itemId === m.itemId && c.status !== "cancelled") : undefined;
+    const short = m.onHand == null ? 0 : Math.max(0, Math.round((toPick - m.onHand) * 10000) / 10000);
+    return { m, toPick, short, piece };
+  });
+  const short = rows.filter((r) => r.short > 0 && !r.piece);
+  const waiting = rows.filter((r) => r.short > 0 && r.piece);
+  const toPick = rows.filter((r) => r.toPick > 0);
+  const pieces = waiting.length > 0 && (
+    <div className="mt-2 text-sm">
+      <span className="font-medium">{tr("Made by the piece jobs, in stock when they finish:")}</span>{" "}
+      {waiting.map(({ m, piece }, k) => (
+        <span key={m.id}>
+          {k > 0 && ", "}
+          <Link className="text-accent hover:underline" to={`/jobs/${piece!.id}`}>{piece!.number}</Link> <span className="text-muted">({label(piece!.status)})</span>
+        </span>
+      ))}
+    </div>
+  );
+  if (!short.length) {
+    return (
+      <div className="mb-4 rounded-xl bg-ok-soft px-4 py-3 text-sm ring-1 ring-ok/30">
+        <div className="flex flex-wrap items-center gap-2">
+          <Boxes className="h-4 w-4 text-ok" />
+          <span>{waiting.length ? tr("No material to buy for this job.") : toPick.length ? tr("All material for this job is in stock. Pick it on the shop floor to start the first step.") : tr("All material for this job is picked.")}</span>
+        </div>
+        {pieces}
+      </div>
+    );
+  }
+  return (
+    <div className="mb-4 rounded-xl bg-bad-soft px-4 py-3 text-sm ring-1 ring-bad/30">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-semibold text-bad">{trn(short.length, "Not enough material: {n} item is short", "Not enough material: {n} items are short")}</span>
+        <span className="flex gap-2">
+          <ButtonLink to="/purchasing">{tr("Buying plan")}</ButtonLink>
+          <ButtonLink to="/inventory">{tr("Receive stock")}</ButtonLink>
+        </span>
+      </div>
+      <p className="mt-1 text-muted">{tr("The job cannot start until its material is picked, and material can only be picked from stock. Buy it or receive it first.")}</p>
+      <ul className="mt-2 space-y-1">
+        {short.map(({ m, toPick: need, short: s }) => (
+          <li key={m.id} className="num">
+            <span className="font-medium">{m.description}</span>
+            {" · "}
+            {tr("needed {need}, in stock {stock}, short {short} {unit}", { need: num(need, 4), stock: num(m.onHand ?? 0, 4), short: num(s, 4), unit: m.uom ?? "" })}
+            {m.onOrder ? <span className="text-muted"> · {tr("{n} on order", { n: num(m.onOrder, 4) })}</span> : null}
+          </li>
+        ))}
+      </ul>
+      {pieces}
+    </div>
   );
 }

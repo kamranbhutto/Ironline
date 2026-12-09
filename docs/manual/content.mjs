@@ -43,6 +43,25 @@ export const MANUAL = {
         ],
       },
       {
+        title: "How the sections work together",
+        text: ["Every section checks the one before it, so the shop cannot skip a step. This is the chain from the customer's order to the truck, and what stops each step until the step before is done."],
+        flow: [
+          ["Quote → order", "A won quote becomes a sales order, and each line gets its job, with the part's operations and materials copied in."],
+          ["Order → job", "The order shows each job, how many are made, and “material short” when the stock is not there. Click the job to see it."],
+          ["Job → material", "The job page lists every material: needed, in stock, on order and short, with links to the buying plan and to receiving stock."],
+          ["Purchasing → stock", "The buying plan lists what the jobs need and is not in stock. Order it, then press “Receive” when it arrives: the stock goes up."],
+          ["Stock → shop floor", "Material can only be picked from stock. The first step cannot start until all its material is picked."],
+          ["Shop floor → job", "Each step is closed on the shop floor with its good and scrap parts. The job is complete only when every step is done."],
+          ["Job → shipping", "Only the good parts of finished jobs can ship. The “Ship” button stays off until something is made."],
+        ],
+        steps: [
+          "Before releasing a job, look at its material box: green means all in stock, red lists what is short.",
+          "Short material: press “Buying plan” to order it, or “Receive stock” if it has arrived.",
+          "If parts are scrapped, the order cannot ship in full: make the missing parts on a new job for that line.",
+        ],
+        tip: "A job can be released while material is still on order; the red box stays on the job and the order until the stock arrives.",
+      },
+      {
         title: "Work centers: your machines and benches",
         shot: "04-work-center-dialog",
         text: ["A work center is any place where work is done and timed: a saw, a laser, a lathe, a bench, or an outside supplier. Its hourly rate prices the quotes and costs the jobs; its hours per day plan the schedule."],
@@ -127,7 +146,7 @@ export const MANUAL = {
         text: ["A job makes one part in one quantity. It copies the part's routing and materials, so the shop always works from the version that was sold. Big assemblies get sub-jobs for their pieces."],
         steps: [
           "Go to Production → Jobs and open a job.",
-          "A planned job is not on the shop floor yet. Press “Release to shop” to send it to the work centers.",
+          "A planned job is not on the shop floor yet. Check the material box at the top (green: all in stock; red: what is short, with links to buy or receive it), then press “Release to shop” to send it to the work centers.",
           "The job page shows estimated and actual cost, the margin, the steps, the materials to pick, the files, the history, scrap and quality.",
           "Drop the drawings or 3D model on the job if they are not on the part: the operator sees them at the machine.",
         ],
@@ -138,7 +157,7 @@ export const MANUAL = {
         text: ["On the shop floor each operator chooses their work center and sees the next work in order. The operator screen is made for a tablet at the machine: big buttons, the drawing in the middle."],
         steps: [
           "Go to Production → Shop floor and choose your work center, then the job.",
-          "First step of a job: press “Pick” (Prélever) and pick the material. The timer cannot start until the material is picked.",
+          "First step of a job: press “Pick” and pick the material. The timer cannot start until the material is picked, and material can only be picked from stock: if it says “Not in stock”, receive or buy it first.",
           "Choose Setup, Labor or Machine and press the big green button to start the timer. You can run jobs at several work centers at the same time.",
           "Count good parts with the + button; record scrap or rework with their buttons and a reason. “Label” prints a part label.",
           "When the step is done, open “Complete” (Terminer), check the quantities and press “Close operation”. The next step becomes ready.",
@@ -202,7 +221,7 @@ export const MANUAL = {
         shot: "15-shipping",
         text: ["When the last job of an order is complete, the order moves to “Ready to ship” and appears under Supply → Shipping."],
         steps: [
-          "Open the order and press “Ship”. Enter the quantities shipped (a partial delivery is allowed) and a note.",
+          "Open the order and press “Ship”. Enter the quantities shipped (a partial delivery is allowed) and a note. Only parts that were made can ship: the “Ship” button stays off until a job is finished.",
           "Print the packing slip.",
           "When everything is shipped the order shows “Shipped”. Press “Close order” when it is finished.",
           "“More” → “Cancel order” is possible only when nothing has shipped and no job is in progress.",
@@ -258,6 +277,25 @@ export const MANUAL = {
           "Utilisez la recherche (touche « / ») pour retrouver un client, une pièce, un devis, une commande ou un OF par numéro ou par nom.",
           "Une barre rouge dans « Charge atelier » signale du travail en retard sur ce poste. Cliquez sur « Ouvrir le planning » pour le voir.",
         ],
+      },
+      {
+        title: "Comment les modules s'enchaînent",
+        text: ["Chaque module vérifie le précédent : l'atelier ne peut pas sauter d'étape. Voici la chaîne de la commande du client jusqu'au camion, et ce qui bloque chaque étape tant que la précédente n'est pas faite."],
+        flow: [
+          ["Devis → commande", "Un devis gagné devient une commande client, et chaque ligne reçoit son OF, avec les opérations et les matières de la pièce."],
+          ["Commande → OF", "La commande montre chaque OF, combien de pièces sont fabriquées, et « matière manquante » quand le stock n'y est pas. Cliquez sur l'OF pour le voir."],
+          ["OF → matière", "La page de l'OF liste chaque matière : besoin, en stock, en commande et manquant, avec des liens vers le plan d'achat et la réception de stock."],
+          ["Achats → stock", "Le plan d'achat liste ce dont les OF ont besoin et qui n'est pas en stock. Commandez-le, puis appuyez sur « Réceptionner » à l'arrivée : le stock augmente."],
+          ["Stock → atelier", "La matière ne se prélève que depuis le stock. La première étape ne peut pas démarrer tant que toute sa matière n'est pas prélevée."],
+          ["Atelier → OF", "Chaque étape est clôturée à l'atelier avec ses pièces bonnes et son rebut. L'OF n'est terminé que quand toutes les étapes sont faites."],
+          ["OF → expédition", "Seules les pièces bonnes des OF terminés peuvent être expédiées. Le bouton « Expédier » reste grisé tant que rien n'est fabriqué."],
+        ],
+        steps: [
+          "Avant de lancer un OF, regardez son encadré matière : vert, tout est en stock ; rouge, il liste ce qui manque.",
+          "Matière manquante : appuyez sur « Plan d'achat » pour la commander, ou « Réceptionner du stock » si elle est arrivée.",
+          "Si des pièces partent au rebut, la commande ne peut pas être expédiée en entier : fabriquez les pièces manquantes sur un nouvel OF pour cette ligne.",
+        ],
+        tip: "Un OF peut être lancé alors que la matière est encore en commande ; l'encadré rouge reste sur l'OF et la commande jusqu'à l'arrivée du stock.",
       },
       {
         title: "Postes de travail : vos machines et établis",
@@ -344,7 +382,7 @@ export const MANUAL = {
         text: ["Un OF fabrique une pièce en une quantité. Il copie la gamme et les matières de la pièce : l'atelier travaille toujours sur la version vendue. Les grands ensembles ont des sous-OF pour leurs composants."],
         steps: [
           "Allez dans Production → OF et ouvrez un OF.",
-          "Un OF planifié n'est pas encore à l'atelier. Appuyez sur « Lancer en atelier » pour l'envoyer aux postes.",
+          "Un OF planifié n'est pas encore à l'atelier. Vérifiez l'encadré matière en haut (vert : tout est en stock ; rouge : ce qui manque, avec des liens pour l'acheter ou le réceptionner), puis appuyez sur « Lancer en atelier » pour l'envoyer aux postes.",
           "La page de l'OF montre le coût estimé et réel, la marge, les étapes, la matière à prélever, les fichiers, l'historique, le rebut et la qualité.",
           "Déposez les plans ou le modèle 3D sur l'OF s'ils ne sont pas sur la pièce : l'opérateur les voit à la machine.",
         ],
@@ -355,7 +393,7 @@ export const MANUAL = {
         text: ["À l'atelier, chaque opérateur choisit son poste et voit le travail suivant dans l'ordre. L'écran opérateur est fait pour une tablette à la machine : grands boutons, plan au milieu."],
         steps: [
           "Allez dans Production → Atelier, choisissez votre poste, puis l'OF.",
-          "Première étape d'un OF : appuyez sur « Prélever » et prélevez la matière. Le chrono ne peut pas démarrer tant que la matière n'est pas prélevée.",
+          "Première étape d'un OF : appuyez sur « Prélever » et prélevez la matière. Le chrono ne peut pas démarrer tant que la matière n'est pas prélevée, et la matière ne se prélève que depuis le stock : si l'écran indique « Pas en stock », réceptionnez-la ou achetez-la d'abord.",
           "Choisissez Réglage, Main-d'œuvre ou Machine et appuyez sur le grand bouton vert pour lancer le chrono. Vous pouvez faire tourner des OF sur plusieurs postes en même temps.",
           "Comptez les pièces bonnes avec le bouton + ; enregistrez le rebut ou la retouche avec leurs boutons et un motif. « Étiquette » imprime une étiquette de pièce.",
           "Quand l'étape est finie, ouvrez « Terminer », vérifiez les quantités et appuyez sur « Clôturer l'opération ». L'étape suivante devient prête.",
@@ -419,7 +457,7 @@ export const MANUAL = {
         shot: "15-shipping",
         text: ["Quand le dernier OF d'une commande est terminé, la commande passe à « Prête à expédier » et apparaît dans Achats et stock → Expédition."],
         steps: [
-          "Ouvrez la commande et appuyez sur « Expédier ». Saisissez les quantités expédiées (une livraison partielle est possible) et une note.",
+          "Ouvrez la commande et appuyez sur « Expédier ». Saisissez les quantités expédiées (une livraison partielle est possible) et une note. Seules les pièces fabriquées peuvent être expédiées : le bouton « Expédier » reste grisé tant qu'aucun OF n'est terminé.",
           "Imprimez le bon de livraison.",
           "Quand tout est expédié, la commande indique « Expédiée ». Appuyez sur « Clôturer » quand elle est terminée.",
           "« Plus » → « Annuler la commande » n'est possible que si rien n'a été expédié et qu'aucun OF n'est en cours.",

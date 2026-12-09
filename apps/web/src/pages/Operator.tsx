@@ -777,6 +777,10 @@ function PickCard({ m, onPick, busy }: { m: OpView["materials"][number]; onPick:
   const [remnant, setRemnant] = useState(false);
   useEffect(() => setQty(String(left || "")), [left]);
   const done = m.quantityIssued >= m.quantityRequired;
+  // Catalogue materials are picked from stock only; free-text materials are not stock items.
+  const stocked = !!m.itemId;
+  const onHand = Math.round(m.lots.reduce((a, l) => a + l.quantity, 0) * 10000) / 10000;
+  const tooMuch = stocked && Number(qty) > onHand + 1e-9;
   return (
     <section className="rounded-2xl bg-panel p-4 shadow-[0_2px_10px_rgba(23,34,48,0.07)]">
       <div className="flex items-start justify-between gap-3">
@@ -821,13 +825,20 @@ function PickCard({ m, onPick, busy }: { m: OpView["materials"][number]; onPick:
                     </div>
                   ))
                 ) : (
-                  <div className="flex items-center justify-between rounded-xl bg-panel-2 px-3 py-3 ring-1 ring-line">
-                    <span className="text-lg">{tr("No stock recorded")}</span>
-                    <span className="text-sm text-muted">{tr("Picks are logged as untracked")}</span>
-                  </div>
+                  stocked ? (
+                    <div className="flex items-center justify-between rounded-xl bg-bad/10 px-3 py-3 ring-1 ring-bad/40">
+                      <span className="text-lg font-medium text-bad">{tr("Not in stock")}</span>
+                      <span className="text-sm text-muted">{tr("It cannot be picked yet")}</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between rounded-xl bg-panel-2 px-3 py-3 ring-1 ring-line">
+                      <span className="text-lg">{tr("Not a stock item")}</span>
+                      <span className="text-sm text-muted">{tr("Picks are recorded without stock")}</span>
+                    </div>
+                  )
                 )}
                 <p className="flex items-center justify-between px-2 pt-1 text-xs text-muted">
-                  <span>{m.lots.length ? tr("Picking takes the oldest lot first.") : tr("Receive this material under Inventory to track it.")}</span>
+                  <span>{m.lots.length ? tr("Picking takes the oldest lot first.") : stocked ? tr("Receive it under Inventory, or buy it under Purchasing, then pick.") : tr("Give it a part number to track its stock.")}</span>
                   {m.itemId && m.quantityIssued > 0 && (
                     <button type="button" onClick={() => setRemnant(true)} className="flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[13px] font-medium text-accent hover:bg-accent hover:text-white" title={tr("Put an off-cut back on the shelf")}>
                       <Scissors className="h-3.5 w-3.5" /> {tr("Save remnant")}
@@ -850,8 +861,9 @@ function PickCard({ m, onPick, busy }: { m: OpView["materials"][number]; onPick:
               aria-label={tr("Quantity of {name}", { name: m.description })}
               className="num h-14 w-28 rounded-xl bg-panel text-center text-2xl outline-none ring-2 ring-[#2f6fe4]"
             />
-            <Button variant="primary" className="h-14 px-5 text-base" disabled={busy || !(Number(qty) > 0)} onClick={() => onPick(Number(qty))}>{tr("Pick")}</Button>
+            <Button variant="primary" className="h-14 px-5 text-base" disabled={busy || !(Number(qty) > 0) || tooMuch} onClick={() => onPick(Number(qty))}>{tr("Pick")}</Button>
           </div>
+          {tooMuch && <p className="mt-2 text-right text-sm text-bad">{tr("Only {n} in stock", { n: num(onHand, 4) })}</p>}
         </>
       ) : (
         <div className="mt-1 text-sm text-muted">{tr("Outside service, handled by purchasing")}</div>

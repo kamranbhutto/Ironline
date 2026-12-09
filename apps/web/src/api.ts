@@ -210,7 +210,10 @@ export interface SalesOrderDetail extends SalesOrderSummary {
     unitPrice: number;
     dueDate: string | null;
     quantityShipped: number;
-    jobs: { id: string; number: string; status: string; quantity: number; quantityCompleted: number }[];
+    /** Good parts from finished jobs, and what of it is not shipped yet. */
+    made: number;
+    readyToShip: number;
+    jobs: { id: string; number: string; status: string; quantity: number; quantityCompleted: number; materialShort: number }[];
   }[];
 }
 export interface JobSummary {
@@ -273,7 +276,7 @@ export interface JobDetail extends Omit<JobSummary, "operationsDone" | "operatio
     quantityGood: number;
     quantityScrap: number;
   }[];
-  materials: { id: string; kind: string; description: string; quantityRequired: number; unitCost: number; estimatedCost: number; quantityIssued: number }[];
+  materials: { id: string; kind: string; itemId: string | null; description: string; quantityRequired: number; unitCost: number; estimatedCost: number; quantityIssued: number; onHand: number | null; onOrder: number | null; uom: string | null }[];
 }
 export interface Dashboard {
   openQuotes: number;

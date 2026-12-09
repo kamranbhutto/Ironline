@@ -32,6 +32,8 @@ describe("assemblies with pieces made in house", () => {
     const order = await call("POST", `/quotes/${quote.body.id}/convert`, {});
     const so = await call("GET", `/sales-orders/${order.body.id}`);
     const jobId = so.body.lines[0].jobs[0].id;
+    // Pieces its own piece jobs make are not "material short" on the order.
+    expect(so.body.lines[0].jobs[0].materialShort).toBe(0);
 
     let job = (await call("GET", `/jobs/${jobId}`)).body;
     expect(job.children.map((c: { number: string }) => c.number)).toEqual([`${job.number}-1`, `${job.number}-2`]);

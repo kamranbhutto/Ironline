@@ -38,7 +38,8 @@ function page(lang) {
 <section class="chapter">
   <h2><span class="n">${i + 1}</span>${esc(s.title)}</h2>
   ${s.text.map((p) => `<p>${rich(p)}</p>`).join("")}
-  <figure><img src="${shot(s.shot)}" alt=""></figure>
+  ${s.shot ? `<figure><img src="${shot(s.shot)}" alt=""></figure>` : ""}
+  ${s.flow ? `<ol class="flow">${s.flow.map((f) => `<li><b>${esc(f[0])}</b><span>${rich(f[1])}</span></li>`).join("")}</ol>` : ""}
   <h3>${esc(m.step)}</h3>
   <ol>${s.steps.map((x) => `<li>${rich(x)}</li>`).join("")}</ol>
   ${s.tip ? `<aside><b>${esc(m.tip)}</b> ${rich(s.tip)}</aside>` : ""}
@@ -73,6 +74,9 @@ function page(lang) {
   figure img { width: 100%; max-height: 120mm; object-fit: contain; object-position: top left; border: 1px solid var(--line); border-radius: 2mm; }
   ol { margin: 0; padding-left: 6mm; }
   ol li { margin: 0 0 1.6mm; padding-left: 1mm; }
+  ol.flow { list-style: none; padding: 0; margin: 3mm 0; counter-reset: f; }
+  ol.flow li { display: grid; grid-template-columns: 42mm 1fr; gap: 4mm; padding: 2.2mm 0; border-bottom: 1px solid var(--line); break-inside: avoid; }
+  ol.flow li b { color: var(--accent); }
   aside { margin-top: 3mm; background: var(--soft); border-left: 3px solid var(--accent); padding: 2.5mm 3.5mm; border-radius: 1.5mm; }
   .glossary { page-break-before: always; }
   table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }

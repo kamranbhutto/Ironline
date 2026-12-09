@@ -42,9 +42,11 @@ adapts.
     as compliant with any customer or industry form standard.
 17. **Title-block tolerances** (X ±0.5, X.X ±0.25, X.XX ±0.1, X.XXX ±0.005, angles ±0.5) are
     fixed defaults for now; a per-shop setting comes later.
-18. **Picking never blocks the floor.** Picks take the oldest lots of the item first; any
-    amount beyond the stock on hand (or for a free-text material) is recorded as an
-    untracked pick. Lots never go below zero.
+18. **Material is picked from stock only** (changed after client testing, see #50). Picks take
+    the oldest lots of the item first, and only for a released job. A catalogue material
+    cannot be picked beyond the stock on hand: receive or buy it first. A free-text material
+    (no part number) is not a stock item and is recorded as an untracked pick. Lots never go
+    below zero. Untracked picks made before this change stay in the history.
 19. **Returns go back where they came from:** into the lots that job line drew from, newest
     first; anything left is an untracked return that does not add stock.
 20. **Remnants** come off the job's picked quantity and become a new lot that keeps the
@@ -134,3 +136,17 @@ adapts.
     Server messages are sent as English templates with their values and shown in the reader's
     language. Numbers and dates follow the language (1 234,50 in French); the currency stays the
     shop's currency.
+50. **The sections check each other** (client feedback, Dec 2026: "how can I ship something
+    that I don't have the material to produce").
+    - Shipping: a line can ship only the good parts its finished jobs made, minus what has
+      already shipped. The Ship button is off until something is made.
+    - Jobs: "complete" needs every step finished on the shop floor; the good parts of the last
+      step are what was made. There is no "complete with steps still open" any more.
+    - Material: the first step cannot start until the material is picked (#18), and it can only
+      be picked from stock. The job page shows what is short, what is on order, and links to the
+      buying plan and to receiving stock; the order line shows "material short" on its job.
+    - Releasing a job with material short is allowed (the material may arrive before the work
+      reaches it); the warning stays on the job and the order until the stock is there.
+    - Parts made short (scrap) leave the line not fully shippable; making the rest needs a new
+      job for that line (not automatic yet).
+
