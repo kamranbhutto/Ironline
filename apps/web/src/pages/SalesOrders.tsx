@@ -312,6 +312,12 @@ function OrderLine({ l, onMakeJob, busy }: { l: SalesOrderDetail["lines"][number
         )}
         <span className="num ml-auto text-xs text-muted">{tr("{n} shipped", { n: num(l.quantityShipped, 4) })}</span>
       </div>
+      {l.jobs.length > 0 && l.missing > 0 && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-line bg-warn-soft px-3 py-2.5 text-sm">
+          <span className="text-ink">{trn(l.missing, "{n} part is missing: the finished jobs made fewer good parts than ordered (scrap).", "{n} parts are missing: the finished jobs made fewer good parts than ordered (scrap).")}</span>
+          <Button variant="primary" onClick={onMakeJob} disabled={busy}>{trn(l.missing, "Make the {n} missing part", "Make the {n} missing parts")}</Button>
+        </div>
+      )}
     </div>
   );
 }

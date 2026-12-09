@@ -127,7 +127,7 @@ export async function cascadeStatus(tx: Tx, ctx: Ctx, parentId: string, to: "rel
       await cascadeStatus(tx, ctx, k.id, to);
       if (to === "planned") await tx.update(jobOperations).set({ status: "pending" }).where(and(eq(jobOperations.jobId, k.id), eq(jobOperations.status, "ready")));
     }
-    await tx.update(jobs).set({ status: to, updatedAt: new Date() }).where(eq(jobs.id, k.id));
+    await tx.update(jobs).set({ status: to, ...(to === "released" ? { releasedAt: new Date() } : to === "planned" ? { releasedAt: null } : {}), updatedAt: new Date() }).where(eq(jobs.id, k.id));
     await logEvent(tx, ctx, "job", k.id, "status", { from: k.status, to, withJob: true });
   }
 }

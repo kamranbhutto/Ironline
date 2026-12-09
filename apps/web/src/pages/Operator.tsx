@@ -77,6 +77,9 @@ type OpView = {
     quantityRequired: number;
     quantityIssued: number;
     lots: { id: string; lotNumber: string; location: string; dimensions: string | null; quantity: number; remnant: boolean }[];
+    /** Stock kept for jobs released earlier (they get it first). */
+    reserved: number;
+    reservedFor: string | null;
   }[];
   route: { id: string; sequence: number; status: string; workCenterCode: string | null; description: string | null }[];
 };
@@ -780,7 +783,8 @@ function PickCard({ m, onPick, busy }: { m: OpView["materials"][number]; onPick:
   // Catalogue materials are picked from stock only; free-text materials are not stock items.
   const stocked = !!m.itemId;
   const onHand = Math.round(m.lots.reduce((a, l) => a + l.quantity, 0) * 10000) / 10000;
-  const tooMuch = stocked && Number(qty) > onHand + 1e-9;
+  const free = Math.max(0, Math.round((onHand - m.reserved) * 10000) / 10000);
+  const tooMuch = stocked && Number(qty) > free + 1e-9;
   return (
     <section className="rounded-2xl bg-panel p-4 shadow-[0_2px_10px_rgba(23,34,48,0.07)]">
       <div className="flex items-start justify-between gap-3">
@@ -863,7 +867,11 @@ function PickCard({ m, onPick, busy }: { m: OpView["materials"][number]; onPick:
             />
             <Button variant="primary" className="h-14 px-5 text-base" disabled={busy || !(Number(qty) > 0) || tooMuch} onClick={() => onPick(Number(qty))}>{tr("Pick")}</Button>
           </div>
-          {tooMuch && <p className="mt-2 text-right text-sm text-bad">{tr("Only {n} in stock", { n: num(onHand, 4) })}</p>}
+          {tooMuch && (
+            <p className="mt-2 text-right text-sm text-bad">
+              {m.reserved > 0 && onHand > 0 ? tr("Only {n} free: {kept} is kept for {jobs}, released earlier", { n: num(free, 4), kept: num(Math.min(m.reserved, onHand), 4), jobs: m.reservedFor ?? "" }) : tr("Only {n} in stock", { n: num(onHand, 4) })}
+            </p>
+          )}
         </>
       ) : (
         <div className="mt-1 text-sm text-muted">{tr("Outside service, handled by purchasing")}</div>

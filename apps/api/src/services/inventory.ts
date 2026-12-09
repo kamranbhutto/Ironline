@@ -144,6 +144,37 @@ async function heldByLot(tx: Tx, m: JobMaterial) {
 }
 
 /**
+ * Stock for each stock material of these jobs, and how much of it is kept for other jobs.
+ * Jobs on the floor (released or in progress) are served in the order they were released:
+ * what an earlier job still has to pick is kept for it. A planned job comes after every job on
+ * the floor. `byPiece` marks a material that one of the job's own piece jobs makes.
+ */
+export async function materialAvailability(db: Db | Tx, jobIds: string[]) {
+  if (!jobIds.length) return [];
+  const res = await db.execute<{ id: string; job_id: string; item_id: string; on_hand: number; reserved: number; reserved_for: string | null; by_piece: boolean }>(sql`
+    select m.id, m.job_id, m.item_id,
+      (select coalesce(sum(l.quantity), 0)::float from stock_lots l where l.item_id = m.item_id and l.quantity > 0) as on_hand,
+      coalesce(r.qty, 0)::float as reserved, r.jobs as reserved_for,
+      exists(select 1 from jobs c where c.parent_job_id = j.id and c.item_id = m.item_id and c.status <> 'cancelled') as by_piece
+    from job_materials m
+    join jobs j on j.id = m.job_id
+    left join lateral (
+      select sum(m2.quantity_required - m2.quantity_issued) as qty, string_agg(distinct j2.number, ', ') as jobs
+      from job_materials m2 join jobs j2 on j2.id = m2.job_id
+      where m2.item_id = m.item_id and m2.kind = 'material' and j2.id <> j.id
+        and j2.status in ('released', 'in_progress')
+        and m2.quantity_required - m2.quantity_issued > 0.0000001
+        and (j.status not in ('released', 'in_progress')
+          or (coalesce(j2.released_at, '-infinity'::timestamptz), j2.number) < (coalesce(j.released_at, '-infinity'::timestamptz), j.number))
+    ) r on true
+    where m.job_id in (${sql.join(jobIds.map((id) => sql`${id}`), sql`, `)}) and m.item_id is not null and m.kind = 'material'`);
+  return res.rows.map((r) => ({
+    id: r.id, jobId: r.job_id, itemId: r.item_id, onHand: r4(r.on_hand), reserved: r4(r.reserved),
+    reservedFor: r.reserved_for, byPiece: r.by_piece, free: r4(Math.max(0, r.on_hand - r.reserved)),
+  }));
+}
+
+/**
  * Take `quantity` for a job material: oldest lots of the item first. Refused when the stock on
  * hand is not enough. Returns the cost of what was taken.
  */
@@ -156,11 +187,15 @@ export async function consumeForJob(tx: Tx, ctx: Ctx, m: JobMaterial, quantity: 
       where org_id = ${ctx.orgId} and item_id = ${m.itemId} and quantity > 0
       order by received_at, lot_number for update`);
     const onHand = r4(lots.rows.reduce((a, l) => a + l.quantity, 0));
-    if (onHand + 1e-9 < left) {
+    // What jobs released earlier still have to pick is kept for them.
+    const [avail] = (await materialAvailability(tx, [m.jobId])).filter((x) => x.id === m.id);
+    const reserved = avail?.reserved ?? 0;
+    const free = r4(Math.max(0, onHand - reserved));
+    if (free + 1e-9 < left) {
       const [it] = await tx.select({ partNumber: items.partNumber, uom: items.uom }).from(items).where(eq(items.id, m.itemId));
-      throw conflict("Only {onHand} {unit} of {part} in stock, {quantity} asked. Receive it under Inventory or buy it under Purchasing first.", {
-        onHand, unit: it?.uom ?? "", part: it?.partNumber ?? m.description, quantity: left,
-      });
+      const p = { onHand, free, reserved, jobs: avail?.reservedFor ?? "", unit: it?.uom ?? "", part: it?.partNumber ?? m.description, quantity: left };
+      if (reserved > 0 && onHand > 0) throw conflict("Only {free} {unit} of {part} free for this job: {reserved} of the {onHand} in stock is kept for jobs released earlier ({jobs}). Receive or buy more first.", p);
+      throw conflict("Only {onHand} {unit} of {part} in stock, {quantity} asked. Receive it under Inventory or buy it under Purchasing first.", p);
     }
     for (const lot of lots.rows) {
       if (left <= 0) break;

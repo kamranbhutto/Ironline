@@ -147,6 +147,18 @@ adapts.
       buying plan and to receiving stock; the order line shows "material short" on its job.
     - Releasing a job with material short is allowed (the material may arrive before the work
       reaches it); the warning stays on the job and the order until the stock is there.
-    - Parts made short (scrap) leave the line not fully shippable; making the rest needs a new
-      job for that line (not automatic yet).
+    - Parts made short (scrap) keep the order "in production" (not "ready to ship"); the line
+      shows the missing quantity and a button that makes a new job for exactly those parts
+      (see #51). What was made can still ship meanwhile.
+51. **Material is reserved in release order.** A job on the floor (released or in progress)
+    keeps what it still has to pick of each stock material. Jobs are served in the order they
+    were released (then by job number); a planned job comes after every job on the floor.
+    A pick is refused when it would take stock kept for a job released earlier; the job page,
+    the order line and the operator screen say how much is kept and for which job. Putting a
+    job back to planned gives up its place. Priority does not change the order yet: to let
+    an urgent job go first, release it first. Jobs released before this change are ordered by
+    their release in the history.
+    - Missing parts: a new job for an order line is allowed only for the parts nobody is
+      making (ordered − made by finished jobs − still to come from open jobs). It copies the
+      line's operations and materials for that quantity.
 

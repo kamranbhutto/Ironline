@@ -213,6 +213,8 @@ export interface SalesOrderDetail extends SalesOrderSummary {
     /** Good parts from finished jobs, and what of it is not shipped yet. */
     made: number;
     readyToShip: number;
+    /** Parts no job is making (scrap on finished jobs). */
+    missing: number;
     jobs: { id: string; number: string; status: string; quantity: number; quantityCompleted: number; materialShort: number }[];
   }[];
 }
@@ -276,7 +278,7 @@ export interface JobDetail extends Omit<JobSummary, "operationsDone" | "operatio
     quantityGood: number;
     quantityScrap: number;
   }[];
-  materials: { id: string; kind: string; itemId: string | null; description: string; quantityRequired: number; unitCost: number; estimatedCost: number; quantityIssued: number; onHand: number | null; onOrder: number | null; uom: string | null }[];
+  materials: { id: string; kind: string; itemId: string | null; description: string; quantityRequired: number; unitCost: number; estimatedCost: number; quantityIssued: number; onHand: number | null; reserved: number; reservedFor: string | null; onOrder: number | null; uom: string | null }[];
 }
 export interface Dashboard {
   openQuotes: number;

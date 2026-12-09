@@ -21,20 +21,21 @@ import {
 import { badRequest, conflict, EDITORS, notFound, requireRole, type Ctx } from "../ctx.ts";
 import { like, logEvent, nextNumber } from "./common.ts";
 import { copyPlanToJob } from "./quality.ts";
+import { materialAvailability } from "./inventory.ts";
 import { cascadeStatus, childrenOf, onJobComplete, openChildren, spawnChildren } from "./subjobs.ts";
-import { refreshOrderForJob } from "./salesOrders.ts";
+import { missingForLine, refreshOrderForJob, refreshOrderStatus } from "./salesOrders.ts";
 
 /**
  * Create a job for one sales-order line. Operations and materials come from the quote
  * line it was sold from (what was priced), or else from the item's routing and BOM.
  */
-export async function createJobForOrderLine(tx: Tx, ctx: Ctx, salesOrderLineId: string) {
+export async function createJobForOrderLine(tx: Tx, ctx: Ctx, salesOrderLineId: string, quantity?: number) {
   const [line] = await tx
     .select()
     .from(salesOrderLines)
     .where(and(eq(salesOrderLines.orgId, ctx.orgId), eq(salesOrderLines.id, salesOrderLineId)));
   if (!line) throw notFound("Sales order line");
-  const q = line.quantity;
+  const q = quantity ?? line.quantity;
 
   let ops: { workCenterId: string | null; description: string | null; setupHours: number; runHoursPerUnit: number; rate: number }[] = [];
   let mats: { kind: string; itemId: string | null; description: string; quantityPer: number; unitCost: number; scrapPct: number; perLot: boolean }[] = [];
@@ -148,11 +149,22 @@ export async function createJobFromOrderLine(db: Db, ctx: Ctx, salesOrderLineId:
   requireRole(ctx, EDITORS);
   return db.transaction(async (tx) => {
     const existing = await tx
-      .select({ number: jobs.number })
+      .select({ number: jobs.number, status: jobs.status, quantity: jobs.quantity, quantityCompleted: jobs.quantityCompleted })
       .from(jobs)
       .where(and(eq(jobs.orgId, ctx.orgId), eq(jobs.salesOrderLineId, salesOrderLineId), sql`${jobs.status} <> 'cancelled'`));
-    if (existing.length) throw conflict("Job {number} already exists for this line", { number: existing[0]!.number });
-    return createJobForOrderLine(tx, ctx, salesOrderLineId);
+    if (!existing.length) return createJobForOrderLine(tx, ctx, salesOrderLineId);
+    // A line that already has jobs gets one more only for the parts still missing (scrap on a
+    // finished job): ordered − made − what open jobs will still make.
+    const [line] = await tx.select({ quantity: salesOrderLines.quantity, salesOrderId: salesOrderLines.salesOrderId }).from(salesOrderLines).where(eq(salesOrderLines.id, salesOrderLineId)).for("update");
+    const missing = missingForLine(line!.quantity, existing);
+    if (missing <= 0) {
+      const open = existing.find((j) => ["planned", "released", "in_progress"].includes(j.status));
+      throw conflict(open ? "Job {number} already exists for this line" : "Every part of this line is made", { number: (open ?? existing[0]!).number });
+    }
+    const job = await createJobForOrderLine(tx, ctx, salesOrderLineId, missing);
+    await logEvent(tx, ctx, "job", job.id, "remake", { quantity: missing });
+    await refreshOrderStatus(tx, ctx, line!.salesOrderId);
+    return job;
   });
 }
 
@@ -219,7 +231,6 @@ export async function getJob(db: Db | Tx, ctx: Ctx, id: string) {
       .select({
         m: jobMaterials,
         // Stock of the material right now, and what is still to arrive on open purchase orders.
-        onHand: sql<number | null>`(select coalesce(sum(l.quantity), 0)::float from stock_lots l where l.item_id = "job_materials"."item_id" and l.quantity > 0)`,
         onOrder: sql<number | null>`(select coalesce(sum(greatest(pl.quantity - pl.quantity_received, 0)), 0)::float from purchase_order_lines pl join purchase_orders p on p.id = pl.purchase_order_id where pl.item_id = "job_materials"."item_id" and p.status in ('draft', 'sent', 'partial'))`,
         uom: items.uom,
       })
@@ -227,7 +238,14 @@ export async function getJob(db: Db | Tx, ctx: Ctx, id: string) {
       .leftJoin(items, eq(items.id, jobMaterials.itemId))
       .where(eq(jobMaterials.jobId, id))
       .orderBy(asc(jobMaterials.sequence))
-      .then((rows) => rows.map((r) => ({ ...r.m, onHand: r.m.itemId ? r.onHand ?? 0 : null, onOrder: r.m.itemId ? r.onOrder ?? 0 : null, uom: r.uom }))),
+      .then(async (rows) => {
+        // Stock, and what of it is kept for jobs released earlier (they get it first).
+        const avail = new Map((await materialAvailability(db, [id])).map((a) => [a.id, a]));
+        return rows.map((r) => {
+          const a = avail.get(r.m.id);
+          return { ...r.m, onHand: a ? a.onHand : r.m.itemId ? 0 : null, reserved: a?.reserved ?? 0, reservedFor: a?.reservedFor ?? null, onOrder: r.m.itemId ? r.onOrder ?? 0 : null, uom: r.uom };
+        });
+      }),
   ]);
   const log = await db
     .select({ id: events.id, action: events.action, data: events.data, createdAt: events.createdAt, userName: users.name })
@@ -312,7 +330,9 @@ export async function setJobStatus(db: Db, ctx: Ctx, id: string, status: JobStat
     if (status === "planned") {
       await tx.update(jobOperations).set({ status: "pending" }).where(and(eq(jobOperations.jobId, id), eq(jobOperations.status, "ready")));
     }
-    await tx.update(jobs).set({ status, ...(completed !== undefined ? { quantityCompleted: completed } : {}), updatedAt: new Date() }).where(eq(jobs.id, id));
+    // The release time sets the job's place in the queue for stock (material reservation).
+    const released = status === "released" && from === "planned" ? { releasedAt: new Date() } : status === "planned" ? { releasedAt: null } : {};
+    await tx.update(jobs).set({ status, ...released, ...(completed !== undefined ? { quantityCompleted: completed } : {}), updatedAt: new Date() }).where(eq(jobs.id, id));
     await logEvent(tx, ctx, "job", id, "status", { from, to: status });
     if (status === "complete") await onJobComplete(tx, ctx, id);
     await refreshOrderForJob(tx, ctx, id);

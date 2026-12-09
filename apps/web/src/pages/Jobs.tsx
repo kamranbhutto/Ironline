@@ -626,7 +626,7 @@ function BomRouting({ j }: { j: JobDetail }) {
                         <Td right>{num(m.quantityRequired, 4)}</Td>
                         <Td right>{num(m.quantityIssued, 4)}</Td>
                         <Td right className={left > 0 && m.kind === "material" && j.status !== "planned" ? "text-warn" : "text-muted"}>{num(left, 4)}</Td>
-                        <Td right className={m.onHand != null && m.kind === "material" && m.onHand + 1e-9 < left ? "font-medium text-bad" : "text-muted"}>{m.onHand == null ? "—" : num(m.onHand, 4)}</Td>
+                        <Td right className={m.onHand != null && m.kind === "material" && m.onHand - m.reserved + 1e-9 < left ? "font-medium text-bad" : "text-muted"}>{m.onHand == null ? "—" : num(m.onHand, 4)}</Td>
                         <Td right>
                           {money(m.quantityIssued * m.unitCost)} <span className="text-muted">/ {money(m.estimatedCost)}</span>
                         </Td>
@@ -655,7 +655,9 @@ function MaterialCheck({ j }: { j: JobDetail }) {
     const toPick = Math.max(0, Math.round((m.quantityRequired - m.quantityIssued) * 10000) / 10000);
     // Pieces made in house by this job's own piece jobs come into stock when those finish.
     const piece = m.itemId ? j.children.find((c) => c.itemId === m.itemId && c.status !== "cancelled") : undefined;
-    const short = m.onHand == null ? 0 : Math.max(0, Math.round((toPick - m.onHand) * 10000) / 10000);
+    // Stock kept for jobs released earlier is not free for this one.
+    const free = m.onHand == null ? 0 : Math.max(0, m.onHand - m.reserved);
+    const short = m.onHand == null ? 0 : Math.max(0, Math.round((toPick - free) * 10000) / 10000);
     return { m, toPick, short, piece };
   });
   const short = rows.filter((r) => r.short > 0 && !r.piece);
@@ -699,6 +701,7 @@ function MaterialCheck({ j }: { j: JobDetail }) {
             <span className="font-medium">{m.description}</span>
             {" · "}
             {tr("needed {need}, in stock {stock}, short {short} {unit}", { need: num(need, 4), stock: num(m.onHand ?? 0, 4), short: num(s, 4), unit: m.uom ?? "" })}
+            {m.reserved > 0 && (m.onHand ?? 0) > 0 ? <span className="text-muted"> · {tr("{n} of the stock is kept for {jobs}, released earlier", { n: num(Math.min(m.reserved, m.onHand ?? 0), 4), jobs: m.reservedFor ?? "" })}</span> : null}
             {m.onOrder ? <span className="text-muted"> · {tr("{n} on order", { n: num(m.onOrder, 4) })}</span> : null}
           </li>
         ))}

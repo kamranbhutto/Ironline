@@ -452,6 +452,8 @@ export const jobs = pgTable(
     dueDate: date("due_date"),
     priority: integer("priority").notNull().default(50),
     status: text("status").notNull().default("planned"),
+    /** When the job went to the shop floor. Jobs released earlier get the stock first (material reservation). */
+    releasedAt: timestamp("released_at", { withTimezone: true }),
     notes: text("notes"),
     estimatedCost: money("estimated_cost").notNull().default(0),
     actualCost: money("actual_cost").notNull().default(0),

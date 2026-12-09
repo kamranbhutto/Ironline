@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db, Tx } from "../db/client.ts";
 import { customers, items, jobMaterials, jobOperations, jobs, laborEntries, salesOrderLines, salesOrders, users, workCenters } from "../db/schema.ts";
 import { badRequest, conflict, HttpError, notFound, type Ctx } from "../ctx.ts";
-import { consumeForJob, lotsForItems, returnFromJob } from "./inventory.ts";
+import { consumeForJob, lotsForItems, materialAvailability, returnFromJob } from "./inventory.ts";
 import { onJobComplete, openChildren } from "./subjobs.ts";
 import { logEvent } from "./common.ts";
 import { refreshOrderForJob } from "./salesOrders.ts";
@@ -181,10 +181,12 @@ export async function operationView(db: Db, ctx: Ctx, opId: string) {
       .orderBy(asc(laborEntries.startedAt)),
     othersRunning: entries.filter((e) => !e.endedAt && e.userId !== ctx.userId).map((e) => e.userName),
     entries,
-    // Each material with the lots it can be picked from (oldest first).
+    // Each material with the lots it can be picked from (oldest first), and how much of the
+    // stock is kept for jobs released earlier.
     materials: await (async () => {
       const lots = await lotsForItems(db, ctx, materials.map((m) => m.itemId).filter((v): v is string => !!v));
-      return materials.map((m) => ({ ...m, lots: m.itemId ? lots.filter((l) => l.itemId === m.itemId) : [] }));
+      const avail = new Map((await materialAvailability(db, materials.length ? [materials[0]!.jobId] : [])).map((a) => [a.id, a]));
+      return materials.map((m) => ({ ...m, lots: m.itemId ? lots.filter((l) => l.itemId === m.itemId) : [], reserved: avail.get(m.id)?.reserved ?? 0, reservedFor: avail.get(m.id)?.reservedFor ?? null }));
     })(),
     route: allOps,
   };

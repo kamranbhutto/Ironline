@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db, Tx } from "../db/client.ts";
-import { customers, events, items, jobs, quotes, salesOrderLines, salesOrders, users } from "../db/schema.ts";
+import { customers, events, items, jobMaterials, jobs, quotes, salesOrderLines, salesOrders, users } from "../db/schema.ts";
+import { materialAvailability } from "./inventory.ts";
 import { badRequest, conflict, EDITORS, notFound, requireRole, today, type Ctx } from "../ctx.ts";
 import { like, logEvent } from "./common.ts";
 
@@ -53,14 +54,21 @@ export async function getSalesOrder(db: Db, ctx: Ctx, id: string) {
     ? await db
         .select({
           id: jobs.id, number: jobs.number, status: jobs.status, salesOrderLineId: jobs.salesOrderLineId, dueDate: jobs.dueDate, quantity: jobs.quantity, quantityCompleted: jobs.quantityCompleted,
-          // Stock materials this job still has to pick and that are not in stock, leaving out pieces its own piece jobs make (same rule as the job page).
-          materialShort: sql<number>`(select count(*)::int from job_materials m where m.job_id = "jobs"."id" and m.kind = 'material' and m.item_id is not null
-            and not exists (select 1 from jobs c where c.parent_job_id = "jobs"."id" and c.item_id = m.item_id and c.status <> 'cancelled')
-            and m.quantity_required - m.quantity_issued > 0.0000001 + coalesce((select sum(l.quantity) from stock_lots l where l.item_id = m.item_id and l.quantity > 0), 0))`,
         })
         .from(jobs)
         .where(inArray(jobs.salesOrderLineId, lines.map((l) => l.id)))
     : [];
+  // Per open job: stock materials it cannot get (not in stock, or kept for jobs released earlier),
+  // leaving out pieces its own piece jobs make. Same rule as the job page.
+  const short = new Map<string, number>();
+  const openIds = jobRows.filter((j) => ["planned", "released", "in_progress"].includes(j.status)).map((j) => j.id);
+  if (openIds.length) {
+    const need = await db.select({ id: jobMaterials.id, left: sql<number>`(${jobMaterials.quantityRequired} - ${jobMaterials.quantityIssued})::float` }).from(jobMaterials).where(inArray(jobMaterials.jobId, openIds));
+    const left = new Map(need.map((n) => [n.id, n.left]));
+    for (const a of await materialAvailability(db, openIds)) {
+      if (!a.byPiece && (left.get(a.id) ?? 0) > a.free + 1e-7) short.set(a.jobId, (short.get(a.jobId) ?? 0) + 1);
+    }
+  }
   // The order's own history plus what happened on its jobs, newest first.
   const jobIds = jobRows.map((j) => j.id);
   const log = await db
@@ -81,10 +89,10 @@ export async function getSalesOrder(db: Db, ctx: Ctx, id: string) {
     customerName: row.customerName,
     quoteNumber: row.quoteNumber,
     lines: lines.map((l) => {
-      const mine = jobRows.filter((j) => j.salesOrderLineId === l.id);
+      const mine = jobRows.filter((j) => j.salesOrderLineId === l.id).map((j) => ({ ...j, materialShort: short.get(j.id) ?? 0 }));
       // Made = good parts from finished jobs; only those can ship.
       const made = Math.min(l.quantity, mine.filter((j) => j.status === "complete" || j.status === "closed").reduce((a, j) => a + j.quantityCompleted, 0));
-      return { ...l, jobs: mine, made, readyToShip: Math.max(0, Math.round((made - l.quantityShipped) * 10000) / 10000) };
+      return { ...l, jobs: mine, made, readyToShip: Math.max(0, Math.round((made - l.quantityShipped) * 10000) / 10000), missing: missingForLine(l.quantity, mine) };
     }),
   };
 }
@@ -124,12 +132,14 @@ export async function dashboard(db: Db, ctx: Ctx) {
 export async function refreshOrderStatus(tx: Tx, ctx: Ctx, orderId: string) {
   const [o] = await tx.select({ id: salesOrders.id, status: salesOrders.status }).from(salesOrders).where(and(eq(salesOrders.orgId, ctx.orgId), eq(salesOrders.id, orderId)));
   if (!o || !OPEN.includes(o.status)) return;
-  const lines = await tx.select({ id: salesOrderLines.id }).from(salesOrderLines).where(eq(salesOrderLines.salesOrderId, orderId));
+  const lines = await tx.select({ id: salesOrderLines.id, quantity: salesOrderLines.quantity }).from(salesOrderLines).where(eq(salesOrderLines.salesOrderId, orderId));
   if (!lines.length) return;
-  const js = await tx.select({ lineId: jobs.salesOrderLineId, status: jobs.status }).from(jobs).where(inArray(jobs.salesOrderLineId, lines.map((l) => l.id)));
+  const js = await tx.select({ lineId: jobs.salesOrderLineId, status: jobs.status, quantity: jobs.quantity, quantityCompleted: jobs.quantityCompleted }).from(jobs).where(inArray(jobs.salesOrderLineId, lines.map((l) => l.id)));
+  // Ready to ship: every job finished and every part made (scrap leaves the line short until
+  // the missing parts are made on a new job).
   const ready = lines.every((l) => {
     const mine = js.filter((j) => j.lineId === l.id && j.status !== "cancelled");
-    return mine.length > 0 && mine.every((j) => j.status === "complete" || j.status === "closed");
+    return mine.length > 0 && mine.every((j) => j.status === "complete" || j.status === "closed") && missingForLine(l.quantity, mine) <= 0;
   });
   const next = ready ? "ready" : o.status === "ready" ? "in_production" : o.status;
   if (next === o.status) return;
@@ -145,6 +155,13 @@ export async function refreshOrderForJob(tx: Tx, ctx: Ctx, jobId: string) {
     .innerJoin(salesOrderLines, eq(salesOrderLines.id, jobs.salesOrderLineId))
     .where(and(eq(jobs.orgId, ctx.orgId), eq(jobs.id, jobId)));
   if (row) await refreshOrderStatus(tx, ctx, row.orderId);
+}
+
+/** Parts of a line nobody is making: ordered − made by finished jobs − still to come from open jobs. */
+export function missingForLine(ordered: number, js: { status: string; quantity: number; quantityCompleted: number }[]) {
+  const made = js.filter((j) => j.status === "complete" || j.status === "closed").reduce((a, j) => a + j.quantityCompleted, 0);
+  const coming = js.filter((j) => ["planned", "released", "in_progress"].includes(j.status)).reduce((a, j) => a + j.quantity, 0);
+  return Math.max(0, Math.round((ordered - made - coming) * 10000) / 10000);
 }
 
 /** Good parts made per order line: what its finished jobs (complete or closed) produced. */
