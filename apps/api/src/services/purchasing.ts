@@ -121,7 +121,7 @@ export async function setItemVendors(db: Db, ctx: Ctx, itemId: string, input: z.
 // ── Plan ────────────────────────────────────────────────────────────────────
 
 /** Open purchase order lines still to arrive, with their PO, for the given items. */
-async function incomingRows(db: Db | Tx, ctx: Ctx, itemIds?: string[]) {
+export async function incomingRows(db: Db | Tx, ctx: Ctx, itemIds?: string[]) {
   const rows = await db
     .select({
       itemId: purchaseOrderLines.itemId,

@@ -95,7 +95,7 @@ if (existing) {
     ],
   });
   await changeQuoteStatus(db, ctx, q1.id, "send");
-  await convertQuote(db, ctx, q1.id, { customerPo: "NW-55102", lineIds: [], createJobs: true });
+  await convertQuote(db, ctx, q1.id, { customerPo: "NW-55102", lineIds: [], createJobs: true, dueMode: "quoted" });
 
   const q2 = await createQuote(db, ctx, {
     customerId: lakeside.c.id,

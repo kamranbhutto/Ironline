@@ -20,6 +20,7 @@ import * as crm from "./services/customers.ts";
 import * as inv from "./services/items.ts";
 import * as jobsSvc from "./services/jobs.ts";
 import * as quotesSvc from "./services/quotes.ts";
+import * as promiseSvc from "./services/promise.ts";
 import * as so from "./services/salesOrders.ts";
 import { search } from "./services/search.ts";
 import * as files from "./services/files.ts";
@@ -227,6 +228,10 @@ export function buildApp(db: Db, opts: { logger?: boolean; secureCookies?: boole
   app.put(`${api}/quotes/:id`, async (req) =>
     quotesSvc.updateQuote(db, ctxOf(req), parse(idParam, req.params).id, parse(quoteSchema, req.body)),
   );
+  app.get(`${api}/quotes/:id/promise`, async (req) => {
+    const ids = String((req.query as { lineIds?: string }).lineIds ?? "").split(",").filter(Boolean);
+    return promiseSvc.quotePromise(db, ctxOf(req), parse(idParam, req.params).id, parse(z.array(z.uuid()), ids));
+  });
   const quoteAction = z.object({ id: z.uuid(), action: z.enum(["send", "reopen", "lose", "cancel"]) });
   app.post(`${api}/quotes/:id/:action`, async (req, reply) => {
     const raw = req.params as { action?: string };

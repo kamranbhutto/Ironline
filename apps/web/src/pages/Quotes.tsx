@@ -5,11 +5,12 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { priceLine, type LineCost } from "@ironline/shared";
 import { api, ApiError, qs, type Contact, type Customer, type Item, type ItemDetail, type QuoteDetail, type QuoteSummary, type WorkCenter } from "../api.ts";
 import { Box } from "lucide-react";
+import { PromiseDetail, PromisePanel, usePromise } from "../components/DeliveryPromise.tsx";
 import { FilesPanel, pollWhilePreparing, type FileRow } from "../components/Files.tsx";
 import { RunTimeInput } from "../components/RunTimeInput.tsx";
 import { useThumb } from "../thumbs.ts";
 import { Badge, Button, ButtonLink, Card, cx, DetailTitle, MetricCard, MoreMenu, ErrorNote, Field, InsetField, insetControl, Input, Loading, Modal, PageHeader, PillTabs, recordCard, SearchBox, Select, StageTimeline, Status, TabPanel, Table, Td, R, ListBar, ViewTabs } from "../components/ui.tsx";
-import { date, isPast, money, num } from "../format.ts";
+import { date, isPast, money, num, todayIso } from "../format.ts";
 import { tr, trn, trJsx } from "../i18n/index.ts";
 
 export function QuotesPage() {
@@ -68,7 +69,7 @@ const QUOTE_STAGES = [
   { key: "sent", label: "Sent to customer" },
   { key: "won", label: "Won" },
 ];
-type QuoteTab = "lines" | "files" | "orders";
+type QuoteTab = "lines" | "delivery" | "files" | "orders";
 
 const DEFAULT_TERMS = "Prices in the quoted currency, excluding tax and freight. Delivery lead time starts at receipt of order and approved drawings.";
 
@@ -362,6 +363,7 @@ export function QuoteEditorPage() {
             <PillTabs<QuoteTab>
               tabs={[
                 { key: "lines", label: tr("Lines"), count: lines.length },
+                { key: "delivery", label: tr("Delivery date"), disabled: !id, title: id ? undefined : tr("Save the quote first") },
                 { key: "files", label: tr("Attachments"), count: fileCount, disabled: !id, title: id ? undefined : tr("Save the quote first") },
                 { key: "orders", label: tr("Orders"), count: qd?.salesOrders.length, disabled: !qd?.salesOrders.length, title: qd?.salesOrders.length ? undefined : tr("Appears once the quote is won") },
               ]}
@@ -395,6 +397,12 @@ export function QuoteEditorPage() {
                 </Button>
               )}
             </fieldset>
+          )}
+          {tab === "delivery" && id && (
+            <>
+              {dirty && <p className="mb-3 text-sm text-warn">{tr("Save the quote to recalculate with your changes.")}</p>}
+              <PromisePanel quoteId={id} quotedDays={Number(header.leadTimeDays) || 0} editable={editable} onUse={(n) => (setHeader({ ...header, leadTimeDays: String(n) }), setDirty(true))} />
+            </>
           )}
           {tab === "files" && id && <FilesPanel entity="quote" entityId={id} onCount={setFileCount} height={440} />}
           {tab === "orders" && (
@@ -647,13 +655,18 @@ function ConvertDialog({ open, onClose, quote, beforeConvert }: { open: boolean;
   const qc = useQueryClient();
   const [po, setPo] = useState("");
   const [due, setDue] = useState("");
+  const [mode, setMode] = useState<"calculated" | "quoted" | "manual">("calculated");
+  const [showWhy, setShowWhy] = useState(false);
   const [createJobs, setCreateJobs] = useState(true);
   const [chosen, setChosen] = useState<string[]>([]);
   useEffect(() => setChosen(quote.lines.map((l) => l.id)), [quote.lines]);
+  const promise = usePromise(quote.id, chosen.length === quote.lines.length ? [] : chosen, open && chosen.length > 0);
+  const quotedDate = (() => { const d = new Date(`${todayIso()}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + quote.leadTimeDays); return d.toISOString().slice(0, 10); })();
+  const p = promise.data;
   const convert = useMutation({
     mutationFn: async () => {
       await beforeConvert();
-      return api<{ id: string }>(`/quotes/${quote.id}/convert`, "POST", { customerPo: po || null, dueDate: due || null, createJobs, lineIds: chosen.length === quote.lines.length ? [] : chosen });
+      return api<{ id: string }>(`/quotes/${quote.id}/convert`, "POST", { customerPo: po || null, dueDate: mode === "manual" ? due || null : null, dueMode: mode === "quoted" ? "quoted" : "calculated", createJobs, lineIds: chosen.length === quote.lines.length ? [] : chosen });
     },
     onSuccess: (o) => {
       qc.invalidateQueries();
@@ -661,12 +674,40 @@ function ConvertDialog({ open, onClose, quote, beforeConvert }: { open: boolean;
     },
   });
   return (
-    <Modal open={open} title={tr("Convert to sales order")} onClose={onClose}>
+    <Modal open={open} title={tr("Convert to sales order")} onClose={onClose} wide>
       <form onSubmit={(e) => (e.preventDefault(), convert.mutate())} className="space-y-4">
         <p className="text-sm text-muted">{tr("The quote will be marked won. Prices are copied to the order as quoted.")}</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={tr("Customer PO number")}><Input value={po} onChange={(e) => setPo(e.target.value)} autoFocus /></Field>
-          <Field label={tr("Due date")} hint={tr("Default: today + {n} days", { n: quote.leadTimeDays })}><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+        </div>
+        <div className="space-y-2 rounded-xl bg-panel-2 px-4 py-3 text-sm ring-1 ring-line">
+          <div className="font-medium">{tr("Due date for the customer")}</div>
+          {promise.isLoading && <p className="text-muted">{tr("Checking material and work centers…")}</p>}
+          <label className="flex items-start gap-2">
+            <input type="radio" name="due" checked={mode === "calculated"} onChange={() => setMode("calculated")} className="mt-1" />
+            <span>
+              {p ? tr("Calculated: {date} ({n} days)", { date: date(p.shipDate), n: p.leadDays }) : tr("Calculated from material and work centers")}
+              {p && p.lines.length > 1 && <span className="block text-xs text-muted">{tr("Each line gets its own date; the last one is shown.")}</span>}
+            </span>
+          </label>
+          <label className="flex items-start gap-2">
+            <input type="radio" name="due" checked={mode === "quoted"} onChange={() => setMode("quoted")} className="mt-1" />
+            <span className={p && p.shipDate > quotedDate ? "text-bad" : undefined}>
+              {tr("As quoted: {date} ({n} days)", { date: date(quotedDate), n: quote.leadTimeDays })}
+              {p && p.shipDate > quotedDate && <span className="block text-xs">{tr("Earlier than the shop can make it: talk to the customer first.")}</span>}
+            </span>
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" name="due" checked={mode === "manual"} onChange={() => setMode("manual")} />
+            <span>{tr("Another date")}</span>
+            {mode === "manual" && <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="w-40!" aria-label={tr("Due date")} />}
+          </label>
+          {p && (
+            <button type="button" className="text-accent underline" onClick={() => setShowWhy(!showWhy)}>
+              {showWhy ? tr("Hide the calculation") : tr("Show how it was calculated")}
+            </button>
+          )}
+          {p && showWhy && <PromiseDetail p={p} />}
         </div>
         <div>
           <div className="mb-1 text-xs font-medium text-muted">{tr("Lines to order")}</div>
@@ -686,7 +727,7 @@ function ConvertDialog({ open, onClose, quote, beforeConvert }: { open: boolean;
         <ErrorNote error={convert.error} />
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>{tr("Cancel")}</Button>
-          <Button type="submit" variant="primary" disabled={convert.isPending || !chosen.length}>{tr("Create sales order")}</Button>
+          <Button type="submit" variant="primary" disabled={convert.isPending || !chosen.length || (mode === "manual" && !due)}>{tr("Create sales order")}</Button>
         </div>
       </form>
     </Modal>

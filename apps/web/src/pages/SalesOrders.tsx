@@ -247,6 +247,12 @@ function logText(e: SalesOrderDetail["log"][number]) {
     return d.note ? tr("Shipped {lines} ({note})", { lines, note: String(d.note) }) : tr("Shipped {lines}", { lines });
   }
   if (e.action === "status") return d.auto ? tr("{status} (all jobs finished)", { status: orderStatusText(String(d.to)) }) : tr("Order {from} → {to}", { from: orderStatusText(String(d.from)).toLowerCase(), to: orderStatusText(String(d.to)).toLowerCase() });
+  if (e.action === "delivery_promise") {
+    const toBuy = (d.toBuy as { part: string; quantity: number; arrival: string | null }[] | undefined) ?? [];
+    const how = d.mode === "quoted" ? tr("as quoted") : d.mode === "manual" ? tr("date chosen by hand") : tr("calculated");
+    const base = tr("Due date set ({how}). Shop could ship on {date}.", { how, date: date(String(d.calculated)) });
+    return toBuy.length ? `${base} ${tr("To buy: {list}", { list: toBuy.map((x) => `${num(x.quantity, 4)} ${x.part}${x.arrival ? ` (${date(x.arrival)})` : ""}`).join(", ") })}` : base;
+  }
   if (e.action === "file_added") return tr("Added file {file}", { file: String(d.file) });
   if (e.action === "file_removed") return tr("Removed file {file}", { file: String(d.file) });
   return label(e.action);

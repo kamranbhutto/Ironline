@@ -162,3 +162,30 @@ adapts.
       making (ordered − made by finished jobs − still to come from open jobs). It copies the
       line's operations and materials for that quantity.
 
+52. **A purchase order line is not received before its due date without a note** (client
+    feedback, Dec 2026: a PO with a 30-day lead time was received the day it was made). The
+    receive window shows "not due yet" and asks the receiver to confirm the goods are really
+    here and say why (delivery note number, vendor message). The server refuses otherwise, and
+    the note is kept in the PO history. It is not a hard block because vendors do ship early;
+    a hard block would push people to fake dates. Lines with no due date are not checked.
+53. **Delivery promise (capable to promise).** Every quote has a "Delivery date" tab, and the
+    Win dialog uses it: when could the order ship if won today?
+    - Content: what the job would contain, the same way the job is built: the quote line's
+      steps and materials, else the part's routing and bill of materials. Pieces made in house
+      are planned as their own jobs before the assembly.
+    - Material: the new order comes after every open job (planned ones too). Free stock = on
+      hand − what open jobs still have to pick; then open purchase orders by due date; what is
+      still missing is bought today from the main vendor and arrives after its lead time
+      (at least the vendor's minimum order). Lines of one quote share the same stock.
+    - Shop: each step waits for its work center's current queue (hours left on open jobs ÷
+      hours a day), Monday to Friday, steps in order, lines of one quote one after another.
+      Outside work centers are not planned by capacity. Holidays and shifts are not modelled.
+    - One working day is kept at the end to inspect and pack.
+    - What could not be checked is listed, never guessed: a material with no vendor lead time,
+      free-text materials, lines with no steps. The date can then be too early.
+    - On Win the user chooses: the calculated date (each line its own), the quoted lead time
+      (shown in red when earlier than the shop can do), or another date. The calculation is
+      kept in the order's log with what must be bought. The quote's lead time is not changed
+      silently: "Use N days on the quote" does it on purpose.
+    - It is a promise, not a reservation: two quotes calculated the same day both see the same
+      free stock and queues until one is won and its jobs exist.

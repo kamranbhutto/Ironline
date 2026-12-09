@@ -152,6 +152,11 @@ export const convertQuoteSchema = z.object({
   /** Quote line ids to put on the order; empty means every line. */
   lineIds: z.array(id).default([]),
   dueDate: z.iso.date().optional().nullable(),
+  /**
+   * With no due date: "calculated" gives each line the date the shop can really ship it (material
+   * lead times + work center queues); "quoted" uses today + the quote's lead time.
+   */
+  dueMode: z.enum(["calculated", "quoted"]).default("calculated"),
   /** Also create a job for every order line. */
   createJobs: z.boolean().default(true),
 });
