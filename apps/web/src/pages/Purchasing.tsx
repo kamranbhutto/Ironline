@@ -58,6 +58,7 @@ type PoDetail = {
   vendor: { id: string; name: string; email: string | null; phone: string | null; address: Record<string, string | null>; paymentTermsDays: number };
   lines: { id: string; itemId: string | null; partNumber: string | null; uom: string | null; description: string; quantity: number; unitCost: number; dueDate: string | null; quantityReceived: number }[];
   receipts: { id: string; line_id: string; lot_number: string; quantity: number; location: string; created_at: string; user_name: string | null }[];
+  history: { kind: "early" | "closed_short"; note: string; notDelivered: { description: string; quantity: number }[]; createdAt: string; userName: string | null }[];
 };
 type Basket = Record<string, { vendor: Seller; lines: { row: PlanRow; quantity: number }[] }>;
 
@@ -643,7 +644,7 @@ export function PurchaseOrderPage() {
   if (!isNew && !d) return po.error ? <ErrorNote error={po.error} /> : <Loading />;
   const total = editing ? lines.reduce((a, l) => a + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0), 0) : d!.total;
   const received = d ? d.lines.reduce((a, l) => a + Math.min(l.quantityReceived, l.quantity), 0) / Math.max(1e-9, d.lines.reduce((a, l) => a + l.quantity, 0)) : 0;
-  const nextDue = d?.lines.filter((l) => l.quantityReceived < l.quantity && l.dueDate).map((l) => l.dueDate!).sort()[0];
+  const nextDue = (["draft", "sent", "partial"].includes(d?.status ?? "") ? d!.lines : []).filter((l) => l.quantityReceived < l.quantity && l.dueDate).map((l) => l.dueDate!).sort()[0];
   const setLine = (i: number, k: keyof LineForm, v: string) =>
     setLines(
       lines.map((l, j) => {
@@ -838,6 +839,21 @@ export function PurchaseOrderPage() {
                     })}
                   </Table>
                 </>
+              )}
+              {d!.history.length > 0 && (
+                <ul className="mt-4 space-y-2 text-sm">
+                  {d!.history.map((n, i) => (
+                    <li key={i} className="rounded-lg bg-warn-soft px-3 py-2 ring-1 ring-warn/30">
+                      <span className="font-medium">{n.kind === "early" ? tr("Received early") : tr("Closed short")}</span>
+                      {n.note && <>: {n.note}</>}
+                      {n.notDelivered.length > 0 && <span className="text-muted"> ({n.notDelivered.map((x) => tr("{part}: {n} not delivered", { part: x.description, n: q4(x.quantity) })).join(", ")})</span>}
+                      <div className="text-xs text-muted">
+                        {new Date(n.createdAt).toLocaleString(locale())}
+                        {n.userName && ` · ${n.userName}`}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               )}
             </>
           )}

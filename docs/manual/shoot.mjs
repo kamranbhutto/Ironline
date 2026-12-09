@@ -42,6 +42,7 @@ const ids = {
   part: id("items", "part_number", "DMW-1040"),
   customer: id("customers", "name", "Northwind Robotics"),
   quote: id("quotes", "number", "Q-00003"),
+  quote2: id("quotes", "number", "Q-00002"),
   order: id("sales_orders", "number", "SO-00001"),
   job: id("jobs", "number", "J-00008"),
   po: one(`select id from purchase_orders where org_id = '${org}' order by number limit 1`),
@@ -118,9 +119,13 @@ await step("quotes", async () => {
   await shot("11-quotes");
   await go(`/quotes/${ids.quote}`);
   await shot("12-quote", { full: true });
+  // A quote with bought components, in a taller window so the whole calculation shows.
+  await page.setViewportSize({ width: 1440, height: 1500 });
+  await go(`/quotes/${ids.quote2}`);
   await page.getByText(T("Delivery date"), { exact: true }).click();
   await page.waitForTimeout(1500);
-  await shot("12b-quote-delivery", { full: true });
+  await shot("12b-quote-delivery");
+  await page.setViewportSize({ width: 1440, height: 900 });
 });
 await step("orders", async () => {
   await go("/sales-orders");

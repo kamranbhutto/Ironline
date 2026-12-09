@@ -250,7 +250,7 @@ function logText(e: SalesOrderDetail["log"][number]) {
   if (e.action === "delivery_promise") {
     const toBuy = (d.toBuy as { part: string; quantity: number; arrival: string | null }[] | undefined) ?? [];
     const how = d.mode === "quoted" ? tr("as quoted") : d.mode === "manual" ? tr("date chosen by hand") : tr("calculated");
-    const base = tr("Due date set ({how}). Shop could ship on {date}.", { how, date: date(String(d.calculated)) });
+    const base = d.calculated ? tr("Due date set ({how}). Shop could ship on {date}.", { how, date: date(String(d.calculated)) }) : tr("Due date set ({how}). The delivery date could not be calculated.", { how });
     return toBuy.length ? `${base} ${tr("To buy: {list}", { list: toBuy.map((x) => `${num(x.quantity, 4)} ${x.part}${x.arrival ? ` (${date(x.arrival)})` : ""}`).join(", ") })}` : base;
   }
   if (e.action === "file_added") return tr("Added file {file}", { file: String(d.file) });

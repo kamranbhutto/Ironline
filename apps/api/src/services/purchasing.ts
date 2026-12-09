@@ -6,7 +6,7 @@ import { addDaysIso, planItem, type PlanEvent } from "@ironline/shared";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db, Tx } from "../db/client.ts";
-import { items, itemVendors, purchaseOrderLines, purchaseOrders, stockLots, users, vendors } from "../db/schema.ts";
+import { events, items, itemVendors, purchaseOrderLines, purchaseOrders, stockLots, users, vendors } from "../db/schema.ts";
 import { badRequest, conflict, EDITORS, notFound, requireRole, today, type Ctx } from "../ctx.ts";
 import { assertOwned, logEvent, nextNumber } from "./common.ts";
 import { demandRows, receiveStock } from "./inventory.ts";
@@ -308,7 +308,7 @@ export async function listOrders(db: Db, ctx: Ctx, opts: { status?: string; vend
       total: purchaseOrders.total,
       createdAt: purchaseOrders.createdAt,
       lines: sql<number>`(select count(*)::int from purchase_order_lines l where l.purchase_order_id = ${purchaseOrders.id})`,
-      dueDate: sql<string | null>`(select min(l.due_date)::text from purchase_order_lines l where l.purchase_order_id = ${purchaseOrders.id} and l.quantity_received < l.quantity)`,
+      dueDate: sql<string | null>`(select min(l.due_date)::text from purchase_order_lines l where l.purchase_order_id = ${purchaseOrders.id} and l.quantity_received < l.quantity and ${purchaseOrders.status} in ('draft', 'sent', 'partial'))`,
       receivedPct: sql<number>`(select coalesce(round(100 * sum(least(l.quantity_received, l.quantity)) / nullif(sum(l.quantity), 0)), 0)::int from purchase_order_lines l where l.purchase_order_id = ${purchaseOrders.id})`,
     })
     .from(purchaseOrders)
@@ -337,7 +337,18 @@ export async function getOrder(db: Db | Tx, ctx: Ctx, id: string) {
     from stock_transactions t join stock_lots l on l.id = t.lot_id join stock_locations loc on loc.id = l.location_id left join users u on u.id = t.user_id
     where t.org_id = ${ctx.orgId} and t.source_type = 'purchase_order' and t.source_id in (select id from purchase_order_lines where purchase_order_id = ${id})
     order by t.created_at`);
-  return { ...po.po, vendor: po.vendor, createdByName: po.createdByName, lines, receipts: receipts.rows };
+  // Notes people wrote: early arrivals and orders closed short.
+  const history = (
+    await db
+      .select({ action: events.action, data: events.data, createdAt: events.createdAt, userName: users.name })
+      .from(events)
+      .leftJoin(users, eq(users.id, events.userId))
+      .where(and(eq(events.orgId, ctx.orgId), eq(events.entity, "purchase_order"), eq(events.entityId, id), inArray(events.action, ["received", "closed_short"])))
+      .orderBy(asc(events.createdAt))
+  )
+    .filter((e) => e.action === "closed_short" || e.data.early)
+    .map((e) => ({ kind: e.action === "closed_short" ? ("closed_short" as const) : ("early" as const), note: String((e.action === "closed_short" ? e.data.note : e.data.early) ?? ""), notDelivered: (e.data.notDelivered as { description: string; quantity: number }[] | undefined) ?? [], createdAt: e.createdAt, userName: e.userName }));
+  return { ...po.po, vendor: po.vendor, createdByName: po.createdByName, lines, receipts: receipts.rows, history };
 }
 
 export const statusSchema = z.object({

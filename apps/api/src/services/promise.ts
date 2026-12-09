@@ -51,7 +51,10 @@ async function buildPlan(db: Db | Tx, ctx: Ctx, key: string, label: string, qty:
       continue;
     }
     const made = m.type === "manufactured";
-    const quantity = m.perLot ? m.quantityPer : r4(m.quantityPer * qty * (m.kind === "material" && !made ? 1 + m.scrapPct / 100 : 1));
+    // Same as the job will get: the order line's own job adds scrap to every material
+    // (createJobForOrderLine); piece jobs add none to the pieces they use (buildFromItem).
+    const scrap = m.kind === "material" && (depth === 0 || !made) ? 1 + m.scrapPct / 100 : 1;
+    const quantity = m.perLot ? m.quantityPer : r4(m.quantityPer * qty * scrap);
     if (made && depth < MAX_DEPTH && !seen.has(m.itemId)) {
       n += 1;
       const [ops2, bom2] = await Promise.all([routingOf(db, ctx, m.itemId), bomOf(db, ctx, m.itemId)]);
@@ -100,7 +103,7 @@ export async function quotePromise(db: Db | Tx, ctx: Ctx, quoteId: string, lineI
   const [info, stock, demand, incoming, sellers] = ids.length
     ? await Promise.all([
         db.select({ id: items.id, partNumber: items.partNumber, description: items.description, uom: items.uom, type: items.type }).from(items).where(inArray(items.id, ids)),
-        db.select({ itemId: stockLots.itemId, qty: sql<number>`sum(${stockLots.quantity})::float` }).from(stockLots).where(and(eq(stockLots.orgId, ctx.orgId), inArray(stockLots.itemId, ids))).groupBy(stockLots.itemId),
+        db.select({ itemId: stockLots.itemId, qty: sql<number>`sum(${stockLots.quantity})::float` }).from(stockLots).where(and(eq(stockLots.orgId, ctx.orgId), inArray(stockLots.itemId, ids), sql`${stockLots.quantity} > 0`)).groupBy(stockLots.itemId),
         demandRows(db, ctx, { itemIds: ids }),
         incomingRows(db, ctx, ids),
         db
@@ -122,7 +125,13 @@ export async function quotePromise(db: Db | Tx, ctx: Ctx, quoteId: string, lineI
       minOrder: vendor?.minOrder ?? null,
     };
     const p: MaterialPromise = promiseMaterial(now, need.get(id)!, supply);
-    return { itemId: id, partNumber: it.partNumber, description: it.description, uom: it.uom, onHand: r4(supply.onHand), committed: supply.committed, vendor: supply.vendor, leadDays: supply.leadDays, ...p };
+    // Orders the date relies on that are not firm: not sent yet, no due date, or already late.
+    const uncertain = p.fromOrders
+      .map((o) => incoming.find((x) => x.itemId === id && x.poNumber === o.label))
+      .filter((x) => !!x && (x.status === "draft" || !x.dueDate || x.dueDate < now))
+      .map((x) => ({ po: x!.poNumber, why: x!.status === "draft" ? "draft" : !x!.dueDate ? "no_date" : "late" }));
+    return {
+      uncertain, itemId: id, partNumber: it.partNumber, description: it.description, uom: it.uom, onHand: r4(supply.onHand), committed: supply.committed, vendor: supply.vendor, leadDays: supply.leadDays, ...p };
   });
   const ready = new Map(materials.map((m) => [m.itemId, m.readyDate]));
 
@@ -178,6 +187,7 @@ export async function quotePromise(db: Db | Tx, ctx: Ctx, quoteId: string, lineI
     /** Things the date could not check: no vendor lead time, free-text materials, lines with no steps. */
     unchecked: {
       noVendor: materials.filter((m) => m.source === "unknown").map((m) => m.partNumber),
+      uncertainOrders: materials.flatMap((m) => m.uncertain.map((u) => ({ ...u, part: m.partNumber }))),
       freeText: outLines.flatMap((l) => l.untrackedMaterials),
       noSteps: outLines.filter((l) => l.noSteps).map((l) => l.lineNo),
     },

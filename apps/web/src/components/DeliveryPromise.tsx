@@ -40,7 +40,7 @@ export type DeliveryPromise = {
     readyDate: string;
     source: "stock" | "order" | "buy" | "unknown";
   }[];
-  unchecked: { noVendor: string[]; freeText: string[]; noSteps: number[] };
+  unchecked: { noVendor: string[]; freeText: string[]; noSteps: number[]; uncertainOrders: { po: string; part: string; why: "draft" | "no_date" | "late" }[] };
 };
 
 export const usePromise = (quoteId: string | undefined, lineIds: string[] = [], enabled = true) =>
@@ -86,7 +86,8 @@ function Source({ m }: { m: DeliveryPromise["materials"][number] }) {
 /** The full explanation of a delivery date: what limits it, material by material and step by step. */
 export function PromiseDetail({ p }: { p: DeliveryPromise }) {
   const limiting = p.materials.reduce<DeliveryPromise["materials"][number] | null>((a, m) => (m.readyDate > (a?.readyDate ?? p.today) ? m : a), null);
-  const gaps = p.unchecked.noVendor.length + p.unchecked.freeText.length + p.unchecked.noSteps.length;
+  const gaps = p.unchecked.noVendor.length + p.unchecked.freeText.length + p.unchecked.noSteps.length + p.unchecked.uncertainOrders.length;
+  const why = { draft: tr("not sent to the vendor yet"), no_date: tr("no due date"), late: tr("already late") };
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted">
@@ -99,6 +100,9 @@ export function PromiseDetail({ p }: { p: DeliveryPromise }) {
           <ul className="mt-1 list-disc pl-5">
             {p.unchecked.noVendor.length > 0 && <li>{tr("No vendor lead time for {parts}", { parts: p.unchecked.noVendor.join(", ") })}</li>}
             {p.unchecked.freeText.length > 0 && <li>{tr("Free-text materials (not stock items): {list}", { list: p.unchecked.freeText.join(", ") })}</li>}
+            {p.unchecked.uncertainOrders.map((u) => (
+              <li key={u.po + u.part}>{tr("{po} for {part} is counted, but it is {why}", { po: u.po, part: u.part, why: why[u.why] })}</li>
+            ))}
             {p.unchecked.noSteps.length > 0 && <li>{tr("Lines with no steps to plan: {list}", { list: p.unchecked.noSteps.join(", ") })}</li>}
           </ul>
         </div>

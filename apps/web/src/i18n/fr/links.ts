@@ -100,4 +100,11 @@ export default {
   "{part}: {n} not delivered": "{part} : {n} non livrés",
   "Order {number} is no longer open (cancelled, shipped or closed): it takes no new work.": "La commande {number} n'est plus ouverte (annulée, expédiée ou clôturée) : elle ne prend plus de nouveau travail.",
   "Only a partly received order can be closed short": "Seule une commande partiellement réceptionnée peut être soldée",
+  "Due date set ({how}). The delivery date could not be calculated.": "Date promise fixée ({how}). La date de livraison n'a pas pu être calculée.",
+  "not sent to the vendor yet": "pas encore envoyée au fournisseur",
+  "no due date": "sans date prévue",
+  "already late": "déjà en retard",
+  "{po} for {part} is counted, but it is {why}": "{po} pour {part} est comptée, mais elle est {why}",
+  "Received early": "Réceptionnée en avance",
+  "Closed short": "Soldée",
 } satisfies Record<string, string>;

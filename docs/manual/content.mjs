@@ -215,7 +215,8 @@ export const MANUAL = {
           "Go to Supply → Purchasing → Buying plan. Check the quantity to buy and press “Add”.",
           "In “Purchase orders”, open the order, check it and press “Mark as sent” when it is with the vendor.",
           "When the goods arrive press “Receive”: enter the quantities, location and heat or mill lot. The stock is updated.",
-          "A line whose due date is still ahead shows “Not due yet”. Receive it only if the goods are physically here: tick the box and say why (delivery note number, vendor message). The note is kept in the order's history.",
+          "A line whose due date is still ahead shows “Not due yet”. Receive it only if the goods are physically here: tick the box and say why (delivery note number, vendor message). The note is shown on the purchase order.",
+          "If the vendor will not deliver the rest of a partly received order, press “Close short” and give the reason: the rest stops counting as on the way, and the buying plan proposes it again if jobs still need it.",
         ],
       },
       {
@@ -465,7 +466,8 @@ export const MANUAL = {
           "Allez dans Achats et stock → Achats → Plan d'achat. Vérifiez la quantité à acheter et appuyez sur « Ajouter ».",
           "Dans « Bons de commande », ouvrez la commande, vérifiez-la et appuyez sur « Marquer envoyée » quand le fournisseur l'a reçue.",
           "À l'arrivée des marchandises, appuyez sur « Réceptionner » : saisissez les quantités, l'emplacement et le n° de coulée ou de lot usine. Le stock est mis à jour.",
-          "Une ligne dont la date prévue n'est pas encore passée affiche « Pas encore dû ». Ne la réceptionnez que si la marchandise est physiquement là : cochez la case et dites pourquoi (n° de bon de livraison, message du fournisseur). La note est gardée dans l'historique de la commande.",
+          "Une ligne dont la date prévue n'est pas encore passée affiche « Pas encore dû ». Ne la réceptionnez que si la marchandise est physiquement là : cochez la case et dites pourquoi (n° de bon de livraison, message du fournisseur). La note s'affiche sur la commande fournisseur.",
+          "Si le fournisseur ne livrera pas le reste d'une commande partiellement réceptionnée, appuyez sur « Solder la commande » et donnez la raison : le reste n'est plus compté comme en route, et le plan d'achat le repropose si les OF en ont encore besoin.",
         ],
       },
       {

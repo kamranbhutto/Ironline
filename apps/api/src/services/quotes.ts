@@ -258,7 +258,11 @@ export async function convertQuote(db: Db, ctx: Ctx, id: string, input: ConvertQ
     }
     // The delivery promise is worked out before this order's own jobs exist, so they don't count
     // against it. It is kept with the order so the date can be explained later.
-    const promise = await quotePromise(tx, ctx, id, chosen.map((l) => l.id));
+    // In a savepoint: if the calculation fails, the quote is still won with the quoted date.
+    const promise = await tx.transaction((sp) => quotePromise(sp, ctx, id, chosen.map((l) => l.id))).catch((err: unknown) => {
+      console.warn("delivery promise failed", err);
+      return null;
+    });
     // Every ordered line becomes a real part, so its routing, drawings and 3D model follow
     // it to the job and can be reordered later.
     for (const l of chosen) {
@@ -285,7 +289,7 @@ export async function convertQuote(db: Db, ctx: Ctx, id: string, input: ConvertQ
     }
     const [customer] = await tx.select().from(customers).where(eq(customers.id, q.customerId));
     const quoted = addDays(today(), q.leadTimeDays);
-    const dueOf = (lineId: string) => input.dueDate ?? (input.dueMode === "quoted" ? quoted : promise.lines.find((x) => x.quoteLineId === lineId)?.shipDate ?? quoted);
+    const dueOf = (lineId: string) => input.dueDate ?? (input.dueMode === "quoted" ? quoted : promise?.lines.find((x) => x.quoteLineId === lineId)?.shipDate ?? quoted);
     const number = await nextNumber(tx, ctx.orgId, "sales_order");
     const totalPrice = Math.round(chosen.reduce((a, l) => a + l.totalPrice, 0) * 100) / 100;
     const [order] = await tx
@@ -321,7 +325,7 @@ export async function convertQuote(db: Db, ctx: Ctx, id: string, input: ConvertQ
     await tx.update(quotes).set({ status: "won", decidedAt: new Date(), updatedAt: new Date(), updatedBy: ctx.userId }).where(eq(quotes.id, id));
     await logEvent(tx, ctx, "quote", id, "won", { salesOrder: number });
     await logEvent(tx, ctx, "sales_order", order!.id, "created", { number, fromQuote: q.number });
-    await logEvent(tx, ctx, "sales_order", order!.id, "delivery_promise", {
+    await logEvent(tx, ctx, "sales_order", order!.id, "delivery_promise", !promise ? { mode: input.dueDate ? "manual" : "quoted", calculated: null, quoted, failed: true } : {
       mode: input.dueDate ? "manual" : input.dueMode,
       calculated: promise.shipDate,
       quoted,
