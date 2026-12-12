@@ -46,6 +46,10 @@ const ids = {
   order: id("sales_orders", "number", "SO-00001"),
   job: id("jobs", "number", "J-00008"),
   po: one(`select id from purchase_orders where org_id = '${org}' order by number limit 1`),
+  cover: id("items", "part_number", "DMW-2210"),
+  sheet: id("items", "part_number", "SS304-16GA"),
+  laser: id("work_centers", "code", "LASER"),
+  nest: one(`select id from nests where org_id = '${org}' and status = 'planned' order by number desc limit 1`),
   firstOp: one(`select o.id from job_operations o join jobs j on j.id = o.job_id where j.org_id = '${org}' and j.number = 'J-00008-1' order by o.sequence limit 1`),
 };
 
@@ -160,6 +164,13 @@ await step("purchasing", async () => {
   await go("/purchasing");
   await shot("24-purchasing");
   if (ids.po) { await go(`/purchasing/orders/${ids.po}`); await shot("25-purchase-order"); }
+});
+await step("nesting", async () => {
+  await go(`/items/${ids.cover}?tab=sheet`);
+  await shot("29-part-flat", { wait: 1500 });
+  if (ids.nest) { await go(`/nesting/${ids.nest}`); await shot("30-nest", { wait: 1500 }); }
+  await go(`/nesting/new?itemId=${ids.sheet}&workCenterId=${ids.laser}`);
+  await shot("31-nest-new", { wait: 3000 });
 });
 await step("packaging", async () => {
   await go("/packaging");

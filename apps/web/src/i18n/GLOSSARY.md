@@ -84,7 +84,12 @@ change it here first, then in the dictionaries.
 | inventory / stock | stock |
 | lot | lot |
 | pick (material) | prélever (prélèvement) |
-| remnant | chute |
+| remnant / off-cut | chute |
+| sheet (sheet metal) | tôle |
+| flat pattern / blank | développé / flan |
+| nesting / nest | imbrication |
+| yield (nesting) | taux d'utilisation |
+| pierce | amorçage |
 | stock take / count | inventaire / comptage |
 | location | emplacement |
 | receive | réceptionner (réception) |

@@ -197,3 +197,41 @@ adapts.
 55. **Close short** a partly received purchase order when the vendor will not deliver the
     rest. It is marked received, the history keeps what was not delivered and why, and the
     rest no longer counts as on the way (buying plan, stock "on order", delivery dates).
+56. **Nesting lays parts out by their bounding box** (plus the gap between parts, turned 90°
+    when that fits better), packed from the left end of the sheet so the left-over is one clean
+    strip at the right end. Exact for rectangular blanks, safe (never over-promises) for odd
+    shapes. It plans sheets, stock and cost; the machine's own nesting program may still fit
+    shapes closer, and importing its nest is on the roadmap. Grain direction is not kept (any
+    part may turn); common-line cutting and parts inside other parts' holes are not used.
+57. **Flat patterns** come from the part's DXF (lines, polylines with bulges, arcs, circles) or a
+    rectangular blank size. The DXF's own unit ($INSUNITS) is used, else millimetres; the user
+    can force inches or centimetres. Net area = biggest closed outline − the other closed loops;
+    when the outline is loose lines the bounding box is used and the screen says so.
+58. **Sheet materials** need a full sheet size and must be counted as sheets or as an area
+    (sheet, m², sq ft…). Materials counted by weight or length cannot be nested yet. A full lot
+    holds as many whole sheets as its quantity covers; a remnant lot is one piece whose size is
+    its saved size (or read from its size text, e.g. "600 x 1200").
+59. **Which jobs can be nested**: open jobs with an unfinished step on the cutting machine and a
+    material line for that sheet. For the "To nest" list the machine is the job's first
+    unfinished step. A job's parts already in a planned nest are not offered again; a nest may
+    take only part of a job.
+60. **Sheets in a nest**: remnants first (smallest first), then full sheets oldest lot first,
+    then sheets still to buy. Sheets kept for another planned nest are not offered. When cut,
+    a sheet comes from the planned lot if it still holds one, else from any full lot of the same
+    size; missing sheets stop the cut with a message to receive them.
+61. **Material per job in a nest** = each sheet's used area (sheet − off-cut kept) shared by the
+    jobs on it in proportion to their parts' bounding-box area. Planning replaces the job's
+    bill-of-material estimate for the nested parts with this figure (sheets still to buy count
+    whole, because the off-cut only exists once cut), so the buying plan and delivery dates
+    see it; cutting sets it to what was really issued; cancelling restores the estimate.
+62. **Off-cuts** of 300 mm or more on both sides are kept as remnant lots of the same material,
+    with the parent lot's cost, heat number, supplier and certificate, and their size.
+63. **Machine time of a nest** = one setup (the longest of the jobs' cut steps) + each part's
+    run time on its cut step; the setup is shared by part area. Cutting books it to each job's
+    cut step at the step's rate (or the hours typed, split the same way). If operators also
+    clock time on those steps, enter 0 so it is not counted twice.
+64. **While a job is in a planned nest**, its sheet is not picked by hand, its cut step is not
+    completed or counted on the operator screen, the job cannot be cancelled and its routing
+    cannot be rebuilt. The nest does those things when it is cut (parts counted good; the step
+    finishes when the job quantity is reached). Cutting needs every job released.
+

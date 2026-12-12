@@ -11,7 +11,8 @@ import { createItem, createWorkCenter } from "../services/items.ts";
 import { changeQuoteStatus, convertQuote, createQuote } from "../services/quotes.ts";
 import { createDb } from "./client.ts";
 import { runMigrations } from "./migrate.ts";
-import { users } from "./schema.ts";
+import { items, users } from "./schema.ts";
+import { demoCoverFlat } from "./demoFlat.ts";
 
 export const DEMO_LOGIN = { email: "demo@ironline.local", password: "demo-shop-password" };
 
@@ -71,6 +72,10 @@ if (existing) {
       { componentItemId: pem.id, quantityPer: 4, scrapPct: 2 },
     ],
   });
+
+  // Nesting: the sheet's full size (48 × 120 in, 1.5 mm) and the cover's flat pattern.
+  await db.update(items).set({ sheetL: 3048, sheetW: 1219.2, thickness: 1.5 }).where(eq(items.id, sheet.id));
+  await db.update(items).set({ flat: demoCoverFlat() as unknown as Record<string, unknown> }).where(eq(items.id, cover.id));
 
   const cust = async (name: string, contact: string, status: "active" | "prospect" = "active") => {
     const c = await createCustomer(db, ctx, { name, status, paymentTermsDays: 30, billingAddress: {}, shippingAddress: {}, email: null });

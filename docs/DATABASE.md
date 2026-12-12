@@ -190,3 +190,18 @@ These came out of `docs/research/competitor-capabilities.md` and change the targ
 
 - `run_hours_per_unit` on `routing_operations`, `quote_line_operations` and `job_operations`
   is `numeric(14, 8)` so cycles of a second or less are kept exactly.
+
+## Nesting (migration 0015)
+
+- `items.sheet_l`, `items.sheet_w`, `items.thickness` — a sheet material's full sheet size, mm.
+- `items.flat` — a sheet-metal part's flat pattern (jsonb `FlatPattern`: size, net area, cut
+  length, pierces, outline paths in mm), from its DXF or a blank size.
+- `stock_lots.sheet_l`, `stock_lots.sheet_w` — size of each sheet in the lot (remnants); empty
+  means the material's full sheet.
+- `nests` — number (N-00001), sheet material, cutting work center, status (planned → cut, or
+  cancelled), gap, margin, keep off-cuts, `layout` (jsonb: sheets with their lot, where each
+  part sits, the off-cut; lot and remnant numbers added when cut), sheets, yield %, estimated
+  and booked machine hours, note.
+- `nest_lines` — one job in a nest: its cut step (`job_operation_id`), its sheet material line
+  (`job_material_id`), quantity, sheet it takes, the change made to the material line's
+  required quantity (undone on cancel) and its machine hours.

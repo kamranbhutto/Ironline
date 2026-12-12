@@ -22,6 +22,11 @@ flowchart LR
   JOB -- "material it still needs" --> PLAN[Buying plan]
   PLAN --> PO
   PO -- "received on/after due date" --> INV
+  JOB -- "sheet parts" --> NEST[Nesting]
+  INV -- "sheets, remnants" --> NEST
+  NEST -- "sheet per job (replaces estimate)" --> PLAN
+  NEST -- "cut: sheets issued, off-cuts, parts good" --> INV
+  NEST --> FLOOR
   JOB -- "released" --> FLOOR[Shop floor]
   INV -- "pick: free stock only" --> FLOOR
   FLOOR -- "good parts, scrap, hours" --> JOB
@@ -45,6 +50,10 @@ The same thing in words, in the order a part travels:
 6. **Purchase order** → **receipt** into stock as lots. Not before the due date without an
    early-arrival note. [52]
 7. **Release** the job: it now holds the stock it still needs, in release order. [51]
+   Sheet-metal parts can be **nested** with other jobs on the same sheets: the nest says how
+   many sheets, which lots and remnants, the off-cuts and the machine time, and replaces each
+   job's sheet estimate with what the nest takes. Cutting the nest issues the sheets, saves the
+   off-cuts as remnants and counts the parts at each job's cut step. [56–64]
 8. **Shop floor**: pick material (only free stock), run each step, log good parts, scrap and
    hours. Scrap shows as missing parts on the order, with a button to make them. [50, 51]
 9. **Complete** the job: only when every step is done; the good parts of the last step are
@@ -68,6 +77,12 @@ The same thing in words, in the order a part travels:
 | Job → Buying plan | material still to pick | Planned, released and in-progress jobs count (`purchasing.ts` plan) |
 | Buying plan → Purchase order | item, quantity, vendor, due = today + lead time | Vendor minimum applied |
 | Purchase order → Inventory | lots with cost, heat number, supplier | Only sent orders; never more than ordered; early only with a note [52]; the rest can be closed short [55] |
+| Parts → Nesting | flat pattern (DXF or blank), sheet size and unit of the material | No flat pattern or sheet size → asked for, never guessed; weight/length units refused [57, 58] |
+| Jobs → Nesting | open jobs with an unfinished step on the machine using that sheet | Parts already in a planned nest are not offered again; never more than the job has left [59] |
+| Inventory → Nesting | lots and remnants with their sheet size | Remnants first, then oldest lots, then sheets to buy; sheets kept for another nest are not offered [60] |
+| Nesting → Job material / Buying plan | sheet each job takes | Replaces the bill-of-material estimate while planned; set to what was issued when cut; restored on cancel [61] |
+| Nesting → Inventory (cut) | sheets issued, off-cuts as remnant lots | Only lots in stock; missing sheets stop the cut; off-cuts keep cost, heat and certificate [60, 62] |
+| Nesting → Shop floor | parts good and machine time at each job's cut step | Jobs must be released; the step can't be counted or completed by hand, nor the sheet picked, while planned [63, 64] |
 | Inventory → Shop floor (pick) | lots, first in first out | Job must be released; only free stock, earlier-released jobs first [51] |
 | Shop floor → Job | good parts, scrap, hours, cost | A step can't start before its pieces exist or its material is picked. Known gap: the server still lets a step be completed out of order, and counts are not capped (roadmap) |
 | Shop floor → Quality | inspection results per piece | Characteristics from the part; results kept per job |

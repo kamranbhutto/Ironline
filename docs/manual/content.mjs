@@ -220,6 +220,32 @@ export const MANUAL = {
         ],
       },
       {
+        title: "Flat patterns and sheet sizes",
+        shot: "29-part-flat",
+        text: ["Before parts can be nested, each sheet-metal part needs its flat pattern and each sheet material its full sheet size."],
+        steps: [
+          "Open the sheet material (Supply → Parts & materials) → “Sheet” tab: enter the full sheet length, width and thickness in mm. Count the material in sheets or in an area (sheet, m², sq ft).",
+          "Open the part → drop its flat-pattern DXF under “Drawings & 3D” → “Flat pattern” tab → choose the DXF and press “Use this DXF”. The size, area, cut length and pierces are read from the drawing (mm unless the file says otherwise; you can force inches).",
+          "For a plain rectangular blank, type its length and width instead and press “Use blank size”.",
+          "The table below shows how many parts fit one sheet and what that means per part. “Use in bill of material” puts that figure in the part's bill of material (scrap 0), so quotes and costs use it; then save the part.",
+        ],
+      },
+      {
+        title: "Nesting: sheets for several jobs at once",
+        shot: "30-nest",
+        text: [
+          "Nesting lays out parts from several jobs on the same sheets. It tells you how many sheets are needed, which come from stock, remnants or must be bought, the yield, the off-cuts and the machine time, and splits the sheet cost between the jobs.",
+          "Each part takes its bounding box plus the gap between parts, turned 90° when that fits better. This plans sheets, stock and cost; the laser's own nesting program may still fit odd shapes closer.",
+        ],
+        steps: [
+          "Go to Production → Nesting. “To nest” lists, per sheet material and cutting machine, the open jobs whose first step uses that sheet. Press “Plan a nest”.",
+          "Tick the jobs and how many parts of each to cut now. Set the gap and edge margin, and whether to use remnants first and keep the off-cut at the end of a sheet. The sheets are drawn as you change anything.",
+          "Press “Save nest”. Each job's material now shows what the nest really takes instead of the bill-of-material estimate, so the buying plan orders the sheets still to buy. The same sheets are not planned twice.",
+          "When the sheets are cut press “Mark as cut”: the sheets are issued to the jobs, the off-cut becomes a remnant lot with its size, the parts are counted good at each job's cut step (the step finishes when the job's quantity is reached) and the machine time is booked.",
+          "While a job is in a planned nest, its sheet is not picked by hand and its cut step is not completed on the operator screen; the nest does both. “Cancel nest” gives the parts back to “To nest” and restores the estimate.",
+        ],
+      },
+      {
         title: "Packaging and the packing studio",
         shot: "27-packing-studio",
         text: ["The packing studio finds the cheapest way to pack and ship a part: how many per carton, tote or crate, per pallet and per truck, with the cost per part. The real 3D part is shown inside the box."],
@@ -468,6 +494,32 @@ export const MANUAL = {
           "À l'arrivée des marchandises, appuyez sur « Réceptionner » : saisissez les quantités, l'emplacement et le n° de coulée ou de lot usine. Le stock est mis à jour.",
           "Une ligne dont la date prévue n'est pas encore passée affiche « Pas encore dû ». Ne la réceptionnez que si la marchandise est physiquement là : cochez la case et dites pourquoi (n° de bon de livraison, message du fournisseur). La note s'affiche sur la commande fournisseur.",
           "Si le fournisseur ne livrera pas le reste d'une commande partiellement réceptionnée, appuyez sur « Solder la commande » et donnez la raison : le reste n'est plus compté comme en route, et le plan d'achat le repropose si les OF en ont encore besoin.",
+        ],
+      },
+      {
+        title: "Développés et formats de tôle",
+        shot: "29-part-flat",
+        text: ["Avant d'imbriquer, chaque pièce de tôlerie a besoin de son développé et chaque tôle de son format de tôle entière."],
+        steps: [
+          "Ouvrez la tôle (Achats et stock → Pièces et matières) → onglet « Tôle » : saisissez la longueur, la largeur et l'épaisseur en mm. Comptez la matière en tôles ou en surface (tôle, m², pi²).",
+          "Ouvrez la pièce → déposez le DXF du développé dans « Plans & 3D » → onglet « Développé » → choisissez le DXF et appuyez sur « Utiliser ce DXF ». La taille, la surface, la longueur de découpe et les amorçages sont lus dans le plan (en mm sauf indication du fichier ; vous pouvez forcer les pouces).",
+          "Pour un simple flan rectangulaire, saisissez plutôt sa longueur et sa largeur et appuyez sur « Utiliser cette taille ».",
+          "Le tableau dessous indique combien de pièces tiennent sur une tôle et ce que cela fait par pièce. « Reporter dans la nomenclature » met ce chiffre dans la nomenclature (rebut 0) pour les devis et les coûts ; enregistrez ensuite la pièce.",
+        ],
+      },
+      {
+        title: "Imbrication : des tôles pour plusieurs OF à la fois",
+        shot: "30-nest",
+        text: [
+          "L'imbrication place les pièces de plusieurs OF sur les mêmes tôles. Elle indique combien de tôles il faut, lesquelles viennent du stock, des chutes ou sont à acheter, le taux d'utilisation, les chutes et le temps machine, et répartit le coût des tôles entre les OF.",
+          "Chaque pièce occupe son rectangle d'encombrement plus l'écart entre pièces, tournée de 90° si cela loge mieux. Cela planifie les tôles, le stock et le coût ; le logiciel d'imbrication du laser peut encore rapprocher les formes complexes.",
+        ],
+        steps: [
+          "Allez dans Production → Imbrication. « À imbriquer » liste, par tôle et machine de découpe, les OF ouverts dont la première étape utilise cette tôle. Appuyez sur « Préparer une imbrication ».",
+          "Cochez les OF et le nombre de pièces de chacun à découper maintenant. Réglez l'écart et la marge de bord, et choisissez d'utiliser d'abord les chutes et de garder la chute en bout de tôle. Les tôles se redessinent à chaque changement.",
+          "Appuyez sur « Enregistrer l'imbrication ». La matière de chaque OF indique désormais ce que l'imbrication consomme réellement au lieu de l'estimation de la nomenclature : le plan d'achat commande les tôles à acheter. Les mêmes tôles ne sont pas prévues deux fois.",
+          "Une fois les tôles découpées, appuyez sur « Marquer comme découpée » : les tôles sortent vers les OF, la chute devient un lot de chute avec son format, les pièces sont comptées bonnes à l'étape de découpe de chaque OF (l'étape se termine quand la quantité de l'OF est atteinte) et le temps machine est imputé.",
+          "Tant qu'un OF est dans une imbrication prévue, sa tôle ne se prélève pas à la main et son étape de découpe ne se termine pas sur l'écran opérateur : l'imbrication fait les deux. « Annuler l'imbrication » remet les pièces dans « À imbriquer » et rétablit l'estimation.",
         ],
       },
       {

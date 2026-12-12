@@ -19,6 +19,7 @@ import { SalesOrderPage, SalesOrdersPage } from "./pages/SalesOrders.tsx";
 import { ComingSoonPage, NotFoundPage } from "./pages/Soon.tsx";
 import { InventoryPage, ItemStockPage, StockTakePage } from "./pages/Inventory.tsx";
 import { PurchaseOrderPage, PurchasingPage, VendorPage } from "./pages/Purchasing.tsx";
+import { NestingPage, NestPage, NewNestPage } from "./pages/Nesting.tsx";
 import { PackagingPage, PackingStudio } from "./pages/Packaging.tsx";
 import { QualityPage } from "./pages/Quality.tsx";
 import { ReportEditorPage, ReportsPage } from "./pages/Reports.tsx";
@@ -58,6 +59,9 @@ function App() {
         <Route path="/floor" element={<FloorPage />} />
         <Route path="/floor/op/:id" element={<OperatorPage />} />
         <Route path="/floor/board" element={<BoardPage />} />
+        <Route path="/nesting" element={<NestingPage />} />
+        <Route path="/nesting/new" element={<NewNestPage />} />
+        <Route path="/nesting/:id" element={<NestPage />} />
         <Route path="/items" element={<ItemsPage />} />
         <Route path="/items/new" element={<ItemEditorPage />} />
         <Route path="/items/:id" element={<ItemEditorPage />} />

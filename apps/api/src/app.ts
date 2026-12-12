@@ -32,6 +32,7 @@ import * as purchasing from "./services/purchasing.ts";
 import * as packaging from "./services/packaging.ts";
 import * as reportsSvc from "./services/reports.ts";
 import * as subjobs from "./services/subjobs.ts";
+import * as nestsSvc from "./services/nests.ts";
 
 export const COOKIE = "ironline_session";
 
@@ -218,6 +219,20 @@ export function buildApp(db: Db, opts: { logger?: boolean; secureCookies?: boole
   app.post(`${api}/pack-assets`, async (req, reply) => reply.status(201).send(await packaging.createAsset(db, ctxOf(req), parse(packaging.packAssetSchema, req.body))));
   app.put(`${api}/pack-assets/:id`, async (req) => packaging.updateAsset(db, ctxOf(req), parse(idParam, req.params).id, parse(packaging.packAssetSchema, req.body)));
   app.put(`${api}/items/:id/packing`, async (req) => packaging.savePacking(db, ctxOf(req), parse(idParam, req.params).id, parse(packaging.packingSchema, req.body)));
+
+  // ── Nesting ──
+  app.put(`${api}/items/:id/flat`, async (req) => nestsSvc.setFlat(db, ctxOf(req), parse(idParam, req.params).id, parse(nestsSvc.flatSchema, req.body)));
+  app.put(`${api}/items/:id/sheet`, async (req) => nestsSvc.setSheet(db, ctxOf(req), parse(idParam, req.params).id, parse(nestsSvc.sheetSchema, req.body)));
+  app.get(`${api}/items/:id/sheet-usage`, async (req) => nestsSvc.sheetUsage(db, ctxOf(req), parse(idParam, req.params).id));
+  app.get(`${api}/nests/candidates`, async (req) =>
+    nestsSvc.nestCandidates(db, ctxOf(req), parse(z.object({ itemId: z.uuid().optional(), workCenterId: z.uuid().optional() }), req.query)),
+  );
+  app.post(`${api}/nests/preview`, async (req) => nestsSvc.previewNest(db, ctxOf(req), parse(nestsSvc.nestSchema, req.body)));
+  app.get(`${api}/nests`, async (req) => nestsSvc.listNests(db, ctxOf(req), parse(z.object({ status: z.enum(["planned", "cut", "cancelled"]).optional() }), req.query)));
+  app.post(`${api}/nests`, async (req, reply) => reply.status(201).send(await nestsSvc.createNest(db, ctxOf(req), parse(nestsSvc.nestSchema, req.body))));
+  app.get(`${api}/nests/:id`, async (req) => nestsSvc.getNest(db, ctxOf(req), parse(idParam, req.params).id));
+  app.post(`${api}/nests/:id/cut`, async (req) => nestsSvc.cutNest(db, ctxOf(req), parse(idParam, req.params).id, parse(nestsSvc.cutSchema, req.body ?? {})));
+  app.post(`${api}/nests/:id/cancel`, async (req) => nestsSvc.cancelNest(db, ctxOf(req), parse(idParam, req.params).id));
 
   // ── Quotes ──
   app.get(`${api}/quotes`, async (req) => quotesSvc.listQuotes(db, ctxOf(req), parse(listQuery, req.query)));

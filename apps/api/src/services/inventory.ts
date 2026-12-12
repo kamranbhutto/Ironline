@@ -178,9 +178,21 @@ export async function materialAvailability(db: Db | Tx, jobIds: string[]) {
  * Take `quantity` for a job material: oldest lots of the item first. Refused when the stock on
  * hand is not enough. Returns the cost of what was taken.
  */
-export async function consumeForJob(tx: Tx, ctx: Ctx, m: JobMaterial, quantity: number) {
+export async function consumeForJob(tx: Tx, ctx: Ctx, m: JobMaterial, quantity: number, opts: { lotId?: string } = {}) {
   let left = r4(quantity);
   let cost = 0;
+  if (m.itemId && opts.lotId) {
+    // A chosen lot (a sheet laid out in a nest): take it from that lot only.
+    const [lot] = (await tx.execute<{ id: string; quantity: number; unit_cost: number; lot_number: string }>(sql`
+      select id, quantity::float, unit_cost::float, lot_number from stock_lots
+      where org_id = ${ctx.orgId} and id = ${opts.lotId} and item_id = ${m.itemId} for update`)).rows;
+    if (!lot) throw notFound("Lot");
+    if (lot.quantity + 1e-9 < left) throw conflict("Lot {lot} holds only {onHand}, {quantity} asked", { lot: lot.lot_number, onHand: lot.quantity, quantity: left });
+    const take = r4(Math.min(left, lot.quantity));
+    await bumpLot(tx, lot.id, -take);
+    await post(tx, ctx, { itemId: m.itemId, lotId: lot.id, kind: "consume", quantity: -take, unitCost: lot.unit_cost, jobId: m.jobId, jobMaterialId: m.id });
+    return r4(take * lot.unit_cost);
+  }
   if (m.itemId) {
     const lots = await tx.execute<{ id: string; quantity: number; unit_cost: number }>(sql`
       select id, quantity::float, unit_cost::float from stock_lots
@@ -232,6 +244,14 @@ export async function returnFromJob(tx: Tx, ctx: Ctx, m: JobMaterial, quantity: 
     cost += left * m.unitCost;
   }
   return r4(cost);
+}
+
+/**
+ * Book part of a new remnant lot back from a job material (a nest off-cut shared by the jobs on
+ * the sheet). The lot itself already holds the quantity; this is the job's ledger row.
+ */
+export async function postRemnantShare(tx: Tx, ctx: Ctx, row: { itemId: string; lotId: string; quantity: number; unitCost: number; jobId: string; jobMaterialId: string }) {
+  await post(tx, ctx, { ...row, kind: "remnant", quantity: r4(row.quantity) });
 }
 
 export const remnantSchema = z.object({

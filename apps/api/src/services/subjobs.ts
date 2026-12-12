@@ -184,6 +184,9 @@ export async function rebuildJob(db: Db, ctx: Ctx, jobId: string) {
       .where(inArray(jobOperations.jobId, tree));
     const [picked] = await tx.select({ n: sql<number>`count(*)::int` }).from(jobMaterials).where(and(inArray(jobMaterials.jobId, tree), sql`${jobMaterials.quantityIssued} > 0`));
     if ((work?.n ?? 0) > 0 || (picked?.n ?? 0) > 0) throw conflict("Time or material is already booked on this job, so its routing can no longer be replaced");
+    const { plannedNestFor } = await import("./nests.ts");
+    const nest = await plannedNestFor(tx, { jobIds: tree });
+    if (nest) throw conflict("This job is in nest {nest}: cancel the nest first", { nest });
     await tx.delete(jobs).where(and(eq(jobs.parentJobId, job.id)));
     await tx.delete(jobOperations).where(eq(jobOperations.jobId, job.id));
     await tx.delete(jobMaterials).where(eq(jobMaterials.jobId, job.id));

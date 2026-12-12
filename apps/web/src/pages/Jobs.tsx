@@ -119,6 +119,9 @@ const LOG_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
   file_removed: (d) => tr("Removed file {file}", { file: str(d.file) }),
   inspection_failed: (d) => trn(Number(d.count), "Piece {piece}: {n} reading out of tolerance", "Piece {piece}: {n} readings out of tolerance", { piece: str(d.piece), n: str(d.count) }),
   remnant_saved: (d) => tr("Saved remnant {lot}: {quantity} of {material} ({dimensions})", { lot: str(d.lot), quantity: str(d.quantity), material: str(d.material), dimensions: str(d.dimensions) }),
+  nested: (d) => tr("{quantity} parts planned in nest {nest} ({sheet} of {material})", { quantity: str(d.quantity), nest: str(d.nest), sheet: str(d.sheet), material: str(d.material) }),
+  unnested: (d) => tr("Nest {nest} cancelled: parts back to nest", { nest: str(d.nest) }),
+  nest_cut: (d) => tr("Nest {nest} cut: {quantity} parts good at operation {operation}, {hours} h", { nest: str(d.nest), quantity: str(d.quantity), operation: str(d.operation), hours: str(d.hours) }),
   inspection_plan_copied: (d) => tr("Inspection plan copied from the part ({balloons} balloons)", { balloons: str(d.balloons) }),
 };
 /** A log value as text, the way a template string would show it. */

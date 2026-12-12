@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, ApiError, qs, type Item, type ItemDetail, type WorkCenter } from "../api.ts";
 import { BomBuilder } from "../components/BomBuilder.tsx";
 import { FilesPanel, PendingFiles, pollWhilePreparing, uploadFiles, type FileRow } from "../components/Files.tsx";
 import { InspectionPlan } from "../components/InspectionPlan.tsx";
 import { PartStock } from "./Inventory.tsx";
 import { PartPacking } from "./PartPacking.tsx";
+import { MaterialSheet, PartFlat, type FlatPattern } from "./Nesting.tsx";
 import { Badge, Button, ButtonLink, Card, cx, DetailTitle, ErrorNote, InsetField, insetControl, Loading, MetricCard, PageHeader, PillTabs, recordCard, SearchBox, Status, TabPanel, Table, Td, R, ListBar, ViewTabs } from "../components/ui.tsx";
 import { money, num } from "../format.ts";
 import { tr, trn } from "../i18n/index.ts";
@@ -62,7 +63,7 @@ export function ItemsPage() {
   );
 }
 
-type PartTab = "files" | "cost" | "stock" | "packing";
+type PartTab = "files" | "cost" | "stock" | "packing" | "sheet";
 type Op = { workCenterId: string; description: string; setupHours: string; runHoursPerUnit: string };
 type Bom = { componentItemId: string; quantityPer: string; scrapPct: string };
 type Form = { partNumber: string; revision: string; description: string; type: string; uom: string; unitCost: string; salePrice: string; active: boolean; routing: Op[]; bom: Bom[] };
@@ -77,7 +78,8 @@ export function ItemEditorPage() {
   const parts = useQuery({ queryKey: ["items", "", ""], queryFn: () => api<Item[]>("/items") });
   const files = useQuery({ queryKey: ["files", "item", id], queryFn: () => api<FileRow[]>(`/files?entity=item&entityId=${id}`), enabled: !!id, refetchInterval: pollWhilePreparing });
   const [form, setForm] = useState<Form>(blank);
-  const [tab, setTab] = useState<PartTab>("files");
+  const [sp] = useSearchParams();
+  const [tab, setTab] = useState<PartTab>((sp.get("tab") as PartTab) || "files");
   const [fileCount, setFileCount] = useState<number | undefined>();
   const [queued, setQueued] = useState<File[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
@@ -227,6 +229,7 @@ export function ItemEditorPage() {
                 { key: "cost", label: tr("Cost"), disabled: !made },
                 { key: "stock", label: tr("Stock"), disabled: !id },
                 { key: "packing", label: tr("Packing"), disabled: !id || form.type === "service" },
+                ...(form.type === "manufactured" || form.type === "material" ? [{ key: "sheet" as const, label: form.type === "material" ? tr("Sheet") : tr("Flat pattern"), disabled: !id }] : []),
               ]}
               value={tab}
               onChange={setTab}
@@ -252,6 +255,19 @@ export function ItemEditorPage() {
               />
             ))}
           {tab === "stock" && id && <PartStock itemId={id} />}
+          {tab === "sheet" && id && item.data && form.type === "manufactured" && (
+            <PartFlat
+              itemId={id}
+              flat={(item.data.flat as FlatPattern | null) ?? null}
+              files={files.data ?? []}
+              onUseInBom={(materialId, perPart) =>
+                setForm((f) => ({ ...f, bom: f.bom.map((b) => (b.componentItemId === materialId ? { ...b, quantityPer: String(perPart), scrapPct: "0" } : b)) }))
+              }
+            />
+          )}
+          {tab === "sheet" && id && item.data && form.type === "material" && (
+            <MaterialSheet key={`${item.data.sheetL}-${item.data.sheetW}`} itemId={id} uom={form.uom} sheetL={item.data.sheetL ?? null} sheetW={item.data.sheetW ?? null} thickness={item.data.thickness ?? null} />
+          )}
           {tab === "packing" && id && <PartPacking itemId={id} spec={item.data?.packSpec ?? null} size={item.data?.packL ? [item.data.packL, item.data.packW ?? 0, item.data.packH ?? 0, item.data.packWeight ?? 0] : null} />}
           {tab === "cost" && (
             <div className="space-y-4">

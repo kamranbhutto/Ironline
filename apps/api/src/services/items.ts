@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, inArray, or } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, ilike, inArray, or, sql } from "drizzle-orm";
 import type { ItemInput, WorkCenterInput } from "@ironline/shared";
 import type { Db, Tx } from "../db/client.ts";
 import { bomLines, items, routingOperations, workCenters } from "../db/schema.ts";
@@ -41,7 +41,15 @@ export async function listItems(db: Db, ctx: Ctx, opts: { q?: string; type?: str
   const where = [eq(items.orgId, ctx.orgId)];
   if (opts.q) where.push(or(ilike(items.partNumber, like(opts.q)), ilike(items.description, like(opts.q)))!);
   if (opts.type) where.push(eq(items.type, opts.type));
-  return db.select().from(items).where(and(...where)).orderBy(asc(items.partNumber), asc(items.revision)).limit(500);
+  // The flat pattern's outline can be large: the list only says whether there is one.
+  const { flat, ...cols } = getTableColumns(items);
+  void flat;
+  return db
+    .select({ ...cols, hasFlat: sql<boolean>`${items.flat} is not null` })
+    .from(items)
+    .where(and(...where))
+    .orderBy(asc(items.partNumber), asc(items.revision))
+    .limit(500);
 }
 
 export async function getItem(db: Db | Tx, ctx: Ctx, id: string) {

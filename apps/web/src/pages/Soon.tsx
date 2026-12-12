@@ -7,7 +7,7 @@ const PLANNED: Record<string, { title: string; phase: string; points: string[] }
   schedule: {
     title: "Schedule",
     phase: "Phase 2",
-    points: ["Finite-capacity schedule of every job operation on every work center", "Drag-and-drop board with late-job warnings", "Promise dates on quotes from real shop load", "Group operations from several jobs into one run (nesting)"],
+    points: ["Finite-capacity schedule of every job operation on every work center", "Drag-and-drop board with late-job warnings", "Promise dates on quotes from real shop load"],
   },
   "shop-floor": {
     title: "Shop floor",

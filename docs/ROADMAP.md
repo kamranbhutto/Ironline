@@ -67,6 +67,13 @@ received purchase order can be closed short. Still to do, most likely to be hit 
 10. **Stock can be adjusted below what released jobs hold, with no warning.** Rule: name the
     jobs that will go short and ask for a note.
 
+Nesting (built Dec 2026, bounding-box layout) — next steps:
+- Import the nest from the laser's own nesting software (sheets, run time, picture) instead of
+  the bounding-box layout, keeping the same stock and job links.
+- True-shape layout (parts in each other's concave areas and holes), grain direction per part,
+  common-line cutting, cut time from cut length and pierces per material and thickness.
+- Remnant shapes other than the end strip (L-shaped left-overs).
+
 Not built yet, so nothing to check: invoicing, hold status on jobs, lots and orders.
 Also: opening some read-only screens finishes timed-out steps; that work should move to a
 background job.

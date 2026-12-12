@@ -343,6 +343,12 @@ export async function setJobStatus(db: Db, ctx: Ctx, id: string, status: JobStat
       if (open) throw conflict("{count} step(s) of this job are not finished. Complete them on the shop floor first.", { count: open });
       completed = ops.at(-1)?.good ?? 0;
     }
+    if (status === "cancelled") {
+      const kids = await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.parentJobId, id));
+      const { plannedNestFor } = await import("./nests.ts");
+      const nest = await plannedNestFor(tx, { jobIds: [id, ...kids.map((k) => k.id)] });
+      if (nest) throw conflict("This job is in nest {nest}: cancel the nest (or plan it without this job) first", { nest });
+    }
     if (status === "planned" || status === "cancelled") await cascadeStatus(tx, ctx, id, status);
     if (status === "planned") {
       await tx.update(jobOperations).set({ status: "pending" }).where(and(eq(jobOperations.jobId, id), eq(jobOperations.status, "ready")));

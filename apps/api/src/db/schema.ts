@@ -226,6 +226,12 @@ export const items = pgTable(
     /** Last packing study settings and the chosen packing spec (see packages/shared/src/packing.ts). */
     packSettings: jsonb("pack_settings").$type<Record<string, unknown>>(),
     packSpec: jsonb("pack_spec").$type<Record<string, unknown>>(),
+    /** Sheet materials: full sheet length × width and thickness, mm (see packages/shared/src/nesting.ts). */
+    sheetL: qty("sheet_l"),
+    sheetW: qty("sheet_w"),
+    thickness: qty("thickness"),
+    /** Sheet-metal parts: the flat pattern used for nesting (a FlatPattern). */
+    flat: jsonb("flat").$type<Record<string, unknown>>(),
     active: boolean("active").notNull().default(true),
     createdAt: created(),
     updatedAt: updated(),
@@ -732,6 +738,9 @@ export const stockLots = pgTable(
     unitCost: money("unit_cost").notNull().default(0),
     remnant: boolean("remnant").notNull().default(false),
     parentLotId: uuid("parent_lot_id"),
+    /** Sheet stock: size of each sheet in the lot, mm. Empty = the material's full sheet size. */
+    sheetL: qty("sheet_l"),
+    sheetW: qty("sheet_w"),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
     createdBy: userRef("created_by"),
   },
@@ -917,4 +926,79 @@ export const packAssets = pgTable(
     uniqueIndex("pack_assets_org_code").on(t.orgId, t.code),
     check("pack_assets_kind", inList("kind", ["carton", "tote", "crate", "pallet", "vehicle"])),
   ],
+);
+
+// ── Nesting ─────────────────────────────────────────────────────────────────
+
+/**
+ * A nest: parts from several jobs laid out on sheets of one material, cut on one machine. The
+ * layout (sheets, where each part sits, off-cuts) is kept as planned; cutting it issues the
+ * sheets to the jobs, saves the off-cuts as remnant lots and counts the parts at the cut step.
+ */
+export const nests = pgTable(
+  "nests",
+  {
+    id: pk(),
+    orgId: orgRef(),
+    number: text("number").notNull(),
+    /** The sheet material. */
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id),
+    workCenterId: uuid("work_center_id")
+      .notNull()
+      .references(() => workCenters.id),
+    status: text("status").notNull().default("planned"),
+    gap: qty("gap").notNull().default(5),
+    margin: qty("margin").notNull().default(10),
+    keepOffcuts: boolean("keep_offcuts").notNull().default(true),
+    /** NestedSheet[] from packages/shared/src/nesting.ts */
+    layout: jsonb("layout").$type<Record<string, unknown>[]>().notNull(),
+    sheets: integer("sheets").notNull().default(0),
+    /** Net part area ÷ sheet area used, %. */
+    yieldPct: pct("yield_pct").notNull().default(0),
+    /** Machine time from the jobs' cut step: one setup plus run time for every part, hours. */
+    estimatedHours: hrs("estimated_hours").notNull().default(0),
+    actualHours: hrs("actual_hours"),
+    notes: text("notes"),
+    cutAt: timestamp("cut_at", { withTimezone: true }),
+    createdAt: created(),
+    createdBy: userRef("created_by"),
+  },
+  (t) => [
+    uniqueIndex("nests_org_number").on(t.orgId, t.number),
+    index("nests_org_status").on(t.orgId, t.status),
+    check("nests_status", inList("status", ["planned", "cut", "cancelled"])),
+  ],
+);
+
+/** One job's parts in a nest. */
+export const nestLines = pgTable(
+  "nest_lines",
+  {
+    id: pk(),
+    orgId: orgRef(),
+    nestId: uuid("nest_id")
+      .notNull()
+      .references(() => nests.id, { onDelete: "cascade" }),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id),
+    /** The job's cut step on the nest's machine. */
+    jobOperationId: uuid("job_operation_id")
+      .notNull()
+      .references(() => jobOperations.id),
+    /** The job's line for the sheet material. */
+    jobMaterialId: uuid("job_material_id")
+      .notNull()
+      .references(() => jobMaterials.id),
+    quantity: qty("quantity").notNull(),
+    /** Sheet this line takes, in the material's unit (its share of every sheet it sits on). */
+    sheetQty: qty("sheet_qty").notNull().default(0),
+    /** Change made to the job material's required quantity when planned; undone on cancel. */
+    requiredDelta: qty("required_delta").notNull().default(0),
+    /** Machine hours for this line (setup share + run). */
+    hours: hrs("hours").notNull().default(0),
+  },
+  (t) => [index("nest_lines_nest").on(t.nestId), index("nest_lines_job").on(t.orgId, t.jobId)],
 );

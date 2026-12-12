@@ -266,13 +266,22 @@ export async function stopTimer(db: Db, ctx: Ctx, opId: string, input: z.infer<t
   });
 }
 
+async function notInNest(tx: Tx, opId: string) {
+  const { plannedNestFor } = await import("./nests.ts");
+  const nest = await plannedNestFor(tx, { jobOperationId: opId });
+  if (nest) throw conflict("This step is cut in nest {nest}: its parts are counted when the nest is marked as cut under Nesting", { nest });
+}
+
 export async function completeOperation(db: Db, ctx: Ctx, opId: string, input: z.infer<typeof stopSchema>) {
   canWork(ctx);
-  return db.transaction((tx) => finishStep(tx, ctx, opId, input));
+  return db.transaction(async (tx) => {
+    await notInNest(tx, opId);
+    return finishStep(tx, ctx, opId, input);
+  });
 }
 
 /** Close the step's timers, mark it done, make the next step ready, and finish the job after the last step. */
-async function finishStep(tx: Tx, ctx: Ctx, opId: string, input: z.infer<typeof stopSchema>) {
+export async function finishStep(tx: Tx, ctx: Ctx, opId: string, input: z.infer<typeof stopSchema>) {
   {
     const { op, job } = await loadOp(tx, ctx, opId);
     if (op.status === "done") throw conflict("This operation is already complete");
@@ -358,6 +367,7 @@ export async function countParts(db: Db, ctx: Ctx, opId: string, input: z.infer<
     const { op, job } = await loadOp(tx, ctx, opId);
     if (op.status === "done") throw conflict("This operation is already complete");
     if (!["released", "in_progress"].includes(job.status)) throw conflict("Release the job before recording parts");
+    await notInNest(tx, opId);
     await tx
       .update(jobOperations)
       .set({ quantityGood: sql`${jobOperations.quantityGood} + ${input.quantityGood}`, quantityScrap: sql`${jobOperations.quantityScrap} + ${input.quantityScrap}` })
@@ -387,6 +397,9 @@ export async function pickMaterial(db: Db, ctx: Ctx, jobMaterialId: string, quan
   return db.transaction(async (tx) => {
     const [m] = await tx.select().from(jobMaterials).where(and(eq(jobMaterials.orgId, ctx.orgId), eq(jobMaterials.id, jobMaterialId))).for("update");
     if (!m) throw notFound("Material");
+    const { plannedNestFor } = await import("./nests.ts");
+    const nest = quantity > 0 ? await plannedNestFor(tx, { jobMaterialId: m.id }) : null;
+    if (nest) throw conflict("This sheet is issued when nest {nest} is cut, so it is not picked by hand", { nest });
     const issued = r4(m.quantityIssued + quantity);
     if (issued < 0) throw badRequest("Only {quantity} has been picked, so at most that can be returned", { quantity: m.quantityIssued });
     const [job] = await tx.select({ status: jobs.status }).from(jobs).where(eq(jobs.id, m.jobId));

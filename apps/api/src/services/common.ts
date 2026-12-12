@@ -11,6 +11,7 @@ export const SEQUENCE_PREFIXES = {
   lot: "L-",
   purchase_order: "PO-",
   job: "J-",
+  nest: "N-",
 } as const;
 export type SequenceKind = keyof typeof SEQUENCE_PREFIXES;
 

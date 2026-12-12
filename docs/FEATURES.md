@@ -22,7 +22,8 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 | PDF and image drawing viewer | ✅ |
 | Files carry forward quote → order → job, shown on the operator screen | ✅ |
 | Part bounding box, volume and surface area from the 3D model → material estimate on the quote ★ | P2 |
-| Quote-time nesting from DXF: sheet usage, cut time, yield | P2 |
+| Flat pattern from DXF (size, net area, cut length, pierces) and parts per sheet on the part, with "use in bill of material" | ✅ |
+| Quote-time nesting from DXF: cut time from cut length per material and thickness | P2 |
 | Drawing markup and customer approval ★ | P3 |
 | SolidWorks / Fusion 360 / Onshape connectors | P4 |
 | AI: read a drawing/PDF/spreadsheet → BOM and routing draft | P3 |
@@ -119,11 +120,13 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 ## Grouped work and nesting
 | Feature | Status |
 |---|---|
-| Group operations from several jobs into one run | P2 |
-| Suggest nest candidates by material and due date | P3 |
+| Nest parts from several jobs on sheets (bounding-box layout, remnants first, sheets to buy) | ✅ |
+| Suggest nest candidates by sheet material and machine, soonest due first | ✅ |
+| Split machine time and sheet cost back to each job; off-cuts saved as remnants | ✅ |
+| One-step nest completion: sheets issued, parts counted, cut step finished | ✅ |
+| Nest sheets feed the buying plan and delivery dates | ✅ |
 | Import nests from nesting software (yield, time, image) | P3 |
-| Split machine time and sheet cost back to each job; remnants | P2 |
-| One-step nest completion | P2 |
+| True-shape layout, grain direction, common-line cutting | P3 |
 
 ## Inventory
 | Feature | Status |
@@ -389,7 +392,7 @@ The job page layout now runs through the app:
 - **Work centers:** cards per work center with type, rate, capacity, queued hours, days of work, late jobs and a load bar; summary cards for count, running, queued hours and busiest.
 - **Schedule board:** coloured status bars with icons (Running, Paused, Ready, Setup pending), priority word, short due date and step, red border on late cards, a Late % pill.
 
-Not built yet: editing a sub-part's routing in place (open the sub-part instead); nesting (grouping sheet-metal jobs into one cutting work order, importing a nest from nesting software, completing a whole sheet at once).
+Not built yet: editing a sub-part's routing in place (open the sub-part instead); importing a nest from nesting software (Nesting itself is built: see Production → Nesting).
 
 ### Operator screen polish (2026-11-19)
 Sized for a tablet: larger job card and avatar, 226 px left panel with square Setup/Labor/Machine tiles, 148 px start button (green gradient) that becomes two orange pause bars, taller count/Label/Scrap/Rework buttons. Meters have a grey edge before work starts, green once started, orange past plan, with a gradient fill. The active panel tab is dark with a pointer underneath. Details: big part number with customer name, SO/PO, pieces and work center pill, "<work center> instructions", job notes, routing as a vertical step line (done ✓, current flag in a large pill, waiting hourglass), and a non-conformance section (button disabled until the Quality module). Pick: search / add / scan toolbar (add and scan wait for Inventory), "Materials list" cards with a Locations block ("Shop stock, not tracked" until Inventory), Return, a large quantity box and Pick. Complete: rows with dotted leaders, blue value boxes, over-plan badges on Setup and Labor, an uppercase CLOSE OPERATION button and the next operation chip. Chat: alert reason and Send alert on one line.

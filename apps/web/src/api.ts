@@ -93,6 +93,14 @@ export interface Item {
   packNestPitch?: number | null;
   packSettings?: Record<string, unknown> | null;
   packSpec?: PackSpec | null;
+  /** Sheet materials: full sheet size and thickness, mm. */
+  sheetL?: number | null;
+  sheetW?: number | null;
+  thickness?: number | null;
+  /** Sheet-metal parts: the flat pattern used for nesting (only on the part itself). */
+  flat?: Record<string, unknown> | null;
+  /** In lists: whether the part has a flat pattern. */
+  hasFlat?: boolean;
 }
 /** A part's chosen way of packing and shipping (saved from the Packaging page). */
 export interface PackSpec {
