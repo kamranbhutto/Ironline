@@ -20,7 +20,7 @@ import { join } from "node:path";
 import DxfParser from "dxf-parser";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { areaToQty, DRAWING_UNITS, flatFromDxf, flatRect, lineSheetArea, nestableUnit, nestParts, parseSheetSize, type DxfDoc, type FlatPattern, type NestedSheet, type NestStock } from "@ironline/shared";
+import { areaToQty, DRAWING_UNITS, MAX_NEST_PIECES, flatFromDxf, flatRect, lineSheetArea, nestableUnit, nestParts, parseSheetSize, type DxfDoc, type FlatPattern, type NestedSheet, type NestStock } from "@ironline/shared";
 import type { Db, Tx } from "../db/client.ts";
 import { attachments, events, items, jobMaterials, jobOperations, jobs, nestLines, nests, stockLots, users, workCenters } from "../db/schema.ts";
 import { badRequest, conflict, EDITORS, notFound, requireRole, type Ctx } from "../ctx.ts";
@@ -35,7 +35,7 @@ const r4 = (n: number) => Math.round(n * 10000) / 10000;
 
 export const flatSchema = z.discriminatedUnion("source", [
   z.object({ source: z.literal("dxf"), attachmentId: z.uuid(), units: z.enum(DRAWING_UNITS).nullable().optional() }),
-  z.object({ source: z.literal("rect"), w: z.number().positive().max(20000), h: z.number().positive().max(20000) }),
+  z.object({ source: z.literal("rect"), w: z.number().min(1).max(20000), h: z.number().min(1).max(20000) }),
   z.object({ source: z.literal("none") }),
 ]);
 
@@ -62,6 +62,7 @@ export async function setFlat(db: Db, ctx: Ctx, itemId: string, input: z.infer<t
     } catch {
       throw badRequest("No lines, arcs or circles found in this DXF");
     }
+    if (!(flat.w >= 1 && flat.h >= 1) || flat.w > 20000 || flat.h > 20000) throw badRequest("This flat pattern is {w} × {h} mm: check the drawing's units", { w: Math.round(flat.w * 100) / 100, h: Math.round(flat.h * 100) / 100 });
   }
   await db.update(items).set({ flat: flat as Record<string, unknown> | null, updatedAt: new Date(), updatedBy: ctx.userId }).where(eq(items.id, itemId));
   return { flat };
@@ -271,6 +272,11 @@ async function plan(db: Db | Tx, ctx: Ctx, input: NestInput, exceptNest?: string
     if (l.quantity > c.remaining + 1e-9) throw conflict("{job} has only {n} parts left to nest", { job: c.jobNumber, n: c.remaining });
     return { ...c, quantity: l.quantity };
   });
+
+  const pieces = lines.reduce((a, l) => a + Math.round(l.quantity), 0);
+  if (pieces > MAX_NEST_PIECES) throw badRequest("At most {max} parts in one nest: split them into several nests", { max: MAX_NEST_PIECES });
+  const tiny = lines.find((l) => !(l.flat!.w >= 1 && l.flat!.h >= 1));
+  if (tiny) throw badRequest("The flat pattern of {part} is smaller than 1 mm: check the DXF's units", { part: tiny.partNumber ?? tiny.description });
 
   const lots = await sheetStock(db, ctx, material, exceptNest);
   const stock: NestStock[] = [

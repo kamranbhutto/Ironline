@@ -124,6 +124,11 @@ describe("nesting", () => {
     expect(all.get("a")! + all.get("b")!).toBeCloseTo(3000 * 1500, 3);
   });
 
+  it("refuses more pieces than one nest may hold, and parts under 1 mm", () => {
+    expect(() => nestParts([{ key: "a", w: 10, h: 10, qty: 1e8 }], [full])).toThrow(/At most/);
+    expect(() => nestParts([{ key: "a", w: 0.001, h: 10, qty: 5 }], [full])).toThrow(/1 mm/);
+  });
+
   it("a rectangle blank is its own flat pattern", () => {
     expect(flatRect(200, 100)).toMatchObject({ w: 200, h: 100, area: 20000, cut: 600, pierces: 1 });
   });

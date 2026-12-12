@@ -153,5 +153,8 @@ export default {
   "This job is in nest {nest}: cancel the nest (or plan it without this job) first": "Cet OF est dans l'imbrication {nest} : annulez d'abord l'imbrication (ou refaites-la sans cet OF)",
   "Lot {lot} holds only {onHand}, {quantity} asked": "Le lot {lot} ne contient que {onHand}, {quantity} demandé",
   "Nest not found": "Imbrication introuvable",
+  "At most {max} parts in one nest: split them into several nests": "{max} pièces au plus par imbrication : répartissez-les sur plusieurs imbrications",
+  "The flat pattern of {part} is smaller than 1 mm: check the DXF's units": "Le développé de {part} fait moins de 1 mm : vérifiez les unités du DXF",
+  "This flat pattern is {w} × {h} mm: check the drawing's units": "Ce développé mesure {w} × {h} mm : vérifiez les unités du plan",
   "Drawing not found": "Plan introuvable",
 };

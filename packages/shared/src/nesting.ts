@@ -384,7 +384,13 @@ class SheetPacker {
  * up). A stock entry with count Infinity stands for sheets still to buy, so everything that fits
  * a sheet gets placed. Bigger parts go first.
  */
+/** Most pieces one nest may hold (keeps the work bounded; a real laser run is far below it). */
+export const MAX_NEST_PIECES = 20000;
+
 export function nestParts(parts: NestPartIn[], stock: NestStock[], opts: NestOptions = {}): NestResult {
+  const pieces = parts.reduce((a, p) => a + Math.max(0, Math.round(p.qty)), 0);
+  if (pieces > MAX_NEST_PIECES) throw new RangeError(`At most ${MAX_NEST_PIECES} parts in one nest`);
+  if (parts.some((p) => p.qty > 0 && !(p.w >= 1 && p.h >= 1))) throw new RangeError("Parts must be at least 1 mm on each side");
   const gap = opts.gap ?? 5, margin = opts.margin ?? 10, minOffcut = opts.minOffcut ?? 300;
   const fits = (p: NestPartIn, s: { l: number; w: number }) => {
     const L = s.l - 2 * margin, W = s.w - 2 * margin;
