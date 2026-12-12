@@ -148,6 +148,45 @@ describe("nesting", () => {
     expect((await call("POST", `/nests/${nest.id}/cancel`)).status).toBe(409);
   });
 
+  it("a job nested in two goes needs exactly what both nests issued", async () => {
+    const s = await setup(await shop(env.app));
+    const { call } = s;
+    await call("PUT", `/items/${s.sheet.id}/sheet`, { sheetL: 3000, sheetW: 1500 });
+    await call("PUT", `/items/${s.panel.id}/flat`, { source: "rect", w: 600, h: 400 });
+    await call("POST", "/inventory/receive", { itemId: s.sheet.id, quantity: 5, unitCost: 100 });
+    const j = await s.order(s.panel.id, 10);
+    await call("POST", `/jobs/${j.id}/status`, { status: "released" });
+    const plan = (qty: number) => ({ itemId: s.sheet.id, workCenterId: s.laser.id, keepOffcuts: false, lines: [{ jobId: j.id, quantity: qty }] });
+    // The second nest's estimate is still the bill of material (0.2 × 1.1 per part), not what the first nest changed.
+    const first = (await call("POST", "/nests", plan(4))).body;
+    expect((await call("POST", "/nests/preview", plan(6))).body.lines[0].estimateQty).toBeCloseTo(6 * 0.22, 4);
+    expect((await call("POST", `/nests/${first.id}/cut`, {})).status).toBe(200);
+    expect((await call("POST", "/nests/preview", plan(6))).body.lines[0].estimateQty).toBeCloseTo(6 * 0.22, 4);
+    const second = (await call("POST", "/nests", plan(6))).body;
+    expect((await call("POST", `/nests/${second.id}/cut`, {})).status).toBe(200);
+    const m = (await call("GET", `/jobs/${j.id}`)).body.materials[0];
+    expect(m.quantityIssued).toBeCloseTo(2, 4); // one whole sheet per nest, off-cuts not kept
+    expect(m.quantityRequired).toBeCloseTo(m.quantityIssued, 4);
+    const op = (await call("GET", `/jobs/${j.id}`)).body.operations[0];
+    expect(op).toMatchObject({ status: "done", quantityGood: 10 });
+  });
+
+  it("cutting waits until the cut step is ready", async () => {
+    const s = await setup(await shop(env.app));
+    const { call } = s;
+    await call("PUT", `/items/${s.sheet.id}/sheet`, { sheetL: 3000, sheetW: 1500 });
+    await call("PUT", `/items/${s.panel.id}/flat`, { source: "rect", w: 600, h: 400 });
+    await call("POST", "/inventory/receive", { itemId: s.sheet.id, quantity: 1, unitCost: 100 });
+    // A part cut on the laser after a press-brake step: the laser step is still pending.
+    const bend = (await call("GET", "/work-centers")).body.find((w: { code: string }) => w.code === "BND");
+    const odd = (await call("POST", "/items", { partNumber: "ODD-1", description: "odd", routing: [{ workCenterId: bend.id, runHoursPerUnit: 0.01 }, { workCenterId: s.laser.id, runHoursPerUnit: 0.01 }], bom: [{ componentItemId: s.sheet.id, quantityPer: 0.1 }] })).body;
+    await call("PUT", `/items/${odd.id}/flat`, { source: "rect", w: 300, h: 200 });
+    const j = await s.order(odd.id, 2);
+    await call("POST", `/jobs/${j.id}/status`, { status: "released" });
+    const nest = (await call("POST", "/nests", { itemId: s.sheet.id, workCenterId: s.laser.id, lines: [{ jobId: j.id, quantity: 2 }] })).body;
+    expect((await call("POST", `/nests/${nest.id}/cut`, {})).body.error.message).toContain("is not ready yet");
+  });
+
   it("cancelling a planned nest gives the parts and the material estimate back", async () => {
     const s = await setup(await shop(env.app));
     const { call } = s;

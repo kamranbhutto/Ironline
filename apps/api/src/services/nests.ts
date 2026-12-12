@@ -122,7 +122,7 @@ type Candidate = {
   jobId: string; jobNumber: string; jobStatus: string; dueDate: string | null; jobQuantity: number;
   itemId: string | null; partNumber: string | null; description: string; flat: FlatPattern | null;
   opId: string; opSequence: number; setupHours: number; runHoursPerUnit: number; opGood: number;
-  materialId: string; required: number; inNests: number; remaining: number;
+  materialId: string; required: number; nestDeltas: number; inNests: number; remaining: number;
 };
 
 async function candidates(db: Db | Tx, ctx: Ctx, itemId: string, workCenterId: string, exceptNest?: string): Promise<Candidate[]> {
@@ -131,6 +131,8 @@ async function candidates(db: Db | Tx, ctx: Ctx, itemId: string, workCenterId: s
       j.item_id, i.part_number, coalesce(i.description, j.description) as description, i.flat,
       o.id as op_id, o.sequence, o.setup_hours::float, o.run_hours_per_unit::float, o.quantity_good::float as op_good,
       m.id as mat_id, m.quantity_required::float as required,
+      coalesce((select sum(nl.required_delta) from nest_lines nl join nests n on n.id = nl.nest_id
+        where nl.job_material_id = m.id and n.status in ('planned', 'cut') ${exceptNest ? sql`and n.id <> ${exceptNest}` : sql``}), 0)::float as nest_deltas,
       coalesce((select sum(nl.quantity) from nest_lines nl join nests n on n.id = nl.nest_id
         where nl.job_operation_id = o.id and n.status = 'planned' ${exceptNest ? sql`and n.id <> ${exceptNest}` : sql``}), 0)::float as in_nests
     from jobs j
@@ -147,7 +149,7 @@ async function candidates(db: Db | Tx, ctx: Ctx, itemId: string, workCenterId: s
         jobQuantity: r.job_qty as number, itemId: (r.item_id as string) ?? null, partNumber: (r.part_number as string) ?? null,
         description: r.description as string, flat: (r.flat as FlatPattern) ?? null, opId: r.op_id as string, opSequence: r.sequence as number,
         setupHours: r.setup_hours as number, runHoursPerUnit: r.run_hours_per_unit as number, opGood: r.op_good as number,
-        materialId: r.mat_id as string, required: r.required as number, inNests: r.in_nests as number, remaining,
+        materialId: r.mat_id as string, required: r.required as number, nestDeltas: r.nest_deltas as number, inNests: r.in_nests as number, remaining,
       };
     })
     .filter((c) => c.remaining > 0)
@@ -312,7 +314,8 @@ async function plan(db: Db | Tx, ctx: Ctx, input: NestInput, exceptNest?: string
     const sheetQty = r4(areaToQty(area, material.uom, fullArea) ?? 0);
     const needQty = r4(areaToQty(needs.get(l.jobId) ?? 0, material.uom, fullArea) ?? 0);
     const hours = r4(setup * ((l.flat!.w * l.flat!.h * l.quantity) / boxArea) + l.runHoursPerUnit * l.quantity);
-    const ratePerPart = l.jobQuantity > 0 ? l.required / l.jobQuantity : 0;
+    // The bill-of-material rate per part, from the line as it was before any nest changed it.
+    const ratePerPart = l.jobQuantity > 0 ? Math.max(0, l.required - l.nestDeltas) / l.jobQuantity : 0;
     return {
       jobId: l.jobId, jobNumber: l.jobNumber, jobStatus: l.jobStatus, dueDate: l.dueDate, partNumber: l.partNumber, description: l.description,
       itemId: l.itemId, opId: l.opId, opSequence: l.opSequence, materialId: l.materialId, quantity: l.quantity, remaining: l.remaining,
@@ -483,6 +486,7 @@ export async function cutNest(db: Db, ctx: Ctx, id: string, input: z.infer<typeo
       const j = jobOf.get(l.jobId)!, o = opOf.get(l.jobOperationId)!;
       if (!["released", "in_progress"].includes(j.status)) throw conflict("Release {job} before cutting this nest", { job: j.number });
       if (o.status === "done") throw conflict("Step {step} of {job} is already complete, so its parts cannot be counted again. Cancel this nest and plan a new one.", { step: o.sequence, job: j.number });
+      if (o.status === "pending") throw conflict("Step {step} of {job} is not ready yet: the steps or pieces before it are not finished", { step: o.sequence, job: j.number });
     }
 
     const layout = nest.layout as unknown as (NestedSheet & { lotNumber?: string; remnantLot?: string })[];
