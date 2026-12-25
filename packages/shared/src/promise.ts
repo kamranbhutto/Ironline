@@ -34,13 +34,14 @@ export function addWorkdays(from: string, days: number): string {
   return d;
 }
 
-/** Working days from `from` to `to` (0 when `to` is not later). */
+/** Working days from `from` until work can start on `to`; a weekend `to` counts to the Monday after. */
 export function workdaysBetween(from: string, to: string): number {
   let n = 0;
   for (let d = from; d < to; ) {
     d = addDaysIso(d, 1);
     if (isWorkday(d)) n++;
   }
+  if (to > from && !isWorkday(to)) n++;
   return n;
 }
 

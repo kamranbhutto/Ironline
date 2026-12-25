@@ -2,10 +2,7 @@
  * Sheet nesting: lay flat parts out on metal sheets, count the sheets a batch of jobs needs, the
  * yield and the off-cut left at the end of the last sheet.
  *
- * Two parts:
- *  1. `flatFromDxf` reads a part's flat pattern from a parsed DXF (lines, polylines with bulges,
- *     circles, arcs) into millimetres: its size, net area, cut length, pierces and outline paths.
- *  2. `nestParts` places parts on sheets. Each part takes its bounding box plus the gap between
+ * Flat patterns are read from and written to DXF in dxf.ts. `nestParts` places parts on sheets. Each part takes its bounding box plus the gap between
  *     parts (turned 90° when that fits better). Parts are packed from the left end of the sheet so
  *     what is left over is one clean strip at the right end, which can be kept as a remnant.
  *
@@ -16,228 +13,6 @@
  * Lengths are millimetres, areas mm². A sheet's length runs along x, its width along y.
  */
 
-// ── Flat pattern from a DXF ─────────────────────────────────────────────────
-
-export type DxfPoint = { x: number; y: number; bulge?: number };
-export type DxfEntity = {
-  type: string;
-  vertices?: DxfPoint[];
-  shape?: boolean;
-  closed?: boolean;
-  center?: DxfPoint;
-  radius?: number;
-  startAngle?: number;
-  endAngle?: number;
-};
-export type DxfDoc = { header?: Record<string, unknown>; entities: DxfEntity[] };
-
-export const DRAWING_UNITS = ["mm", "cm", "m", "in", "ft"] as const;
-export type DrawingUnit = (typeof DRAWING_UNITS)[number];
-const UNIT_MM: Record<DrawingUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 };
-
-/** The unit the DXF says it was drawn in ($INSUNITS), or null when it does not say. */
-export function dxfUnits(doc: DxfDoc): DrawingUnit | null {
-  const code = Number(doc.header?.["$INSUNITS"]);
-  return ({ 1: "in", 2: "ft", 4: "mm", 5: "cm", 6: "m" } as Record<number, DrawingUnit>)[code] ?? null;
-}
-
-export interface FlatPattern {
-  source: "dxf" | "rect";
-  attachmentId?: string | null;
-  fileName?: string | null;
-  /** The unit the drawing was read in. */
-  units: DrawingUnit;
-  /** Bounding box, mm. */
-  w: number;
-  h: number;
-  /** Net area (outline minus holes), mm². The bounding box area when the outline is not closed. */
-  area: number;
-  /** True when `area` comes from closed outlines. */
-  areaExact: boolean;
-  /** Total cut length, mm. */
-  cut: number;
-  /** Separate cuts the machine starts (outline + holes). */
-  pierces: number;
-  /** SVG paths in mm, origin at the top-left of the bounding box, y down. */
-  paths: string[];
-}
-
-/** One drawable piece of a drawing, in drawing units, y up. */
-type Prim =
-  | { kind: "poly"; pts: DxfPoint[]; closed: boolean }
-  | { kind: "circle"; c: DxfPoint; r: number }
-  | { kind: "arc"; c: DxfPoint; r: number; a0: number; a1: number };
-
-const TAU = Math.PI * 2;
-const sweepOf = (a0: number, a1: number) => {
-  let s = a1 - a0;
-  while (s <= 0) s += TAU;
-  return s;
-};
-
-/** Arc from a polyline bulge between p and q: centre, radius, start angle and signed sweep. */
-function bulgeArc(p: DxfPoint, q: DxfPoint, bulge: number) {
-  const theta = 4 * Math.atan(bulge);
-  const chord = Math.hypot(q.x - p.x, q.y - p.y);
-  const r = chord / (2 * Math.sin(Math.abs(theta) / 2));
-  const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
-  // Distance from the chord midpoint to the centre, on the left for a counter-clockwise bulge.
-  const d = Math.sqrt(Math.max(0, r * r - (chord / 2) ** 2)) * Math.sign(bulge) * (Math.abs(theta) > Math.PI ? -1 : 1);
-  const nx = -(q.y - p.y) / chord, ny = (q.x - p.x) / chord;
-  const c = { x: mx + nx * d, y: my + ny * d };
-  return { c, r, a0: Math.atan2(p.y - c.y, p.x - c.x), sweep: theta };
-}
-
-/** Points where an arc reaches its extremes, for the bounding box. */
-function arcExtremes(c: DxfPoint, r: number, a0: number, sweep: number): DxfPoint[] {
-  const out = [{ x: c.x + r * Math.cos(a0), y: c.y + r * Math.sin(a0) }, { x: c.x + r * Math.cos(a0 + sweep), y: c.y + r * Math.sin(a0 + sweep) }];
-  const lo = Math.min(a0, a0 + sweep), hi = Math.max(a0, a0 + sweep);
-  for (let k = Math.ceil(lo / (Math.PI / 2)); k * (Math.PI / 2) <= hi; k++) {
-    const a = k * (Math.PI / 2);
-    out.push({ x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
-  }
-  return out;
-}
-
-function primitives(doc: DxfDoc): Prim[] {
-  const out: Prim[] = [];
-  for (const e of doc.entities ?? []) {
-    if ((e.type === "LINE" || e.type === "LWPOLYLINE" || e.type === "POLYLINE") && e.vertices && e.vertices.length >= 2) {
-      const v = e.vertices;
-      const first = v[0]!, last = v[v.length - 1]!;
-      const closed = !!(e.shape || e.closed) || (v.length > 2 && Math.hypot(first.x - last.x, first.y - last.y) < 1e-6);
-      out.push({ kind: "poly", pts: v, closed });
-    } else if (e.type === "CIRCLE" && e.center && e.radius) {
-      out.push({ kind: "circle", c: e.center, r: e.radius });
-    } else if (e.type === "ARC" && e.center && e.radius && e.startAngle != null && e.endAngle != null) {
-      out.push({ kind: "arc", c: e.center, r: e.radius, a0: e.startAngle, a1: e.endAngle });
-    }
-  }
-  return out;
-}
-
-/** Shoelace area of a closed polyline, counting bulge segments as their arc. */
-function polyArea(pts: DxfPoint[]) {
-  let a = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i]!, q = pts[(i + 1) % pts.length]!;
-    a += p.x * q.y - q.x * p.y;
-    if (p.bulge) {
-      const { r, sweep } = bulgeArc(p, q, p.bulge);
-      // Circular segment between the chord and the arc, signed like the bulge.
-      a += 2 * Math.sign(sweep) * ((r * r) / 2) * (Math.abs(sweep) - Math.sin(Math.abs(sweep)));
-    }
-  }
-  return a / 2;
-}
-
-/**
- * Read a flat pattern from a parsed DXF. `units` overrides the drawing's own unit; with neither,
- * millimetres are assumed. Throws when the drawing has nothing to cut.
- */
-export function flatFromDxf(doc: DxfDoc, units?: DrawingUnit | null): FlatPattern {
-  const unit: DrawingUnit = units ?? dxfUnits(doc) ?? "mm";
-  const k = UNIT_MM[unit];
-  const prims = primitives(doc);
-  if (!prims.length) throw new Error("No lines, arcs or circles found in this DXF");
-
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  const grow = (p: DxfPoint) => {
-    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
-  };
-  let cut = 0;
-  const loops: number[] = [];
-  let loose = false;
-  for (const p of prims) {
-    if (p.kind === "circle") {
-      grow({ x: p.c.x - p.r, y: p.c.y - p.r }); grow({ x: p.c.x + p.r, y: p.c.y + p.r });
-      cut += TAU * p.r;
-      loops.push(Math.PI * p.r * p.r);
-    } else if (p.kind === "arc") {
-      const s = sweepOf(p.a0, p.a1);
-      arcExtremes(p.c, p.r, p.a0, s).forEach(grow);
-      cut += p.r * s;
-      loose = true;
-    } else {
-      const n = p.pts.length;
-      const segs = p.closed ? n : n - 1;
-      for (let i = 0; i < segs; i++) {
-        const a = p.pts[i]!, b = p.pts[(i + 1) % n]!;
-        grow(a);
-        if (a.bulge) {
-          const arc = bulgeArc(a, b, a.bulge);
-          arcExtremes(arc.c, arc.r, arc.a0, arc.sweep).forEach(grow);
-          cut += arc.r * Math.abs(arc.sweep);
-        } else {
-          cut += Math.hypot(b.x - a.x, b.y - a.y);
-        }
-      }
-      grow(p.pts[n - 1]!);
-      if (p.closed) loops.push(Math.abs(polyArea(p.pts)));
-      else loose = true;
-    }
-  }
-
-  // Paths: shift to the top-left corner, flip y (SVG is y down), scale to mm.
-  const X = (x: number) => +((x - minX) * k).toFixed(3);
-  const Y = (y: number) => +((maxY - y) * k).toFixed(3);
-  const paths: string[] = [];
-  for (const p of prims) {
-    if (p.kind === "circle") {
-      const r = +(p.r * k).toFixed(3);
-      paths.push(`M${X(p.c.x - p.r)},${Y(p.c.y)}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0`);
-    } else if (p.kind === "arc") {
-      const s = sweepOf(p.a0, p.a1), r = +(p.r * k).toFixed(3);
-      const sx = p.c.x + p.r * Math.cos(p.a0), sy = p.c.y + p.r * Math.sin(p.a0);
-      const ex = p.c.x + p.r * Math.cos(p.a0 + s), ey = p.c.y + p.r * Math.sin(p.a0 + s);
-      paths.push(`M${X(sx)},${Y(sy)}A${r},${r} 0 ${s > Math.PI ? 1 : 0},0 ${X(ex)},${Y(ey)}`);
-    } else {
-      const n = p.pts.length;
-      const segs = p.closed ? n : n - 1;
-      let d = `M${X(p.pts[0]!.x)},${Y(p.pts[0]!.y)}`;
-      for (let i = 0; i < segs; i++) {
-        const a = p.pts[i]!, b = p.pts[(i + 1) % n]!;
-        if (a.bulge) {
-          const arc = bulgeArc(a, b, a.bulge);
-          const r = +(arc.r * k).toFixed(3);
-          // Counter-clockwise in the drawing is counter-clockwise on screen after the flip: sweep 0.
-          d += `A${r},${r} 0 ${Math.abs(arc.sweep) > Math.PI ? 1 : 0},${arc.sweep > 0 ? 0 : 1} ${X(b.x)},${Y(b.y)}`;
-        } else {
-          d += `L${X(b.x)},${Y(b.y)}`;
-        }
-      }
-      if (p.closed) d += "Z";
-      paths.push(d);
-    }
-  }
-
-  const w = +((maxX - minX) * k).toFixed(3), h = +((maxY - minY) * k).toFixed(3);
-  // Net area: the biggest closed loop is the outline, every other closed loop a hole in it.
-  let area = w * h, exact = false;
-  if (loops.length && !loose) {
-    const sorted = [...loops].sort((a, b) => b - a);
-    area = (sorted[0]! - sorted.slice(1).reduce((a, b) => a + b, 0)) * k * k;
-    exact = area > 0;
-    if (!exact) area = w * h;
-  }
-  return {
-    source: "dxf",
-    units: unit,
-    w,
-    h,
-    area: +area.toFixed(1),
-    areaExact: exact,
-    cut: +(cut * k).toFixed(1),
-    pierces: Math.max(1, loops.length + (loose ? 1 : 0)),
-    paths,
-  };
-}
-
-/** A plain rectangular blank. */
-export function flatRect(w: number, h: number): FlatPattern {
-  return { source: "rect", units: "mm", w, h, area: w * h, areaExact: true, cut: 2 * (w + h), pierces: 1, paths: [`M0,0L${w},0L${w},${h}L0,${h}Z`] };
-}
-
 // ── Sheets and units ────────────────────────────────────────────────────────
 
 /** Square millimetres in one unit of an area unit of measure; "sheet"/"ea" count whole sheets. */
@@ -245,11 +20,13 @@ const AREA_UNITS: Record<string, number> = {
   mm2: 1, "mm²": 1, cm2: 100, "cm²": 100, m2: 1e6, "m²": 1e6, sqm: 1e6,
   in2: 645.16, "in²": 645.16, sqin: 645.16, ft2: 92903.04, "ft²": 92903.04, sqft: 92903.04,
 };
-const COUNT_UNITS = ["sheet", "sheets", "ea", "each", "pc", "pcs", "plate", "feuille", "tôle"];
+const COUNT_UNITS = ["sheet", "sheets", "ea", "each", "pc", "pcs", "plate", "plates", "feuille", "feuilles", "tole", "toles", "tôle", "tôles"];
+/** "Sq. ft" and "sqft" are the same unit. */
+const unitKey = (uom: string) => uom.trim().toLowerCase().replace(/[\s.]/g, "");
 
 /** Can sheets in this unit of measure be nested? (an area unit or a sheet count) */
 export function nestableUnit(uom: string) {
-  const u = uom.trim().toLowerCase();
+  const u = unitKey(uom);
   return u in AREA_UNITS || COUNT_UNITS.includes(u);
 }
 
@@ -258,7 +35,7 @@ export function nestableUnit(uom: string) {
  * `fullArea` mm². Null when the unit is neither an area nor a sheet count.
  */
 export function areaToQty(area: number, uom: string, fullArea: number): number | null {
-  const u = uom.trim().toLowerCase();
+  const u = unitKey(uom);
   if (u in AREA_UNITS) return area / AREA_UNITS[u]!;
   if (COUNT_UNITS.includes(u)) return fullArea > 0 ? area / fullArea : null;
   return null;

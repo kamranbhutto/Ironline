@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api } from "../api.ts";
 import { runTimeText } from "../components/RunTimeInput.tsx";
-import { Button, Card, cx, ErrorNote, Input, Loading, PageHeader, Status } from "../components/ui.tsx";
+import { Button, ButtonLink, Card, cx, ErrorNote, Input, Loading, PageHeader, Status } from "../components/ui.tsx";
 import { date, isPast, num } from "../format.ts";
 import { locale, tr } from "../i18n/index.ts";
 
@@ -133,6 +133,12 @@ export function BoardPage() {
           <Button variant="primary" onClick={() => b.refetch()}><RefreshCw className="h-4 w-4" /> {tr("Refresh")}</Button>
         </div>
       </div>
+      {b.data.columns.length === 0 && (
+        <div className="rounded-xl bg-panel p-8 text-center text-sm text-muted ring-1 ring-line/70">
+          <p className="mb-3">{tr("The board shows one column per work center. Add your machines first.")}</p>
+          <ButtonLink to="/work-centers?new=1" variant="primary">{tr("Add work center")}</ButtonLink>
+        </div>
+      )}
       <div className="-mx-4 flex h-[calc(100vh-200px)] min-h-[420px] gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         {b.data.columns.map((col) => {
           const cards = col.cards.filter(match);

@@ -77,8 +77,8 @@ export function ItemEditorPage() {
   const wcs = useQuery({ queryKey: ["work-centers"], queryFn: () => api<WorkCenter[]>("/work-centers") });
   const parts = useQuery({ queryKey: ["items", "", ""], queryFn: () => api<Item[]>("/items") });
   const files = useQuery({ queryKey: ["files", "item", id], queryFn: () => api<FileRow[]>(`/files?entity=item&entityId=${id}`), enabled: !!id, refetchInterval: pollWhilePreparing });
-  const [form, setForm] = useState<Form>(blank);
   const [sp] = useSearchParams();
+  const [form, setForm] = useState<Form>(() => (sp.get("type") === "material" ? { ...blank, type: "material" } : blank));
   const [tab, setTab] = useState<PartTab>((sp.get("tab") as PartTab) || "files");
   const [fileCount, setFileCount] = useState<number | undefined>();
   const [queued, setQueued] = useState<File[]>([]);
@@ -201,7 +201,8 @@ export function ItemEditorPage() {
               <InsetField label={tr("Type")}>
                 <select className={insetControl} value={form.type} onChange={set("type")}>{TYPES.map(([v, l]) => <option key={v} value={v}>{tr(l)}</option>)}</select>
               </InsetField>
-              <InsetField label={tr("Unit")}><input className={insetControl} value={form.uom} onChange={set("uom")} /></InsetField>
+              <InsetField label={tr("Unit")}><input className={insetControl} value={form.uom} onChange={set("uom")} list="units" /></InsetField>
+              <datalist id="units">{["ea", tr("sheet"), "m²", "m", "mm", "kg", "l", "sq ft", "ft", "lb"].map((u) => <option key={u} value={u} />)}</datalist>
               {made ? (
                 <InsetField label={tr("Cost per piece (from routing)")}>
                   <div className="num text-[15px]">{money(cost10)}</div>

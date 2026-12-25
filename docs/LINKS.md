@@ -84,7 +84,7 @@ The same thing in words, in the order a part travels:
 | Nesting → Inventory (cut) | sheets issued, off-cuts as remnant lots | Only lots in stock; missing sheets stop the cut; off-cuts keep cost, heat and certificate [60, 62] |
 | Nesting → Shop floor | parts good and machine time at each job's cut step | Jobs must be released; the step can't be counted or completed by hand, nor the sheet picked, while planned [63, 64] |
 | Inventory → Shop floor (pick) | lots, first in first out | Job must be released; only free stock, earlier-released jobs first [51] |
-| Shop floor → Job | good parts, scrap, hours, cost | A step can't start before its pieces exist or its material is picked. Known gap: the server still lets a step be completed out of order, and counts are not capped (roadmap) |
+| Shop floor → Job | good parts, scrap, hours, cost | A step can't start before its pieces exist or its material is picked. Steps close in order; counts are capped by the step before [72] |
 | Shop floor → Quality | inspection results per piece | Characteristics from the part; results kept per job |
 | Job → Sales order | parts made | Job complete only when all steps are done [50]; order ready only when nothing is missing |
 | Sales order → Shipping | parts made − shipped | Never more than made [50] |

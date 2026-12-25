@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { HardHat, Plus } from "lucide-react";
+import { CheckCircle2, HardHat, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { PinnedReports } from "./Reports.tsx";
@@ -16,6 +16,38 @@ const daysUntil = (iso: string | null) => (iso ? Math.round((new Date(`${iso.sli
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? tr("Good morning") : h < 18 ? tr("Good afternoon") : tr("Good evening");
+}
+
+/** First steps for a shop with no quote yet: each done step is ticked from the real data. */
+function GettingStarted() {
+  const wcs = useQuery({ queryKey: ["work-centers"], queryFn: () => api<unknown[]>("/work-centers") });
+  const items = useQuery({ queryKey: ["items", "", ""], queryFn: () => api<{ type: string }[]>("/items") });
+  const customers = useQuery({ queryKey: ["customers", "", ""], queryFn: () => api<unknown[]>("/customers") });
+  if (!wcs.data || !items.data || !customers.data) return null;
+  const steps = [
+    { done: wcs.data.length > 0, to: "/work-centers?new=1", title: tr("Add your machines"), text: tr("Each work center with its hourly rate: laser, press brake, welding…") },
+    { done: items.data.some((i) => i.type === "material"), to: "/items/new?type=material", title: tr("Add your materials"), text: tr("Sheets, bars, tubes, with their unit and cost.") },
+    { done: items.data.some((i) => i.type === "manufactured"), to: "/items/new", title: tr("Add a part you make"), text: tr("Its drawing, steps and material. A DXF makes it ready for nesting.") },
+    { done: customers.data.length > 0, to: "/customers?new=1", title: tr("Add a customer"), text: tr("Who you quote and deliver to.") },
+    { done: false, to: "/quotes/new", title: tr("Make your first quote"), text: tr("Mark it won and the order and its jobs are created.") },
+  ];
+  const next = steps.findIndex((s) => !s.done);
+  return (
+    <section className="mb-5 rounded-xl bg-panel p-4 shadow-panel ring-1 ring-line/70">
+      <h2 className="text-xl font-semibold">{tr("Start here")}</h2>
+      <ol className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {steps.map((s, i) => (
+          <li key={s.to}>
+            <Link to={s.to} className={cx("block h-full rounded-lg p-3 text-sm ring-1 hover:ring-accent", i === next ? "bg-accent-soft ring-accent" : "ring-line")}>
+              <div className="flex items-center gap-2 font-medium">{s.done ? <CheckCircle2 className="h-4 w-4 text-ok" aria-label={tr("Done")} /> : <span className="num text-muted">{i + 1}.</span>} {s.title}</div>
+              <p className="mt-1 text-xs text-muted">{s.text}</p>
+            </Link>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-sm text-muted">{tr("Only want to cut?")} <Link to="/nesting/quick" className="font-medium text-accent hover:underline">{tr("Nest DXF files")}</Link></p>
+    </section>
+  );
 }
 
 export function DashboardPage() {
@@ -59,6 +91,8 @@ export function DashboardPage() {
           <ButtonLink to="/quotes/new" variant="primary"><Plus className="h-4 w-4" /> {tr("New quote")}</ButtonLink>
         </div>
       </div>
+
+      {quotes.data?.length === 0 && !open.length && <GettingStarted />}
 
       {/* The flow of work from quote to shipped, left to right. */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-5">

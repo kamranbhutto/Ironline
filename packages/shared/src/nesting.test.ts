@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { areaToQty, flatFromDxf, flatRect, lineSheetArea, nestParts, parseSheetSize, type NestStock } from "./nesting.ts";
+import { flatFromDxf, flatRect } from "./dxf.ts";
+import {areaToQty, lineSheetArea, nestParts, nestableUnit, parseSheetSize, type NestStock} from "./nesting.ts";
 
 const sq = (x: number, y: number, s: number) => [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }];
 
@@ -131,5 +132,13 @@ describe("nesting", () => {
 
   it("a rectangle blank is its own flat pattern", () => {
     expect(flatRect(200, 100)).toMatchObject({ w: 200, h: 100, area: 20000, cut: 600, pierces: 1 });
+  });
+});
+
+describe("sheet units", () => {
+  it("reads the units people type, in English and French", () => {
+    for (const u of ["sheet", "Tôle", "tôles", "sq ft", "Sq. ft", "sqft", "m²", "m2"]) expect(nestableUnit(u), u).toBe(true);
+    for (const u of ["kg", "m", "l"]) expect(nestableUnit(u), u).toBe(false);
+    expect(areaToQty(92903.04, "sq ft", 1e6)).toBeCloseTo(1, 6);
   });
 });

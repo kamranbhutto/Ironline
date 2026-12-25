@@ -2,14 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { BRAND } from "@ironline/shared";
 import { api, ApiError } from "../api.ts";
-import { tr } from "../i18n/index.ts";
+import { getLang, tr } from "../i18n/index.ts";
 import { LangSwitch } from "../components/LangSwitch.tsx";
 import { Mark } from "../components/Shell.tsx";
-import { Button, ErrorNote, Field, Input } from "../components/ui.tsx";
+import { Button, ErrorNote, Field, Input, Select } from "../components/ui.tsx";
 
 export function AuthPage() {
   const [mode, setMode] = useState<"login" | "signup">("login");
-  const [form, setForm] = useState({ orgName: "", name: "", email: "", password: "" });
+  const [form, setForm] = useState({ currency: getLang() === "fr" ? "EUR" : "USD", orgName: "", name: "", email: "", password: "" });
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const qc = useQueryClient();
@@ -75,6 +75,9 @@ export function AuthPage() {
               <Field label={tr("Company name")} error={fields.orgName}>
                 <Input value={form.orgName} onChange={set("orgName")} required autoFocus />
               </Field>
+              <Field label={tr("Currency")}>
+                <Select value={form.currency} onChange={set("currency")}>{["USD", "EUR", "GBP", "CAD", "CHF"].map((c) => <option key={c} value={c}>{c}</option>)}</Select>
+              </Field>
               <Field label={tr("Your name")} error={fields.name}>
                 <Input value={form.name} onChange={set("name")} required autoComplete="name" />
               </Field>
@@ -96,6 +99,7 @@ export function AuthPage() {
           <Button type="submit" variant="primary" className="w-full" disabled={busy}>
             {busy ? tr("Please wait…") : mode === "login" ? tr("Log in") : tr("Create shop")}
           </Button>
+          {mode === "login" && <p className="text-center text-xs text-muted">{tr("Forgot your password? Ask your shop's owner for a new password link.")}</p>}
           <p className="text-center text-sm text-muted">
             {mode === "login" ? tr("New here?") : tr("Already have an account?")}{" "}
             <button type="button" className="font-medium text-accent hover:underline" onClick={() => (setMode(mode === "login" ? "signup" : "login"), setError(null))}>

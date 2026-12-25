@@ -6,6 +6,7 @@ import { api, qs, type JobDetail, type JobSummary, type Me } from "../api.ts";
 import { QualityTab, ReportTab } from "../components/JobQuality.tsx";
 import { FilesPanel, pollWhilePreparing, type FileRow } from "../components/Files.tsx";
 import { useThumb } from "../thumbs.ts";
+import { printTraveler } from "../printDocs.ts";
 import { printLabel } from "../printLabel.ts";
 import { Button, ButtonLink, Card, cx, MoreMenu, ErrorNote, InsetField, insetControl, ListBar, Loading, PageHeader, PillTabs, SearchBox, StageTimeline, Status, Table, Td, VarianceCard, ViewTabs, R } from "../components/ui.tsx";
 import { date, isPast, label, money, num } from "../format.ts";
@@ -338,6 +339,9 @@ export function JobDetailPage() {
               title={tr("Print a label for the parts or bin")}
             >
               <Printer className="h-4 w-4" /> {tr("Label")}
+            </Button>
+            <Button onClick={() => printTraveler(j)} title={tr("Print the steps and material to follow the job through the shop")}>
+              <Printer className="h-4 w-4" /> {tr("Traveler")}
             </Button>
           </div>
         </section>

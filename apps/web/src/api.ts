@@ -40,7 +40,7 @@ export const qs = (params: Record<string, string | undefined>) => {
 
 export interface Me {
   user: { id: string; name: string; email: string };
-  org: { id: string; name: string; currency: string };
+  org: { id: string; name: string; currency: string; address: string; phone: string; email: string; taxId: string };
   role: string;
 }
 export interface Customer {

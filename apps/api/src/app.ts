@@ -15,6 +15,7 @@ import {
 } from "@ironline/shared";
 import type { Db } from "./db/client.ts";
 import { badRequest, HttpError, type Ctx } from "./ctx.ts";
+import * as teamSvc from "./services/team.ts";
 import * as auth from "./services/auth.ts";
 import * as crm from "./services/customers.ts";
 import * as inv from "./services/items.ts";
@@ -173,6 +174,36 @@ export function buildApp(db: Db, opts: { logger?: boolean; secureCookies?: boole
     return { ok: true };
   });
   app.get(`${api}/auth/me`, async (req) => auth.me(db, ctxOf(req)));
+
+  // Joining by link: the token travels in the body, never in the address, so it stays out of logs.
+  app.post(`${api}/auth/link`, async (req) => {
+    limitAuth(`link:${req.ip}`);
+    return teamSvc.openLink(db, parse(teamSvc.tokenSchema, req.body).token);
+  });
+  app.post(`${api}/auth/join`, async (req, reply) => {
+    limitAuth(`link:${req.ip}`);
+    const s = await teamSvc.useLink(db, parse(teamSvc.joinSchema, req.body));
+    setSession(reply, s);
+    return auth.me(db, (await auth.ctxFromToken(db, s.token))!);
+  });
+  app.post(`${api}/auth/password`, async (req) => {
+    const ctx = ctxOf(req);
+    limitAuth(`password:${ctx.userId}`);
+    await teamSvc.changePassword(db, ctx, parse(teamSvc.passwordSchema, req.body), req.cookies[COOKIE]!);
+    return { ok: true };
+  });
+
+  // ── Shop settings and people ──
+  app.put(`${api}/org`, async (req) => {
+    await teamSvc.saveOrg(db, ctxOf(req), parse(teamSvc.orgSchema, req.body));
+    return auth.me(db, ctxOf(req));
+  });
+  app.get(`${api}/team`, async (req) => teamSvc.team(db, ctxOf(req)));
+  app.post(`${api}/team/invites`, async (req, reply) => reply.status(201).send(await teamSvc.invite(db, ctxOf(req), parse(teamSvc.inviteSchema, req.body))));
+  app.delete(`${api}/team/invites/:id`, async (req, reply) => (await teamSvc.cancelInvite(db, ctxOf(req), parse(idParam, req.params).id), reply.status(204).send()));
+  app.post(`${api}/team/:id/reset-link`, async (req) => teamSvc.resetLink(db, ctxOf(req), parse(idParam, req.params).id));
+  app.patch(`${api}/team/:id`, async (req) => (await teamSvc.setRole(db, ctxOf(req), parse(idParam, req.params).id, parse(teamSvc.roleSchema, req.body).role), { ok: true }));
+  app.delete(`${api}/team/:id`, async (req, reply) => (await teamSvc.removeMember(db, ctxOf(req), parse(idParam, req.params).id), reply.status(204).send()));
 
   app.get(`${api}/dashboard`, async (req) => so.dashboard(db, ctxOf(req)));
   app.get(`${api}/search`, async (req) => search(db, ctxOf(req), parse(listQuery, req.query).q ?? ""));

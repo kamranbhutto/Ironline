@@ -205,3 +205,6 @@ These came out of `docs/research/competitor-capabilities.md` and change the targ
 - `nest_lines` — one job in a nest: its cut step (`job_operation_id`), its sheet material line
   (`job_material_id`), quantity, sheet it takes, the change made to the material line's
   required quantity (undone on cancel) and its machine hours.
+- `invites` — links to join a shop or set a new password: kind (invite, reset), e-mail, name, role,
+  the person (resets), hash of the token (never the token), expiry, when used.
+- `organizations.settings.details` — address, phone, e-mail and tax number printed on documents.

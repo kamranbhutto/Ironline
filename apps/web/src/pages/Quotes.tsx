@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Copy, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Plus, Printer, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { priceLine, type LineCost } from "@ironline/shared";
-import { api, ApiError, qs, type Contact, type Customer, type Item, type ItemDetail, type QuoteDetail, type QuoteSummary, type WorkCenter } from "../api.ts";
+import { api, ApiError, qs, type Contact, type Customer, type Item, type ItemDetail, type Me, type QuoteDetail, type QuoteSummary, type WorkCenter } from "../api.ts";
 import { Box } from "lucide-react";
 import { PromiseDetail, PromisePanel, usePromise } from "../components/DeliveryPromise.tsx";
 import { FilesPanel, pollWhilePreparing, type FileRow } from "../components/Files.tsx";
 import { RunTimeInput } from "../components/RunTimeInput.tsx";
+import { printQuote } from "../printDocs.ts";
 import { useThumb } from "../thumbs.ts";
 import { Badge, Button, ButtonLink, Card, cx, DetailTitle, MetricCard, MoreMenu, ErrorNote, Field, InsetField, insetControl, Input, Loading, Modal, PageHeader, PillTabs, recordCard, SearchBox, Select, StageTimeline, Status, TabPanel, Table, Td, R, ListBar, ViewTabs } from "../components/ui.tsx";
 import { date, isPast, money, num, todayIso } from "../format.ts";
@@ -231,7 +232,7 @@ export function QuoteEditorPage() {
     update(i, {
       itemId,
       packagingPerUnit: pack == null ? "" : String(pack),
-      description: `${it.partNumber} rev ${it.revision} — ${it.description}`,
+      description: `${it.partNumber} ${tr("rev {rev}", { rev: it.revision })} — ${it.description}`,
       operations: it.routing.map((r) => ({ workCenterId: r.workCenterId, description: r.description ?? "", setupHours: String(r.setupHours), runHoursPerUnit: String(r.runHoursPerUnit), rate: "" })),
       materials: it.bom.map((b) => ({ kind: b.type === "service" ? "service" : "material", itemId: b.componentItemId, description: `${b.partNumber} ${b.description}`, quantityPer: String(b.quantityPer), unitCost: String(b.unitCost), scrapPct: String(b.scrapPct), perLot: false })),
     });
@@ -266,6 +267,11 @@ export function QuoteEditorPage() {
             ) : status === "sent" ? (
               <Button variant="primary" onClick={() => setConvertOpen(true)}>{tr("Won — create order")}</Button>
             ) : null}
+            {id && !dirty && qd && (
+              <Button onClick={() => { const org = qc.getQueryData<Me>(["me"])?.org; if (org) printQuote(qd, org, contacts.data, contacts.data?.contacts.find((c) => c.id === qd.contactId)?.name); }}>
+                <Printer className="h-4 w-4" /> {tr("Print or PDF")}
+              </Button>
+            )}
             {id && (
               <MoreMenu
                 items={[

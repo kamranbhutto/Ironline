@@ -3,17 +3,20 @@
  * mark the nest as cut (which issues the sheets, keeps the off-cuts and counts the parts).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Layers, Plus, Scissors } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Download, FileUp, Layers, Plus, Printer, Scissors } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, qs } from "../api.ts";
 import { date, isPast, money, num } from "../format.ts";
+import { changedFlats, nestableUnit } from "@ironline/shared";
+import { uploadFiles } from "../components/Files.tsx";
 import { tr, trn } from "../i18n/index.ts";
+import { downloadNestDxf, printCutSheet } from "../nestFiles.ts";
 import { Badge, Button, ButtonLink, Card, cx, DetailTitle, ErrorNote, Input, Loading, MetricCard, Modal, MoreMenu, PageHeader, R, Select, Status, Table, Td, ViewTabs } from "../components/ui.tsx";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
-export type FlatPattern = { source: "dxf" | "rect"; fileName?: string | null; units: string; w: number; h: number; area: number; areaExact: boolean; cut: number; pierces: number; paths: string[] };
+export type FlatPattern = { source: "dxf" | "rect"; fileName?: string | null; units: string; w: number; h: number; area: number; areaExact: boolean; cut: number; pierces: number; paths: string[]; skippedLayers?: string[]; outlines?: number; unitsKnown?: boolean };
 type Placement = { key: string; x: number; y: number; w: number; h: number; rot: 0 | 90 };
 type Sheet = { stockKey: string; lotId: string | null; remnant: boolean; l: number; w: number; placements: Placement[]; usedL: number; offcut: { l: number; w: number } | null; partArea: number; lotNumber?: string; remnantLot?: string };
 type Group = { itemId: string; partNumber: string; description: string; uom: string; sheetL: number; sheetW: number; thickness: number | null; workCenterId: string; workCenterCode: string; workCenterName: string; jobs: number; parts: number; noFlat: number; firstDue: string | null };
@@ -40,14 +43,56 @@ type NestDetail = {
 };
 
 /** One colour per job on the sheet drawings. */
-const HUES = ["#2f6fdf", "#d9822b", "#2e9e6a", "#9b51e0", "#d64545", "#1f9fb4", "#b8860b", "#c2410c", "#4f46e5", "#0f766e"];
+export const HUES = ["#2f6fdf", "#d9822b", "#2e9e6a", "#9b51e0", "#d64545", "#1f9fb4", "#b8860b", "#c2410c", "#4f46e5", "#0f766e"];
 const mm = (n: number) => `${num(n, 0)} mm`;
-const sheetSize = (l: number | null, w: number | null, t?: number | null) => (l && w ? `${num(l, 0)} × ${num(w, 0)}${t ? ` × ${num(t, 1)}` : ""} mm` : tr("No sheet size"));
+export const sheetSize = (l: number | null, w: number | null, t?: number | null) => (l && w ? `${num(l, 0)} × ${num(w, 0)}${t ? ` × ${num(t, 1)}` : ""} mm` : tr("No sheet size"));
+
+// ── Flat pattern helpers ────────────────────────────────────────────────────
+
+/** What to check on a flat pattern read from a DXF. */
+export function FlatNotes({ flat }: { flat: FlatPattern }) {
+  if (flat.source !== "dxf") return null;
+  const notes = [
+    flat.unitsKnown === false && tr("The file does not give its unit: read as mm. Check the size."),
+    (flat.outlines ?? 1) > 1 && tr("{n} separate outlines in this file: nested together as one part", { n: flat.outlines }),
+    !flat.areaExact && tr("The outline is not closed, so the area is the bounding box"),
+  ].filter(Boolean) as string[];
+  return (
+    <>
+      {notes.map((n) => <div key={n} className="mt-1 text-xs text-warn">{n}</div>)}
+      {!!flat.skippedLayers?.length && <div className="mt-1 text-xs text-muted">{tr("Not cut (bends, notes): layer {layers}", { layers: flat.skippedLayers.join(", ") })}</div>}
+    </>
+  );
+}
+
+/** Choose a DXF from the computer: it is attached to the part and becomes its flat pattern. */
+export function FlatUpload({ itemId, primary }: { itemId: string; primary?: boolean }) {
+  const qc = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const up = useMutation({
+    mutationFn: async (f: File) => {
+      const [saved] = await uploadFiles("item", itemId, [f]);
+      return api(`/items/${itemId}/flat`, "PUT", { source: "dxf", attachmentId: saved!.id, units: null });
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["nest-candidates"] });
+      qc.invalidateQueries({ queryKey: ["item", itemId] });
+      qc.invalidateQueries({ queryKey: ["files", "item", itemId] });
+    },
+  });
+  return (
+    <span className="inline-block">
+      <input ref={input} type="file" accept=".dxf" className="hidden" aria-label={tr("Upload DXF")} onChange={(e) => { const f = e.target.files?.[0]; if (f) up.mutate(f); e.target.value = ""; }} />
+      <Button variant={primary ? "primary" : "secondary"} disabled={up.isPending} onClick={() => input.current?.click()}><FileUp className="h-4 w-4" /> {up.isPending ? tr("Uploading…") : tr("Upload DXF")}</Button>
+      {up.error && <span className="mt-1 block max-w-64 text-xs text-bad">{up.error.message}</span>}
+    </span>
+  );
+}
 
 // ── Sheet drawing ───────────────────────────────────────────────────────────
 
 /** One sheet with its parts (their real outline inside the space each takes) and the off-cut. */
-export function SheetView({ sheet, flats, colors, labels, maxHeight = 420 }: { sheet: Sheet; flats: Record<string, FlatPattern | null | undefined>; colors: Record<string, string>; labels?: Record<string, string>; maxHeight?: number }) {
+export function SheetView({ sheet, flats, colors, labels, maxHeight = 420 }: { sheet: Pick<Sheet, "stockKey" | "l" | "w" | "placements" | "offcut" | "remnantLot">; flats: Record<string, FlatPattern | null | undefined>; colors: Record<string, string>; labels?: Record<string, string>; maxHeight?: number }) {
   const stroke = Math.max(sheet.l, sheet.w) / 500;
   return (
     <svg viewBox={`${-stroke * 2} ${-stroke * 2} ${sheet.l + stroke * 4} ${sheet.w + stroke * 4}`} style={{ width: "100%", maxHeight }} className="block" role="img" aria-label={tr("Sheet {l} × {w} mm", { l: num(sheet.l, 0), w: num(sheet.w, 0) })}>
@@ -147,9 +192,10 @@ export function NestingPage() {
         actions={
           <>
             <ViewTabs views={[{ key: "todo", label: tr("To nest") }, { key: "nests", label: tr("Nests") }]} value={view} onChange={(v) => setSp({ view: v })} />
-            <Button variant="primary" onClick={() => setPick(true)}>
-              <Plus className="h-4 w-4" /> {tr("Plan a nest")}
+            <Button onClick={() => setPick(true)}>
+              <Plus className="h-4 w-4" /> {tr("Plan a nest from jobs")}
             </Button>
+            <ButtonLink to="/nesting/quick" variant="primary"><FileUp className="h-4 w-4" /> {tr("Nest DXF files")}</ButtonLink>
           </>
         }
       />
@@ -168,9 +214,20 @@ function ToNest() {
       <Table
         head={[tr("Sheet"), tr("Machine"), R(tr("Jobs")), R(tr("Parts")), tr("First due"), "", ""]}
         empty={
-          <div className="space-y-1 py-6 text-center">
-            <div className="font-medium">{tr("Nothing waiting to be nested")}</div>
-            <div className="text-sm text-muted">{tr("Jobs show up here when their first step uses a sheet material with a sheet size set (Parts → the material → Sheet).")}</div>
+          <div className="mx-auto max-w-xl space-y-4 py-6 text-center">
+            <div>
+              <div className="font-medium">{tr("No job is waiting to be nested")}</div>
+              <div className="mt-1 text-sm text-muted">{tr("You can nest straight from DXF files now, without an order or a job.")}</div>
+            </div>
+            <ButtonLink to="/nesting/quick" variant="primary"><FileUp className="h-4 w-4" /> {tr("Nest DXF files")}</ButtonLink>
+            <div className="text-left text-sm text-muted">
+              <div className="font-medium text-ink">{tr("To see jobs here:")}</div>
+              <ol className="mt-1 list-decimal space-y-1 pl-5">
+                <li>{tr("Material: count it in sheets, m² or sq ft, and set its sheet size (Parts → the material → Sheet).")}</li>
+                <li>{tr("Part: put that sheet in its bill of material, a cutting machine as its first step, and upload its DXF (Parts → the part → Flat pattern).")}</li>
+                <li>{tr("Quote the part, mark the quote won, and its job appears here.")}</li>
+              </ol>
+            </div>
           </div>
         }
       >
@@ -336,7 +393,12 @@ export function NewNestPage() {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Card title={tr("Jobs to nest")} pad={false}>
-          <Table head={["", tr("Job"), tr("Part"), tr("Due"), R(tr("Left to nest")), R(tr("Nest now")), tr("Flat pattern")]} empty={tr("No open job has a step on {machine} that uses {part}.", { machine: workCenter.name, part: material.partNumber })}>
+          <Table head={["", tr("Job"), tr("Part"), tr("Due"), R(tr("Left to nest")), R(tr("Nest now")), tr("Flat pattern")]} empty={
+            <div className="space-y-3 py-4 text-center">
+              <div>{tr("No open job has a step on {machine} that uses {part}.", { machine: workCenter.name, part: material.partNumber })}</div>
+              <ButtonLink to={`/nesting/quick${qs({ itemId: material.id })}`} variant="primary">{tr("Nest DXF files on this sheet")}</ButtonLink>
+            </div>
+          }>
             {jobs.map((j) => {
               const on = chosen[j.jobId] != null;
               return (
@@ -370,7 +432,10 @@ export function NewNestPage() {
                     {j.flat ? (
                       <span className="num text-muted">{num(j.flat.w, 0)} × {num(j.flat.h, 0)}</span>
                     ) : (
-                      <Link to={`/items/${j.itemId}?tab=sheet`} className="text-sm font-medium text-warn hover:underline">{tr("Add flat pattern")}</Link>
+                      <span className="flex flex-wrap items-center gap-2">
+                        {j.itemId && <FlatUpload itemId={j.itemId} />}
+                        {j.itemId && <Link to={`/items/${j.itemId}?tab=sheet`} className="text-sm text-accent hover:underline">{tr("or a blank size")}</Link>}
+                      </span>
                     )}
                   </Td>
                 </tr>
@@ -470,6 +535,7 @@ export function NestPage() {
   const colors = Object.fromEntries(n.lines.map((l, i) => [l.jobId, HUES[i % HUES.length]!]));
   const flats = Object.fromEntries(n.lines.map((l) => [l.jobId, l.flat]));
   const labels = Object.fromEntries(n.lines.map((l) => [l.jobId, l.jobNumber]));
+  const changed = changedFlats(n.layout, flats);
   const toBuy = n.layout.filter((s) => !s.lotId).length;
   const notReleased = n.lines.filter((l) => !["released", "in_progress"].includes(l.jobStatus));
   const material = n.lines.reduce((a, l) => a + l.sheetQty, 0);
@@ -484,17 +550,40 @@ export function NestPage() {
         badge={<Status value={n.status} text={nestStatus(n.status)} />}
         sub={`${n.material.partNumber} · ${n.material.description} · ${sheetSize(n.material.sheetL, n.material.sheetW, n.material.thickness)} · ${n.workCenter.name}`}
         actions={
-          n.status === "planned" && (
-            <>
+          <>
+            {n.status !== "cancelled" && (
+              <>
+                <Button
+                  onClick={() =>
+                    printCutSheet({
+                      title: tr("Cut sheet {nest}", { nest: n.number }),
+                      sub: `${n.material.partNumber} · ${n.material.description}${n.material.thickness ? ` · ${num(n.material.thickness, 1)} mm` : ""} · ${n.workCenter.name}`,
+                      notes: n.notes,
+                      sheets: n.layout.map((s) => ({ ...s, lot: s.lotNumber ?? (s.lotId ? n.lots[s.lotId]?.lotNumber : undefined) ?? tr("To buy") })),
+                      flats, labels,
+                      parts: Object.fromEntries(n.lines.map((l) => [l.jobId, { name: l.partNumber ?? l.description, detail: l.description }])),
+                    })
+                  }
+                  disabled={changed.length > 0}
+                >
+                  <Printer className="h-4 w-4" /> {tr("Print cut sheet")}
+                </Button>
+                <Button disabled={changed.length > 0} onClick={() => downloadNestDxf(n.number, n.layout, flats, labels)}><Download className="h-4 w-4" /> {tr("Download DXF")}</Button>
+              </>
+            )}
+            {n.status === "planned" && (<>
               <Button variant="primary" onClick={() => (cut.reset(), setHours(""), setCutOpen(true))}>
                 <Scissors className="h-4 w-4" /> {tr("Mark as cut")}
               </Button>
               <MoreMenu items={[{ label: tr("Cancel nest"), danger: true, onClick: () => cancel.mutate() }]} />
-            </>
-          )
+            </>)}
+          </>
         }
       />
       <ErrorNote error={cancel.error} />
+      {changed.length > 0 && n.status !== "cancelled" && (
+        <ErrorNote error={new Error(tr("The flat pattern of {parts} changed after this nest was laid out, so its DXF would be wrong. Cancel the nest and plan it again.", { parts: n.lines.filter((l) => changed.includes(l.jobId)).map((l) => l.partNumber ?? l.jobNumber).join(", ") }))} />
+      )}
       {n.status === "planned" && toBuy > 0 && (
         <div className="rounded-xl bg-warn-soft p-4 text-sm">
           {trn(toBuy, "{n} sheet of {part} is not in stock yet. It is on the buying plan; receive it before cutting.", "{n} sheets of {part} are not in stock yet. They are on the buying plan; receive them before cutting.", { part: n.material.partNumber })}{" "}
@@ -604,7 +693,10 @@ export function PartFlat({ itemId, flat, files, onUseInBom }: { itemId: string; 
               {flat.paths.map((d, i) => <path key={i} d={d} fill="none" stroke="var(--accent)" vectorEffect="non-scaling-stroke" strokeWidth={1.5} />)}
             </svg>
           ) : (
-            <div className="max-w-sm text-center text-sm text-muted">{tr("No flat pattern yet. Pick the part's DXF or give its blank size, so it can be nested on sheets.")}</div>
+            <div className="max-w-sm space-y-3 text-center text-sm text-muted">
+              <div>{tr("No flat pattern yet. Upload the part's DXF or give its blank size, so it can be nested on sheets.")}</div>
+              <FlatUpload itemId={itemId} primary />
+            </div>
           )}
         </div>
         <div className="space-y-2 text-sm">
@@ -618,7 +710,7 @@ export function PartFlat({ itemId, flat, files, onUseInBom }: { itemId: string; 
               <dt className="text-muted">{tr("From")}</dt><dd className="truncate">{flat.source === "dxf" ? `${flat.fileName ?? "DXF"} (${flat.units})` : tr("Blank size")}</dd>
             </dl>
           )}
-          {flat && !flat.areaExact && <p className="text-xs text-warn">{tr("The outline in this DXF is not one closed shape, so the area is the bounding box. Nesting still works.")}</p>}
+          {flat && <FlatNotes flat={flat} />}
         </div>
       </div>
 
@@ -635,9 +727,10 @@ export function PartFlat({ itemId, flat, files, onUseInBom }: { itemId: string; 
                 {["mm", "in", "cm"].map((u) => <option key={u} value={u}>{u}</option>)}
               </Select>
               <Button type="button" variant="primary" disabled={save.isPending} onClick={() => save.mutate({ source: "dxf", attachmentId: chosen, units: units || null })}>{tr("Use this DXF")}</Button>
+              <FlatUpload itemId={itemId} />
             </div>
           ) : (
-            <p className="text-sm text-muted">{tr("Drop the flat pattern DXF under Drawings & 3D, then pick it here.")}</p>
+            <FlatUpload itemId={itemId} />
           )}
         </div>
         <div className="rounded-xl p-3 ring-1 ring-line/70">
@@ -689,8 +782,7 @@ export function MaterialSheet({ itemId, uom, sheetL, sheetW, thickness }: { item
     mutationFn: (body: unknown) => api(`/items/${itemId}/sheet`, "PUT", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["item", itemId] }),
   });
-  const nestableUnits = ["sheet", "sheets", "ea", "each", "pc", "pcs", "plate", "feuille", "tôle", "m2", "m²", "sqm", "ft2", "ft²", "sqft", "in2", "in²", "sqin", "mm2", "mm²", "cm2", "cm²"];
-  const okUnit = nestableUnits.includes(uom.trim().toLowerCase());
+  const okUnit = nestableUnit(uom);
   return (
     <div className="max-w-xl space-y-3 text-sm">
       <p className="text-muted">{tr("Give the full sheet size to nest parts on this material. Remnants keep their own size.")}</p>

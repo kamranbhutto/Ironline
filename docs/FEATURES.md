@@ -23,7 +23,7 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 | Files carry forward quote → order → job, shown on the operator screen | ✅ |
 | Part bounding box, volume and surface area from the 3D model → material estimate on the quote ★ | P2 |
 | Flat pattern from DXF (size, net area, cut length, pierces) and parts per sheet on the part, with "use in bill of material" | ✅ |
-| Quote-time nesting from DXF: cut time from cut length per material and thickness | P2 |
+| Nest DXF files without a job, with cut length and yield ✅; cut time and price from cut length P2 | partly ✅ |
 | Drawing markup and customer approval ★ | P3 |
 | SolidWorks / Fusion 360 / Onshape connectors | P4 |
 | AI: read a drawing/PDF/spreadsheet → BOM and routing draft | P3 |
@@ -39,8 +39,8 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 | Send / lost / reopen / convert to sales order (partial lines) | ✅ |
 | Quote revisions (r1, r2…) with history | P2 |
 | Win/loss reasons and win-rate analytics ★ | P2 |
-| PDF quote with company branding; e-mail from the app | P2 |
-| Capable-to-promise ship date from the schedule | P3 |
+| Quote to print or save as PDF with the shop's details ✅; e-mail from the app P2 | partly ✅ |
+| Capable-to-promise ship date from the schedule | ✅ |
 | Vendor RFQs for outside services and material from the quote | P2 |
 | Internal notes and chat on quotes | P2 |
 | Auto-price from historical actual cost; similar-part search ★ | P3 |
@@ -79,7 +79,7 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 | Overrun alerts; quoted vs actual report per part | P2 |
 | Edit a job while in progress; split a job | P2 |
 | Job routing is the order's own copy: edit it on the job, and push changes back to the part | P2 |
-| Printable traveler with barcode | P2 |
+| Printable traveler ✅; barcode P2 | partly ✅ |
 | Job cost strip: labor, material, total cost, margin, revenue — estimate vs actual with difference | ✅ |
 | Job stage track (approved → scheduled → in process → complete) | ✅ |
 | Job tabs: files & 3D, cost by operation, log ✅ · scrap, certificates, quality P2 | partly ✅ |
@@ -91,11 +91,11 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 | Start / pause / stop timers for setup, run, labor; time clock | ✅ |
 | Good and scrap quantities with reasons; hand-off alerts next station | ✅ |
 | Drawings and **3D model** on each operation | ✅ |
-| Barcode scanning of jobs and material; label printing | P2 |
-| Pick material and return remnants with size | P2 |
+| Label printing ✅; barcode scanning of jobs and material P2 | partly ✅ |
+| Pick material and return remnants with size | ✅ |
 | Raise an NCR from the operation | P2 |
 | Live status board: who is on what | P2 |
-| Operator chat on each job/operation, with photos | P2 |
+| Messages on each job ✅; photos P2 | partly ✅ |
 | Alerts from the floor (maintenance, material missing, quality hold) with a banner until cleared | P2 |
 | Timer modes: setup, labor, machine; actual vs estimate bars for setup, run and quantity | ✅ |
 | Material pick and return from the operator screen | ✅ |
@@ -134,7 +134,7 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 | Append-only stock ledger; locations and sites | P2 |
 | Lots with certificates; lot genealogy | P2 |
 | Serial numbers and as-built records ★ | P3 |
-| Remnant and dimensional stock | P2 |
+| Remnant stock with sheet sizes | ✅ |
 | Cycle counts; customer-supplied material | P2 |
 | Inventory valuation per location | P2 |
 
@@ -142,8 +142,8 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 | Feature | Status |
 |---|---|
 | Vendors with prices, price breaks, lead times | P2 |
-| Purchase orders for materials and outside processing ★ | P2 |
-| Buy recommendations grouped by material; combined POs | P2 |
+| Purchase orders for materials and outside processing ★ | ✅ |
+| Buy recommendations grouped by material; combined POs | ✅ |
 | Receiving with lots, certs, photos; route to the job | P2 |
 | Receiving inspection, supplier NCR, return to vendor ★ | P2 |
 | Supplier catalogue integration (metals distributors): daily price/lead-time sync, "live / syncing" badge, order sent electronically, confirmation number on the PO | P4 |
@@ -153,7 +153,7 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 ## Quality
 | Feature | Status |
 |---|---|
-| Inspection plans tied to operations; live pass/fail | P2 |
+| Inspection plans tied to operations; live pass/fail | ✅ |
 | NCR and CAPA linked to job, operation, operator | P2 |
 | First article (AS9102 style), certificate of conformance, PPAP-style packets | P3 |
 | Customer-specific document templates ★ | P3 |
@@ -161,14 +161,14 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 | Gauge calibration with alerts and e-signature | P2 |
 | SPC charts; quarantine and recall | P3 |
 | "Needs a quality plan" queue with drawing thumbnails | P2 |
-| Balloon dimensions on the drawing (manual first, AI later): nominal, tolerance, GD&T, operation, FAI flag, sampling, critical | P2 |
-| Inspection entry per part with live green/red on the drawing; measuring tool recorded | P2 |
+| Balloon dimensions on the drawing (manual first, AI later): nominal, tolerance, GD&T, operation, FAI flag, sampling, critical | ✅ |
+| Inspection entry per part with live green/red on the drawing; measuring tool recorded | ✅ |
 | Certificates tab on the job (CoC, FAIR) generated from inspection data | P3 |
 
 ## Shipping and finance
 | Feature | Status |
 |---|---|
-| Shipping queue; packing slips; partial shipments and backorders ★ | P2 |
+| Shipping queue; packing slips; partial shipments and backorders ★ | ✅ |
 | Carrier labels and tracking (ShipStation/Shippo) | P4 |
 | Invoices from shipments; AR and collections | P2 |
 | WIP, COGS, inventory valuation, month-end exports | P2 |
@@ -193,7 +193,7 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 |---|---|
 | Multi-tenant shops, roles, audit events, numbering | ✅ |
 | Light/dark, responsive, phone and tablet | ✅ |
-| Invitations, password reset, SSO | P2 / P4 |
+| Add people by link, roles, password reset by link, own password change ✅; e-mail sending P2; SSO P4 | partly ✅ |
 | Multi-site, multi-currency ★ | P4 |
 | Preventive maintenance and OEE ★ | P3 |
 | Tool crib and fixtures ★ | P3 |
@@ -268,8 +268,8 @@ From `research/platform-pages.md` (73 product screenshots, paraphrased). (inferr
 ### Purchasing and receiving
 | Feature | Status |
 |---|---|
-| Primary and secondary vendors per item, with a vendor swap during the buy | P2 |
-| Minimum order quantity per vendor and item | P2 |
+| Primary and secondary vendors per item, with a vendor swap during the buy | ✅ |
+| Minimum order quantity per vendor and item | ✅ |
 | PO approval states (draft, needs approval, approved, ordered) | P2 |
 | Issue flag on a receipt or shipment, visible to purchasing and sales | P2 |
 | Vendor scorecard: on-time delivery and quality per supplier | P3 |
@@ -601,3 +601,18 @@ container, and truck loading of mixed pallets.
 - Shop-floor fixes from the trial: the Close operation button stays in view on laptop
   screens; a new quote's empty first line no longer blocks saving; form errors read in plain
   words ("Required", "Must be more than 0") instead of the library's wording.
+
+## DXF nesting, people and first steps (2026-12-25)
+
+| Feature | Status |
+|---|---|
+| Quick nest: drop DXF files, quantities and a sheet size; see the layout; no order or job needed | ✅ |
+| Download nested sheets as DXF (layers CUT, SHEET, OFFCUT, LABEL; ZIP when there are several layouts) | ✅ |
+| Print a cut sheet for the machine | ✅ |
+| DXF reader: blocks, splines, ellipses, open lines joined, bend and note layers left out and named | ✅ |
+| Upload a part's DXF from the nest or the part; sample DXF files to try | ✅ |
+| Shop settings: name, currency, address and tax number printed on quotes | ✅ |
+| People: invite link, nine roles, new-password link, remove; change my password | ✅ |
+| First steps on the home page of a new shop | ✅ |
+| Good parts asked when a step is closed; counts capped by the step before; steps close in order | ✅ |
+| Nesting inside the parts' real shape, lead-ins, cutting order, machine code (NC) | P3 / the machine's own software |

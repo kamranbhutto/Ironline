@@ -20,7 +20,7 @@ import { join } from "node:path";
 import DxfParser from "dxf-parser";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { areaToQty, DRAWING_UNITS, MAX_NEST_PIECES, flatFromDxf, flatRect, lineSheetArea, nestableUnit, nestParts, parseSheetSize, type DxfDoc, type FlatPattern, type NestedSheet, type NestStock } from "@ironline/shared";
+import { areaToQty, DRAWING_UNITS, MAX_NEST_PIECES, DxfReadError, flatRect, lineSheetArea, nestableUnit, nestParts, parseSheetSize, readFlat, type FlatPattern, type NestedSheet, type NestStock } from "@ironline/shared";
 import type { Db, Tx } from "../db/client.ts";
 import { attachments, events, items, jobMaterials, jobOperations, jobs, nestLines, nests, stockLots, users, workCenters } from "../db/schema.ts";
 import { badRequest, conflict, EDITORS, notFound, requireRole, type Ctx } from "../ctx.ts";
@@ -50,17 +50,12 @@ export async function setFlat(db: Db, ctx: Ctx, itemId: string, input: z.infer<t
     const [file] = await db.select().from(attachments).where(and(eq(attachments.orgId, ctx.orgId), eq(attachments.id, input.attachmentId)));
     if (!file || file.entity !== "item" || file.entityId !== itemId) throw notFound("Drawing");
     if (!/\.dxf$/i.test(file.fileName)) throw badRequest("Pick a DXF drawing: only DXF files hold a flat pattern");
-    let doc: DxfDoc | null;
     try {
-      doc = new DxfParser().parseSync(await readFile(join(UPLOAD_DIR, file.storageKey), "utf8")) as DxfDoc | null;
-    } catch {
-      throw badRequest("This DXF could not be read. Save it again from CAD as an ASCII DXF.");
-    }
-    if (!doc) throw badRequest("This DXF could not be read. Save it again from CAD as an ASCII DXF.");
-    try {
-      flat = { ...flatFromDxf(doc, input.units), attachmentId: file.id, fileName: file.fileName };
-    } catch {
-      throw badRequest("No lines, arcs or circles found in this DXF");
+      flat = { ...readFlat(DxfParser, await readFile(join(UPLOAD_DIR, file.storageKey), "utf8"), input.units), attachmentId: file.id, fileName: file.fileName };
+    } catch (e) {
+      if (!(e instanceof DxfReadError)) throw badRequest("This DXF could not be read. Save it again from CAD as an ASCII DXF.");
+      if (e.reason === "unsupported") throw badRequest("This DXF holds {types}, not cut lines. In CAD, export the flat pattern as lines and arcs.", { types: e.detail });
+      throw badRequest(e.message);
     }
     if (!(flat.w >= 1 && flat.h >= 1) || flat.w > 20000 || flat.h > 20000) throw badRequest("This flat pattern is {w} × {h} mm: check the drawing's units", { w: Math.round(flat.w * 100) / 100, h: Math.round(flat.h * 100) / 100 });
   }

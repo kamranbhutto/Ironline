@@ -88,7 +88,7 @@ const GROUPS: NavGroup[] = [
       { to: "/reports", label: "Reports", icon: PieChart },
     ],
   },
-  { key: "setup", label: "Setup", icon: Cog, items: [{ to: "/work-centers", label: "Work centers", icon: Cog }] },
+  { key: "setup", label: "Setup", icon: Cog, items: [{ to: "/work-centers", label: "Work centers", icon: Cog }, { to: "/settings", label: "Shop and people", icon: Users }] },
 ];
 
 /** Longest matching nav path wins, so /floor/board highlights "Schedule board", not "Shop floor". */
@@ -479,6 +479,9 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
                   <div className="truncate text-xs text-muted">{me.user.email}</div>
                   <div className="mt-0.5 text-xs text-muted">{label(me.role)}</div>
                 </div>
+                <Link to="/settings?view=password" className="flex w-full items-center gap-2 border-t border-line px-4 py-2 text-sm hover:text-accent">
+                  <Cog className="h-4 w-4" /> {tr("Settings")}
+                </Link>
                 <button type="button" onClick={logout} className="flex w-full items-center gap-2 border-t border-line px-4 pt-2 text-sm hover:text-accent">
                   <LogOut className="h-4 w-4" /> {tr("Log out")}
                 </button>

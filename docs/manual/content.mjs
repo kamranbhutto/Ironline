@@ -63,6 +63,18 @@ export const MANUAL = {
         tip: "A job can be released while material is still on order; the red box stays on the job and the order until the stock arrives. Release the most urgent job first: it gets the stock first.",
       },
       {
+        title: "Your shop's details and your team",
+        shot: "32-people",
+        text: ["Everyone works with their own account, so times, counts and changes carry the right name."],
+        steps: [
+          "Go to Setup → Shop and people. Under “Shop”, enter the address, phone, tax number and currency; they are printed on your quotes.",
+          "Under “People”, press “Add a person”, type their name and e-mail and choose a role, for example Operator for the shop floor.",
+          "Copy the link and send it to them yourself. It works once, for 7 days. They choose their own password.",
+          "Someone forgot their password? “More” → “New password link”. Someone left? “More” → “Remove from the shop”.",
+          "Change your own password under “My password”.",
+        ],
+      },
+      {
         title: "Work centers: your machines and benches",
         shot: "04-work-center-dialog",
         text: ["A work center is any place where work is done and timed: a saw, a laser, a lathe, a bench, or an outside supplier. Its hourly rate prices the quotes and costs the jobs; its hours per day plan the schedule."],
@@ -246,6 +258,18 @@ export const MANUAL = {
         ],
       },
       {
+        title: "Nest DXF files without a job",
+        shot: "31-quick-nest",
+        text: ["To prepare a nest quickly you only need the parts' DXF files. No quote, order or job is needed and stock is not touched."],
+        steps: [
+          "Go to Production → Nesting and press “Nest DXF files”.",
+          "Drop the DXF files (or press “Try with sample parts”). Check each size; if the file gives no unit, choose it in the list.",
+          "Type the quantities, the sheet length and width, the gap and the edge margin. The sheets are drawn as you type.",
+          "Press “Download DXF” and open the file in the laser's software: layer CUT is to cut; SHEET, OFFCUT and LABEL are for information. Lead-ins and cutting order are set there.",
+          "“Print cut sheet” gives the paper for the machine. The same two buttons are on every nest planned from jobs.",
+        ],
+      },
+      {
         title: "Packaging and the packing studio",
         shot: "27-packing-studio",
         text: ["The packing studio finds the cheapest way to pack and ship a part: how many per carton, tote or crate, per pallet and per truck, with the cost per part. The real 3D part is shown inside the box."],
@@ -338,6 +362,18 @@ export const MANUAL = {
           "Si des pièces partent au rebut, la ligne de commande indique combien il en manque : appuyez sur « Fabriquer les pièces manquantes » pour créer un OF pour exactement celles-ci. Les pièces déjà fabriquées peuvent être expédiées en attendant.",
         ],
         tip: "Un OF peut être lancé alors que la matière est encore en commande ; l'encadré rouge reste sur l'OF et la commande jusqu'à l'arrivée du stock. Lancez d'abord l'OF le plus urgent : il est servi en premier.",
+      },
+      {
+        title: "Les coordonnées de l'atelier et votre équipe",
+        shot: "32-people",
+        text: ["Chacun travaille avec son propre compte : les temps, les quantités et les changements portent le bon nom."],
+        steps: [
+          "Allez dans Paramétrage → Atelier et équipe. Sous « Atelier », saisissez l'adresse, le téléphone, le n° de TVA et la devise ; ils sont imprimés sur vos devis.",
+          "Sous « Équipe », appuyez sur « Ajouter une personne », saisissez son nom et son e-mail et choisissez un rôle, par exemple Opérateur pour l'atelier.",
+          "Copiez le lien et envoyez-le vous-même. Il sert une fois, pendant 7 jours. La personne choisit son mot de passe.",
+          "Mot de passe oublié ? « Plus » → « Lien de nouveau mot de passe ». Quelqu'un est parti ? « Plus » → « Retirer de l'atelier ».",
+          "Changez votre propre mot de passe sous « Mon mot de passe ».",
+        ],
       },
       {
         title: "Postes de travail : vos machines et établis",
@@ -520,6 +556,18 @@ export const MANUAL = {
           "Appuyez sur « Enregistrer l'imbrication ». La matière de chaque OF indique désormais ce que l'imbrication consomme réellement au lieu de l'estimation de la nomenclature : le plan d'achat commande les tôles à acheter. Les mêmes tôles ne sont pas prévues deux fois.",
           "Une fois les tôles découpées, appuyez sur « Marquer comme découpée » : les tôles sortent vers les OF, la chute devient un lot de chute avec son format, les pièces sont comptées bonnes à l'étape de découpe de chaque OF (l'étape se termine quand la quantité de l'OF est atteinte) et le temps machine est imputé.",
           "Tant qu'un OF est dans une imbrication prévue, sa tôle ne se prélève pas à la main et son étape de découpe ne se termine pas sur l'écran opérateur : l'imbrication fait les deux. « Annuler l'imbrication » remet les pièces dans « À imbriquer » et rétablit l'estimation.",
+        ],
+      },
+      {
+        title: "Imbriquer des fichiers DXF sans OF",
+        shot: "31-quick-nest",
+        text: ["Pour préparer vite une imbrication, les fichiers DXF des pièces suffisent. Pas besoin de devis, de commande ni d'OF ; le stock n'est pas modifié."],
+        steps: [
+          "Allez dans Production → Imbrication et appuyez sur « Imbriquer des fichiers DXF ».",
+          "Déposez les fichiers DXF (ou appuyez sur « Essayer avec des pièces d'exemple »). Vérifiez chaque dimension ; si le fichier n'indique pas d'unité, choisissez-la dans la liste.",
+          "Saisissez les quantités, la longueur et la largeur de la tôle, l'écart et la marge de bord. Les tôles se dessinent au fur et à mesure.",
+          "Appuyez sur « Télécharger le DXF » et ouvrez le fichier dans le logiciel du laser : le calque CUT est à découper ; SHEET, OFFCUT et LABEL sont informatifs. Les amorçages et l'ordre de découpe se règlent là.",
+          "« Imprimer la fiche de découpe » donne le papier pour la machine. Ces deux boutons existent aussi sur chaque imbrication faite à partir des OF.",
         ],
       },
       {

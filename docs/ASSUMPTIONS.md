@@ -235,3 +235,25 @@ adapts.
     cannot be rebuilt. The nest does those things when it is cut (parts counted good; the step
     finishes when the job quantity is reached). Cutting needs every job released.
 
+
+## DXF nesting, people and counts (2026-12-25)
+
+65. **Quick nest** works from files only: nothing is saved on the server and stock is not touched.
+    The list stays in that browser. A planned nest from jobs is still what moves stock.
+66. **What is cut in a DXF**: every closed or joined outline, except layers named for bends,
+    engraving, dimensions or notes, and centre or hidden lines. What was left out is named on
+    screen. If the file gives no unit it is read as millimetres and the screen says so.
+67. **The exported DXF** is R12, in millimetres, with the parts' true outlines on layer CUT. It has
+    no lead-ins or cutting order. If a part's flat pattern changed after the nest was planned, the
+    export is refused.
+68. **Invitations** are links the owner sends; the app sends no e-mail. A link works once, for 7
+    days. An e-mail already used in a shop cannot be invited to another one.
+69. **Owners** can only be changed by owners, and a shop always keeps one. Nobody removes themselves.
+70. **Every role can see prices and costs.** Roles limit what people can change.
+71. **Changing currency** changes the symbol only; amounts are not converted.
+72. **Counts**: at the first counted step, good parts up to the job's quantity (scrap does not use
+    it up, another piece is cut); after that, good + scrap up to the good parts of the step before.
+    To make extra parts, raise the job's quantity.
+73. **A remnant put back after everything was picked** lowers what the job needs, so it is not
+    bought again.
+74. **Material arriving on a weekend** is used from the Monday after.

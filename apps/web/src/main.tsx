@@ -20,9 +20,11 @@ import { ComingSoonPage, NotFoundPage } from "./pages/Soon.tsx";
 import { InventoryPage, ItemStockPage, StockTakePage } from "./pages/Inventory.tsx";
 import { PurchaseOrderPage, PurchasingPage, VendorPage } from "./pages/Purchasing.tsx";
 import { NestingPage, NestPage, NewNestPage } from "./pages/Nesting.tsx";
+import { QuickNestPage } from "./pages/QuickNest.tsx";
 import { PackagingPage, PackingStudio } from "./pages/Packaging.tsx";
 import { QualityPage } from "./pages/Quality.tsx";
 import { ReportEditorPage, ReportsPage } from "./pages/Reports.tsx";
+import { JoinPage, SettingsPage } from "./pages/Settings.tsx";
 import { WorkCentersPage } from "./pages/WorkCenters.tsx";
 import "./styles.css";
 
@@ -39,6 +41,7 @@ function App() {
     queryFn: () => api<Me>("/auth/me").catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
     staleTime: Infinity,
   });
+  if (window.location.pathname === "/join") return <JoinPage />;
   if (me.isLoading) return <Loading />;
   if (!me.data) return <AuthPage />;
   setCurrency(me.data.org.currency);
@@ -61,6 +64,7 @@ function App() {
         <Route path="/floor/board" element={<BoardPage />} />
         <Route path="/nesting" element={<NestingPage />} />
         <Route path="/nesting/new" element={<NewNestPage />} />
+        <Route path="/nesting/quick" element={<QuickNestPage org={me.data.org.id} />} />
         <Route path="/nesting/:id" element={<NestPage />} />
         <Route path="/items" element={<ItemsPage />} />
         <Route path="/items/new" element={<ItemEditorPage />} />
@@ -77,6 +81,7 @@ function App() {
         <Route path="/purchasing/vendors/:id" element={<VendorPage />} />
         <Route path="/inventory/stock-take" element={<StockTakePage />} />
         <Route path="/inventory/:id" element={<ItemStockPage />} />
+        <Route path="/settings" element={<SettingsPage me={me.data} />} />
         <Route path="/soon/:module" element={<ComingSoonPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

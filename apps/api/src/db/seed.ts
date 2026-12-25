@@ -22,7 +22,7 @@ const [existing] = await db.select().from(users).where(eq(users.email, DEMO_LOGI
 if (existing) {
   console.log(`Demo shop already exists. Log in as ${DEMO_LOGIN.email}.`);
 } else {
-  const s = await signup(db, { orgName: "Demo Machine Works", name: "Demo Owner", ...DEMO_LOGIN });
+  const s = await signup(db, { orgName: "Demo Machine Works", currency: "USD", name: "Demo Owner", ...DEMO_LOGIN });
   const ctx: Ctx = { orgId: s.orgId, userId: s.userId, role: "owner" };
 
   const wc = {

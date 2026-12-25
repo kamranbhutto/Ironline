@@ -25,6 +25,7 @@ export type Role = (typeof ROLES)[number];
 
 export const signupSchema = z.object({
   orgName: text(120).min(2),
+  currency: z.enum(["USD", "EUR", "GBP", "CAD", "CHF"]).default("USD"),
   name: text(120).min(1),
   email: z.email().trim().toLowerCase(),
   password: z.string().min(10).max(200),

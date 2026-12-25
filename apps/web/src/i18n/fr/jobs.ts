@@ -272,7 +272,7 @@ export default {
   "{from}–{to} of {total}": "{from}–{to} sur {total}",
   // chart types
   Bar: "Barres",
-  Area: "Aires",
+  Area: "Surface",
   Pie: "Secteurs",
   "Big numbers": "Grands chiffres",
   Table: "Tableau",

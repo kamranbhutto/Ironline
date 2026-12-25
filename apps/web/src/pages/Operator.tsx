@@ -57,6 +57,8 @@ type OpView = {
     quantityScrap: number;
     quantityRework: number;
   };
+  /** Good parts this step can still count. */
+  left: number;
   workCenter: { id: string; code: string; name: string; atPlannedTime?: "continue" | "stop" | "complete" } | null;
   job: { id: string; number: string; description: string; quantity: number; dueDate: string | null; status: string; notes: string | null };
   part: { partNumber: string; revision: string; name: string } | null;
@@ -162,7 +164,7 @@ export function OperatorPage() {
   const rework = useMutation({ mutationFn: (b: { quantity: number; reason: string }) => api<OpView>(`/floor/operations/${id}/rework`, "POST", b), onSuccess: refresh });
   const pick = useMutation({ mutationFn: ({ mid, qty }: { mid: string; qty: number }) => api(`/floor/materials/${mid}/pick`, "POST", { quantity: qty }), onSuccess: () => refresh() });
   const complete = useMutation({
-    mutationFn: () => api<{ nextOperationId: string | null; jobComplete: boolean }>(`/floor/operations/${id}/complete`, "POST", {}),
+    mutationFn: (quantityGood: number) => api<{ nextOperationId: string | null; jobComplete: boolean }>(`/floor/operations/${id}/complete`, "POST", { quantityGood }),
     onSuccess: () => {
       refresh();
       nav(v.data?.workCenter ? `/floor?wc=${v.data.workCenter.id}` : "/floor");
@@ -425,7 +427,7 @@ export function OperatorPage() {
                 <Loading />
               ))}
             {side === "complete" && (
-              <CompletePanel d={d} setupSecs={setupSecs} laborSecs={laborSecs} machineSecs={machineSecs} canClose={canWork && hasWork} busy={complete.isPending} error={complete.error} onClose={() => complete.mutate()} />
+              <CompletePanel d={d} setupSecs={setupSecs} laborSecs={laborSecs} machineSecs={machineSecs} canWork={canWork} hasWork={hasWork} busy={complete.isPending} error={complete.error} onClose={(good) => complete.mutate(good)} />
             )}
             {side === "chat" && me.data && <ChatPanel jobId={d.job.id} me={me.data} />}
           </div>
@@ -881,7 +883,13 @@ function PickCard({ m, onPick, busy }: { m: OpView["materials"][number]; onPick:
   );
 }
 
-function CompletePanel({ d, setupSecs, laborSecs, machineSecs, canClose, busy, error, onClose }: { d: OpView; setupSecs: number; laborSecs: number; machineSecs: number; canClose: boolean; busy: boolean; error: unknown; onClose: () => void }) {
+function CompletePanel({ d, setupSecs, laborSecs, machineSecs, canWork, hasWork, busy, error, onClose }: { d: OpView; setupSecs: number; laborSecs: number; machineSecs: number; canWork: boolean; hasWork: boolean; busy: boolean; error: unknown; onClose: (good: number) => void }) {
+  // Nobody counted parts yet: offer them all, so a finished step never books 0 by accident.
+  const counted = d.operation.quantityGood + d.operation.quantityScrap > 0;
+  const [typed, setTyped] = useState<string | null>(null);
+  const add = typed === null ? (counted ? 0 : d.left) : Number(typed) || 0;
+  const missing = Math.max(0, d.left - add);
+  const canClose = canWork && (hasWork || add > 0) && add >= 0 && add <= d.left;
   const mats = d.materials.filter((m) => m.kind === "material");
   const req = mats.reduce((a, m) => a + m.quantityRequired, 0);
   const picked = mats.reduce((a, m) => a + Math.min(m.quantityIssued, m.quantityRequired), 0);
@@ -926,10 +934,23 @@ function CompletePanel({ d, setupSecs, laborSecs, machineSecs, canClose, busy, e
       </div>
       <div className="shrink-0 space-y-2 border-t border-line p-3">
         <ErrorNote error={error} />
+        <label className="flex items-center justify-between gap-3 text-base font-semibold">
+          {tr("Good parts to add now")}
+          <input
+            type="number"
+            min={0}
+            max={d.left}
+            step="any"
+            value={typed ?? String(add)}
+            onChange={(e) => setTyped(e.target.value)}
+            className="num h-12 w-32 rounded-2xl bg-panel text-center text-xl ring-1 ring-line outline-none focus:ring-2 focus:ring-accent"
+          />
+        </label>
+        {missing > 0 && <p className="text-sm text-warn">{trn(missing, "{n} part is not counted as made. It cannot go to the next step or be shipped.", "{n} parts are not counted as made. They cannot go to the next step or be shipped.", { n: num(missing, 4) })}</p>}
         <button
           type="button"
           disabled={!canClose || busy}
-          onClick={onClose}
+          onClick={() => onClose(add)}
           title={canClose ? undefined : tr("Log time or parts first")}
           className="h-14 w-full rounded-2xl bg-[#1f7ae0] text-lg font-semibold uppercase tracking-wide text-white shadow-sm transition hover:brightness-110 disabled:opacity-40"
         >

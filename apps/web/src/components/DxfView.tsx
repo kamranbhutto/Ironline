@@ -1,11 +1,11 @@
 import DxfParser from "dxf-parser";
+import { DxfReadError, readFlat } from "@ironline/shared";
 import { Ruler } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { locale, tr } from "../i18n/index.ts";
 import { cx } from "./ui.tsx";
 
 type P = { x: number; y: number };
-type Ent = { type: string; vertices?: P[]; shape?: boolean; center?: P; radius?: number; startAngle?: number; endAngle?: number };
 
 /** How close (in screen pixels) a click must be to a corner or hole centre to snap to it. */
 const SNAP_PX = 14;
@@ -25,44 +25,23 @@ export default function DxfView({ url }: { url: string }) {
     (async () => {
       try {
         const text = await (await fetch(url, { credentials: "same-origin" })).text();
-        const dxf = new DxfParser().parseSync(text) as { entities: Ent[] } | null;
-        if (!dxf) throw new Error(tr("Empty drawing"));
-        const paths: string[] = [];
-        // Points a measurement can snap to, in SVG coordinates (y flipped).
+        // Read with the same reader as nesting, so both show the same shape and size (in mm).
+        const flat = readFlat(DxfParser, text);
+        // Points a measurement can snap to: corners, arc ends, hole centres and quadrants.
         const snaps: P[] = [];
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, cut = 0, holes = 0;
-        const grow = (x: number, y: number) => {
-          minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-        };
-        for (const e of dxf.entities) {
-          if ((e.type === "LINE" || e.type === "LWPOLYLINE" || e.type === "POLYLINE") && e.vertices?.length) {
-            const v = e.shape ? [...e.vertices, e.vertices[0]!] : e.vertices;
-            paths.push("M" + v.map((p) => `${p.x},${-p.y}`).join("L"));
-            e.vertices.forEach((p) => snaps.push({ x: p.x, y: -p.y }));
-            v.forEach((p, i) => (grow(p.x, p.y), i && (cut += Math.hypot(p.x - v[i - 1]!.x, p.y - v[i - 1]!.y))));
-          } else if (e.type === "CIRCLE" && e.center && e.radius) {
-            const { x, y } = e.center, r = e.radius;
-            paths.push(`M${x - r},${-y}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0`);
-            grow(x - r, y - r); grow(x + r, y + r);
-            snaps.push({ x, y: -y }, { x: x - r, y: -y }, { x: x + r, y: -y }, { x, y: -y - r }, { x, y: -y + r });
-            cut += 2 * Math.PI * r;
+        let holes = 0;
+        for (const d of flat.paths) {
+          const c = /^M(-?[\d.]+),(-?[\d.]+)a([\d.]+),/.exec(d);
+          if (c) {
+            const r = Number(c[3]), x = Number(c[1]) + r, y = Number(c[2]);
+            snaps.push({ x, y }, { x: x - r, y }, { x: x + r, y }, { x, y: y - r }, { x, y: y + r });
             holes++;
-          } else if (e.type === "ARC" && e.center && e.radius != null && e.startAngle != null && e.endAngle != null) {
-            const { x, y } = e.center, r = e.radius;
-            let sweep = e.endAngle - e.startAngle;
-            if (sweep < 0) sweep += 2 * Math.PI;
-            const sx = x + r * Math.cos(e.startAngle), sy = y + r * Math.sin(e.startAngle);
-            const ex = x + r * Math.cos(e.endAngle), ey = y + r * Math.sin(e.endAngle);
-            paths.push(`M${sx},${-sy}A${r},${r} 0 ${sweep > Math.PI ? 1 : 0},0 ${ex},${-ey}`);
-            grow(sx, sy); grow(ex, ey);
-            snaps.push({ x: sx, y: -sy }, { x: ex, y: -ey }, { x, y: -y });
-            cut += r * sweep;
-          }
+          } else for (const m of d.matchAll(/[ML ](-?[\d.]+),(-?[\d.]+)(?=[MLAZ]|$)/g)) snaps.push({ x: Number(m[1]), y: Number(m[2]) });
         }
-        if (!paths.length) throw new Error(tr("No lines, arcs or circles found in this DXF"));
-        if (!off) setData({ paths, snaps, box: [minX, -maxY, maxX - minX, maxY - minY], cut, holes });
+        const { paths, w, h, cut } = flat;
+        if (!off) setData({ paths, snaps, box: [0, 0, w, h], cut, holes });
       } catch (err) {
-        if (!off) setError((err as Error).message);
+        if (!off) setError(err instanceof DxfReadError && err.reason === "empty" ? tr("No lines, arcs or circles found in this DXF") : err instanceof DxfReadError && err.reason === "unsupported" ? tr("This DXF holds {types}, not cut lines. In CAD, export the flat pattern as lines and arcs.", { types: err.detail }) : tr("This DXF could not be read. Save it again from CAD as an ASCII DXF."));
       }
     })();
     return () => {
@@ -138,7 +117,8 @@ export default function DxfView({ url }: { url: string }) {
       </div>
       <div className="num absolute left-3 top-3 rounded-lg bg-panel/90 px-2.5 py-1.5 text-xs shadow-panel">
         <div className="text-muted">{tr("Flat size")}</div>
-        <div className="font-medium">{fixed(w, 2)} × {fixed(h, 2)}</div>
+        {/* i18n-ignore: unit */}
+        <div className="font-medium">{`${fixed(w, 2)} × ${fixed(h, 2)} mm`}</div>
         <div className="mt-1 text-muted">{tr("Cut length {cut} · {n} holes", { cut: fixed(data.cut, 1), n: data.holes })}</div>
       </div>
     </div>

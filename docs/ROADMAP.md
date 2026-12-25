@@ -41,6 +41,14 @@ end in the browser and the tests pass.
 ## Status
 See the bottom of `README.md` for what is built so far.
 
+## Order of work after the first pilot (Dec 2026)
+
+1. Invoicing from shipments, with tax and payments recorded.
+2. E-mail: send quotes, purchase orders and invitation links from the app.
+3. Non-conformance reports; failed inspections hold the last step and shipping.
+4. Costs hidden from operators (today every role can see prices).
+5. True-shape nesting and import of the laser software's own nest.
+
 ## Links still to build
 
 Found by checking every action in the API against the other sections (Dec 2026). Fixed in the
@@ -53,15 +61,13 @@ received purchase order can be closed short. Still to do, most likely to be hit 
    tree, stops running work first, and returns picked material to stock.
 3. **A work center or part with open work can be made inactive.** Rule: refuse while open
    steps, jobs, purchase orders or stock remain; inactive ones can't be used on new documents.
-4. **Shop-floor counts have no limit.** Rule: good + scrap of a step ≤ good parts of the step
-   before (or the job quantity for the first step).
-5. **The server lets a step be completed out of order** (only the operator screen hides it).
-   Rule: completing needs the step ready or running, with the same checks as starting it.
+4. ~~Shop-floor counts have no limit~~ — done 2026-12-25.
+5. ~~The server lets a step be completed out of order~~ — done 2026-12-25.
 6. **A stock take overwrites movements made after the sheet was printed.** Rule: refuse
    those lots or ask.
 7. **A completed job can be reopened after its parts shipped.** Rule: no reopening after
    shipping or close; reopening a piece job takes its stock back out.
-8. **Saving a remnant makes the job need that material again** (false demand in purchasing).
+8. ~~Saving a remnant makes the job need that material again~~ — done 2026-12-25.
 9. **Closed and cancelled jobs can still be changed** (returns, remnants, rework, readings, due
    date). Rule: read-only except notes and files.
 10. **Stock can be adjusted below what released jobs hold, with no warning.** Rule: name the

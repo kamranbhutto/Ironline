@@ -77,7 +77,7 @@ export default {
   "unit": "unité",
   "Add material": "Ajouter la matière",
   "Add part": "Ajouter la pièce",
-  "Run the whole shop from quote to cash": "Pilotez tout l'atelier, du devis à l'encaissement",
+  "Run the whole shop from quote to shipping": "Pilotez tout l'atelier, du devis à l'expédition",
   "Quotes priced from real machine time and material": "Des devis chiffrés sur le temps machine et la matière réels",
   "Drawings and 3D models follow every part to the floor": "Plans et modèles 3D suivent chaque pièce jusqu'à l'atelier",
   "Live estimate vs actual cost on every job": "Coût estimé et coût réel en direct sur chaque OF",

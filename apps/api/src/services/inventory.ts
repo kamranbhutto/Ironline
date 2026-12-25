@@ -295,9 +295,12 @@ export async function saveRemnant(db: Db, ctx: Ctx, jobMaterialId: string, input
       .returning();
     await post(tx, ctx, { itemId: m.itemId, lotId: lot!.id, kind: "remnant", quantity: r4(input.quantity), unitCost, jobId: m.jobId, jobMaterialId: m.id });
     const value = r4(input.quantity * unitCost);
+    const issued = r4(m.quantityIssued - input.quantity);
+    // Everything was picked and this is left over: the job needed less, so it does not ask to buy it again.
+    const required = m.quantityIssued + 1e-9 >= m.quantityRequired ? Math.min(m.quantityRequired, issued) : m.quantityRequired;
     await tx
       .update(jobMaterials)
-      .set({ quantityIssued: r4(m.quantityIssued - input.quantity), issuedCost: r4(Math.max(0, m.issuedCost - value)) })
+      .set({ quantityIssued: issued, quantityRequired: required, issuedCost: r4(Math.max(0, m.issuedCost - value)) })
       .where(eq(jobMaterials.id, m.id));
     const { refreshJobActual } = await import("./floor.ts");
     await refreshJobActual(tx, m.jobId);

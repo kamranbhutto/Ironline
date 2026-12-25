@@ -98,6 +98,27 @@ export const sessions = pgTable(
   (t) => [index("sessions_user").on(t.userId)],
 );
 
+/** Links to join a shop or set a new password. Only the token's hash is kept. */
+export const invites = pgTable(
+  "invites",
+  {
+    id: pk(),
+    orgId: orgRef(),
+    /** invite | reset */
+    kind: text("kind").notNull(),
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    role: text("role").notNull(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdBy: userRef("created_by"),
+    createdAt: created(),
+  },
+  (t) => [index("invites_org").on(t.orgId)],
+);
+
 export const numberSequences = pgTable(
   "number_sequences",
   {

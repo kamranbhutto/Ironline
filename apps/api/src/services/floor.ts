@@ -170,6 +170,8 @@ export async function operationView(db: Db, ctx: Ctx, opId: string) {
       machineSeconds: Math.round(secs("run")),
     },
     openEntry: open,
+    /** Good parts this step can still count. */
+    left: (await leftToCount(db, op, job)).left,
     // This person's timers running on other operations, so they can switch to them.
     myOtherRunning: await db
       .select({ operationId: jobOperations.id, jobNumber: jobs.number, workCenterCode: workCenters.code, kind: laborEntries.kind, startedAt: laborEntries.startedAt })
@@ -260,10 +262,35 @@ export async function stopTimer(db: Db, ctx: Ctx, opId: string, input: z.infer<t
   canWork(ctx);
   return db.transaction(async (tx) => {
     const { op, job } = await loadOp(tx, ctx, opId);
+    await canCount(tx, op, job, input);
     const n = await closeOpen(tx, ctx, and(eq(laborEntries.userId, ctx.userId), eq(laborEntries.jobOperationId, opId)), input);
     if (!n) throw badRequest("You have no timer running on this operation");
     await logEvent(tx, ctx, "job", job.id, "timer_stopped", { operation: op.sequence, good: input.quantityGood, scrap: input.quantityScrap, reason: input.scrapReason ?? undefined });
   });
+}
+
+/**
+ * How many parts a step can still count. After the first step: the good parts the step before
+ * passed on, scrap included. At the first step: good parts up to the job's quantity; scrap does not
+ * use it up, because another piece is cut. Steps finished without a count are looked through.
+ */
+async function leftToCount(tx: Db | Tx, op: { id: string; sequence: number; quantityGood: number; quantityScrap: number }, job: { id: string; quantity: number }) {
+  const before = await tx
+    .select({ good: jobOperations.quantityGood, scrap: jobOperations.quantityScrap })
+    .from(jobOperations)
+    .where(and(eq(jobOperations.jobId, job.id), sql`${jobOperations.sequence} < ${op.sequence}`))
+    .orderBy(sql`${jobOperations.sequence} desc`);
+  const last = before.find((o) => o.good + o.scrap > 0);
+  return { left: Math.max(0, r4(last ? last.good - op.quantityGood - op.quantityScrap : job.quantity - op.quantityGood)), first: !last };
+}
+
+async function canCount(tx: Tx, op: Parameters<typeof leftToCount>[1], job: Parameters<typeof leftToCount>[2], input: { quantityGood?: number; quantityScrap?: number }) {
+  if (!((input.quantityGood ?? 0) + (input.quantityScrap ?? 0) > 0)) return;
+  // Read again under a lock, so two people counting at once cannot both use the same parts.
+  const [now] = await tx.select().from(jobOperations).where(eq(jobOperations.id, op.id)).for("update");
+  const { left, first } = await leftToCount(tx, now!, job);
+  const n = (input.quantityGood ?? 0) + (first ? 0 : input.quantityScrap ?? 0);
+  if (n > left + 1e-9) throw conflict(first ? "Only {left} parts of this job are left to count at this step" : "Only {left} good parts from the step before are left to count here", { left });
 }
 
 async function notInNest(tx: Tx, opId: string) {
@@ -276,6 +303,13 @@ export async function completeOperation(db: Db, ctx: Ctx, opId: string, input: z
   canWork(ctx);
   return db.transaction(async (tx) => {
     await notInNest(tx, opId);
+    const { op, job } = await loadOp(tx, ctx, opId);
+    if (op.status === "pending" && ["released", "in_progress"].includes(job.status)) {
+      const waiting = await openChildren(tx, job.id);
+      if (waiting.length) throw conflict("Waiting for the pieces: {jobs} must be finished first", { jobs: waiting.map((w) => w.number).join(", ") });
+      throw conflict("This operation is not ready yet — the previous step is still open");
+    }
+    if (op.status !== "done") await canCount(tx, op, job, input);
     return finishStep(tx, ctx, opId, input);
   });
 }
@@ -346,7 +380,7 @@ export async function autoFinish(db: Db, orgId?: string) {
       if (before + used(me) < planned) return;
       const endAt = new Date(Math.min(now, me.startedAt.getTime() + Math.max(0, planned - before) * 1000));
       const finish = r.mode === "complete" && !setup && ["released", "in_progress"].includes(job.status) && op.status !== "done";
-      const remaining = Math.max(0, job.quantity - op.quantityGood);
+      const remaining = (await leftToCount(tx, op, job)).left;
       await closeOpen(tx, ctx, eq(laborEntries.id, me.id), finish ? { quantityGood: remaining } : {}, endAt);
       ended++;
       if (finish) {
@@ -368,6 +402,7 @@ export async function countParts(db: Db, ctx: Ctx, opId: string, input: z.infer<
     if (op.status === "done") throw conflict("This operation is already complete");
     if (!["released", "in_progress"].includes(job.status)) throw conflict("Release the job before recording parts");
     await notInNest(tx, opId);
+    await canCount(tx, op, job, input);
     await tx
       .update(jobOperations)
       .set({ quantityGood: sql`${jobOperations.quantityGood} + ${input.quantityGood}`, quantityScrap: sql`${jobOperations.quantityScrap} + ${input.quantityScrap}` })

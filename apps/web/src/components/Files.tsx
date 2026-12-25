@@ -110,6 +110,7 @@ export function FilePreview({ file, compact = false, immersive = false }: { file
 
 /** Upload files to a record, one at a time; stops at the first failure. */
 export async function uploadFiles(entity: Entity, entityId: string, fs: File[]) {
+  const saved: { id: string; fileName: string }[] = [];
   for (const f of fs) {
     const body = new FormData();
     body.append("file", f);
@@ -118,7 +119,9 @@ export async function uploadFiles(entity: Entity, entityId: string, fs: File[]) 
       const d = await res.json().catch(() => null);
       throw new ApiError(res.status, d?.error?.message ?? tr("Upload failed ({status})", { status: res.status }));
     }
+    saved.push(await res.json());
   }
+  return saved;
 }
 
 /** Drop zone for a record that is not saved yet: files wait here and go up once it is saved. */

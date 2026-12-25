@@ -12,6 +12,9 @@ describe("working days", () => {
     expect(addWorkdays(MON, 0)).toBe(MON);
     expect(workdaysBetween(MON, "2026-12-14")).toBe(5);
     expect(workdaysBetween("2026-12-14", MON)).toBe(0);
+    // Material that lands on a Saturday or Sunday is used from Monday, not from the Friday before.
+    expect(workdaysBetween(MON, "2026-12-12")).toBe(5);
+    expect(workdaysBetween(MON, "2026-12-13")).toBe(5);
   });
 });
 

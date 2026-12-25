@@ -20,7 +20,7 @@ function slugify(name: string) {
   return `${base || "shop"}-${randomBytes(3).toString("hex")}`;
 }
 
-async function createSession(tx: Tx, userId: string, orgId: string) {
+export async function createSession(tx: Tx, userId: string, orgId: string) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
   await tx.insert(sessions).values({ tokenHash: sha256(token), userId, orgId, expiresAt });
@@ -32,7 +32,7 @@ export async function signup(db: Db, input: SignupInput) {
   return db.transaction(async (tx) => {
     const existing = await tx.select({ id: users.id }).from(users).where(eq(users.email, input.email));
     if (existing.length) throw conflict("An account with this e-mail already exists. Log in instead.");
-    const [org] = await tx.insert(organizations).values({ name: input.orgName, slug: slugify(input.orgName) }).returning();
+    const [org] = await tx.insert(organizations).values({ name: input.orgName, slug: slugify(input.orgName), currency: input.currency }).returning();
     const [user] = await tx.insert(users).values({ email: input.email, name: input.name, passwordHash }).returning();
     await tx.insert(memberships).values({ orgId: org!.id, userId: user!.id, role: "owner" });
     const session = await createSession(tx, user!.id, org!.id);
@@ -68,10 +68,12 @@ export async function me(db: Db, ctx: Ctx) {
   const [row] = await db
     .select({
       user: { id: users.id, name: users.name, email: users.email },
-      org: { id: organizations.id, name: organizations.name, currency: organizations.currency },
+      org: { id: organizations.id, name: organizations.name, currency: organizations.currency, settings: organizations.settings },
     })
     .from(users)
     .innerJoin(organizations, eq(organizations.id, ctx.orgId))
     .where(eq(users.id, ctx.userId));
-  return { ...row!, role: ctx.role };
+  const { settings, ...org } = row!.org;
+  const details = (settings.details ?? {}) as { address?: string; phone?: string; email?: string; taxId?: string };
+  return { user: row!.user, org: { ...org, address: details.address ?? "", phone: details.phone ?? "", email: details.email ?? "", taxId: details.taxId ?? "" }, role: ctx.role };
 }
