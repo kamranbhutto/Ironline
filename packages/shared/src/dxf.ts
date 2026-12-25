@@ -396,6 +396,14 @@ const reversed = (pts: DxfPoint[]): DxfPoint[] => pts.map((_, i) => {
   return { x: p.x, y: p.y, ...(before?.bulge ? { bulge: -before.bulge } : {}) };
 });
 
+/** Halfway along by count: the middle point, or the middle of the middle step. Same from either end. */
+function middleOf(pts: DxfPoint[]): DxfPoint {
+  const n = pts.length;
+  if (n % 2) return pts[(n - 1) / 2]!;
+  const a = pts[n / 2 - 1]!, b = pts[n / 2]!, k = (a.bulge ?? 0) / 2;
+  return { x: (a.x + b.x) / 2 + k * (b.y - a.y), y: (a.y + b.y) / 2 - k * (b.x - a.x) };
+}
+
 /** Join open pieces whose ends meet (within `tol`), so loose lines and arcs become closed outlines. */
 function join(prims: Prim[], tol: number): Prim[] {
   const done: Prim[] = [];
@@ -417,7 +425,7 @@ function join(prims: Prim[], tol: number): Prim[] {
     else {
       // The same line drawn twice is cut once.
       const ends = [`${r(a.x)},${r(a.y)}`, `${r(b.x)},${r(b.y)}`].sort().join("|");
-      const mid = flatten(p)[Math.floor(flatten(p).length / 2)]!;
+      const mid = middleOf(p.pts);
       const k = p.pts.length === 2 && !a.bulge ? ends : `${ends}|${r(mid.x)},${r(mid.y)}|${p.pts.length}`;
       if (seen.has(k)) continue;
       seen.add(k);

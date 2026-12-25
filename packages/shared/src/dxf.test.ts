@@ -154,3 +154,15 @@ describe("hostile files", () => {
     expect(Date.now() - t).toBeLessThan(2000);
   });
 });
+
+describe("lines drawn twice", () => {
+  const curve = (a: [number, number], b: [number, number], bulge: number) => [0, "LWPOLYLINE", 8, "0", 90, 2, 70, 0, 10, a[0], 20, a[1], 42, bulge, 10, b[0], 20, b[1]];
+  it("cuts the same arc once, whichever way it was drawn, and keeps the opposite arc", () => {
+    // A half circle below the line, drawn both ways, closed by the half circle above.
+    const f = read(dxf([curve([0, 0], [100, 0], 1), curve([100, 0], [0, 0], -1), curve([100, 0], [0, 0], 1)]));
+    expect(f.w).toBeCloseTo(100, 3);
+    expect(f.h).toBeCloseTo(100, 3);
+    expect(f.areaExact).toBe(true);
+    expect(f.cut).toBeCloseTo(Math.PI * 100, 0);
+  });
+});
