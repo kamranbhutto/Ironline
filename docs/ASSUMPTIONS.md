@@ -247,13 +247,16 @@ adapts.
     no lead-ins or cutting order. If a part's flat pattern changed after the nest was planned, the
     export is refused.
 68. **Invitations** are links the owner sends; the app sends no e-mail. A link works once, for 7
-    days. An e-mail already used in a shop cannot be invited to another one.
+    days. An e-mail already used in a shop cannot be invited to another one. A link stops working when the person who made it, or the
+    person it is for, changes role or leaves.
 69. **Owners** can only be changed by owners, and a shop always keeps one. Nobody removes themselves.
 70. **Every role can see prices and costs.** Roles limit what people can change.
 71. **Changing currency** changes the symbol only; amounts are not converted.
 72. **Counts**: at the first counted step, good parts up to the job's quantity (scrap does not use
     it up, another piece is cut); after that, good + scrap up to the good parts of the step before.
-    To make extra parts, raise the job's quantity.
+    To make extra parts, raise the job's quantity. A wrong count, also on a finished step, is put
+    right with “Correct the count” on the operator screen while the job is open; reopen a
+    completed job first. The correction is kept in the job's history.
 73. **A remnant put back after everything was picked** lowers what the job needs, so it is not
     bought again.
 74. **Material arriving on a weekend** is used from the Monday after.

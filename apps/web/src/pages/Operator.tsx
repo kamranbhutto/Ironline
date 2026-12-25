@@ -890,6 +890,12 @@ function CompletePanel({ d, setupSecs, laborSecs, machineSecs, canWork, hasWork,
   const add = typed === null ? (counted ? 0 : d.left) : Number(typed) || 0;
   const missing = Math.max(0, d.left - add);
   const canClose = canWork && (hasWork || add > 0) && add >= 0 && add <= d.left;
+  const qc = useQueryClient();
+  const [fix, setFix] = useState<{ good: string; scrap: string } | null>(null);
+  const correct = useMutation({
+    mutationFn: () => api(`/floor/operations/${d.operation.id}/correct`, "POST", { quantityGood: Number(fix!.good), quantityScrap: Number(fix!.scrap) }),
+    onSuccess: () => (setFix(null), qc.invalidateQueries()),
+  });
   const mats = d.materials.filter((m) => m.kind === "material");
   const req = mats.reduce((a, m) => a + m.quantityRequired, 0);
   const picked = mats.reduce((a, m) => a + Math.min(m.quantityIssued, m.quantityRequired), 0);
@@ -921,6 +927,20 @@ function CompletePanel({ d, setupSecs, laborSecs, machineSecs, canWork, hasWork,
         <Section>
           <Row label={tr("Rework")} value={num(d.operation.quantityRework, 4)} />
           <Row label={tr("Scrap")} value={num(d.operation.quantityScrap, 4)} />
+          {counted && !fix && <Button variant="ghost" onClick={() => (correct.reset(), setFix({ good: String(d.operation.quantityGood), scrap: String(d.operation.quantityScrap) }))}>{tr("Correct the count")}</Button>}
+          {fix && (
+            <form className="space-y-2 pt-2" onSubmit={(e) => (e.preventDefault(), correct.mutate())}>
+              <div className="grid grid-cols-2 gap-2">
+                <Field label={tr("Good parts")}><Input type="number" min={0} step="any" required value={fix.good} onChange={(e) => setFix({ ...fix, good: e.target.value })} /></Field>
+                <Field label={tr("Scrap")}><Input type="number" min={0} step="any" required value={fix.scrap} onChange={(e) => setFix({ ...fix, scrap: e.target.value })} /></Field>
+              </div>
+              <ErrorNote error={correct.error} />
+              <div className="flex justify-end gap-2">
+                <Button onClick={() => setFix(null)}>{tr("Cancel")}</Button>
+                <Button type="submit" variant="primary" disabled={correct.isPending}>{tr("Save the count")}</Button>
+              </div>
+            </form>
+          )}
         </Section>
         <Section>
           <Row label={tr("Setup")} value={clock(setupSecs)} blue badge={<Over pct={setupPct} />} />

@@ -84,9 +84,32 @@ describe("people in a shop", () => {
     expect((await me("GET", "/auth/me")).status).toBe(200);
     expect((await a.call("DELETE", `/team/${p.id}`)).status).toBe(204);
     expect((await me("GET", "/auth/me")).status).toBe(401);
+    // An account in no shop: a clean refusal, not a crash.
+    expect((await nobody("POST", "/auth/login", { email: p.email, password: "yet another password" })).status).toBe(403);
+    // Another shop's link cannot set a new password on it; its own password works.
+    const b = await shop(env.app, "Shop S");
+    const other = await b.call("POST", "/team/invites", { name: "Renamed", email: p.email, role: "viewer" });
+    expect((await nobody("POST", "/auth/join", { token: other.body.token, password: "stolen password 1" })).status).toBe(400);
     // They can be invited again later.
     const again = await a.call("POST", "/team/invites", { name: "P again", email: p.email, role: "viewer" });
     expect((await nobody("POST", "/auth/join", { token: again.body.token, password: "welcome back pass" })).body.role).toBe("viewer");
+  });
+
+  it("links stop working when their maker or their person changes role", async () => {
+    const a = await shop(env.app, "Shop L");
+    const admin = await join(a, "admin"), p = await join(a, "planner");
+    const inv = await admin.call("POST", "/team/invites", { name: "x", email: `late-${Date.now()}@example.test`, role: "admin" });
+    const reset = await admin.call("POST", `/team/${p.id}/reset-link`);
+    // A new role counts at once in an open session, and kills reset links made for the old one.
+    await a.call("PATCH", `/team/${p.id}`, { role: "owner" });
+    expect((await p.call("GET", "/auth/me")).body.role).toBe("owner");
+    expect((await nobody("POST", "/auth/join", { token: reset.body.token, password: "taking the owner" })).status).toBe(410);
+    await a.call("DELETE", `/team/${admin.id}`);
+    expect((await nobody("POST", "/auth/join", { token: inv.body.token, password: "back by the window" })).status).toBe(410);
+    // Changing your own password ends a reset link still lying around.
+    const r2 = await a.call("POST", `/team/${p.id}/reset-link`);
+    expect((await p.call("POST", "/auth/password", { current: "a long enough password", next: "my own new password" })).status).toBe(200);
+    expect((await nobody("POST", "/auth/link", { token: r2.body.token })).status).toBe(410);
   });
 
   it("saves the shop's currency and details", async () => {
@@ -99,7 +122,8 @@ describe("people in a shop", () => {
 
 describe("shop floor counts", () => {
   it("steps finish in order, counts stay within what came in, and a remnant is not bought again", async () => {
-    const { call } = await shop(env.app, "Counts");
+    const owner = await shop(env.app, "Counts"), { call } = owner;
+    const second = await join(owner, "operator");
     const wc = (await call("POST", "/work-centers", { code: "SAW", name: "Saw", hourlyRate: 60 })).body;
     const bar = (await call("POST", "/items", { partNumber: "BAR", description: "bar", type: "material", uom: "m", unitCost: 5 })).body;
     const part = (await call("POST", "/items", { partNumber: "P", description: "p", routing: [{ workCenterId: wc.id, runHoursPerUnit: 0.1 }, { workCenterId: wc.id, runHoursPerUnit: 0.1 }], bom: [{ componentItemId: bar.id, quantityPer: 1 }] })).body;
@@ -121,7 +145,16 @@ describe("shop floor counts", () => {
     expect((await call("POST", `/floor/operations/${one.id}/complete`, { quantityGood: 7, quantityScrap: 0 })).status).toBe(409); // 4 + 7 is more than 10
     expect((await call("POST", `/floor/operations/${one.id}/complete`, { quantityGood: 5, quantityScrap: 0 })).status).toBe(200);
     expect((await call("POST", `/floor/operations/${two.id}/complete`, { quantityGood: 10, quantityScrap: 0 })).body.error.message).toContain("Only 9 good parts");
-    expect((await call("POST", `/floor/operations/${two.id}/complete`, { quantityGood: 9, quantityScrap: 0 })).status).toBe(200);
+    // A wrong count can be put right, within what the job and the next step allow.
+    const correct = (op: string, quantityGood: number) => call("POST", `/floor/operations/${op}/correct`, { quantityGood, quantityScrap: 1 });
+    expect((await correct(one.id, 11)).status).toBe(409);
+    expect((await correct(one.id, 5)).status).toBe(200);
+    await call("POST", `/floor/operations/${two.id}/count`, { quantityGood: 4 });
+    expect((await correct(one.id, 3)).body.error.message).toContain("already counted 4");
+    expect((await correct(one.id, 9)).status).toBe(200);
+    // Two people clocked on the step: closing it adds the parts once.
+    for (const who of [call, second.call]) expect((await who("POST", `/floor/operations/${two.id}/start`, { kind: "run" })).status).toBe(200);
+    expect((await call("POST", `/floor/operations/${two.id}/complete`, { quantityGood: 5, quantityScrap: 0 })).status).toBe(200);
     expect((await call("GET", `/jobs/${id}`)).body).toMatchObject({ status: "complete", quantityCompleted: 9 });
   });
 });

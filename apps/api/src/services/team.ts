@@ -10,11 +10,11 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { hash, verify } from "@node-rs/argon2";
-import { and, asc, eq, gt, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ROLES, type Role } from "@ironline/shared";
 import type { Db, Tx } from "../db/client.ts";
-import { invites, memberships, organizations, sessions, users } from "../db/schema.ts";
+import { events, invites, memberships, organizations, sessions, users } from "../db/schema.ts";
 import { ADMINS, badRequest, conflict, HttpError, notFound, requireRole, type Ctx } from "../ctx.ts";
 import { createSession } from "./auth.ts";
 import { logEvent } from "./common.ts";
@@ -84,6 +84,10 @@ export async function cancelInvite(db: Db, ctx: Ctx, id: string) {
   if (!row) throw notFound("Invitation");
 }
 
+/** Links made for or by someone stop working when their place in the shop changes. */
+const dropLinks = (tx: Tx, orgId: string, userId: string) =>
+  tx.delete(invites).where(and(eq(invites.orgId, orgId), or(eq(invites.userId, userId), eq(invites.createdBy, userId)), isNull(invites.usedAt)));
+
 async function member(tx: Tx, ctx: Ctx, userId: string) {
   // All of the shop's members are locked, so two owners cannot remove each other at once.
   const all = await tx.select().from(memberships).where(eq(memberships.orgId, ctx.orgId)).for("update");
@@ -116,6 +120,7 @@ export async function setRole(db: Db, ctx: Ctx, userId: string, role: Role) {
     ownersOnly(ctx, m.role, role);
     if (m.role === "owner" && role !== "owner" && owners < 2) throw conflict("A shop needs at least one owner. Make someone else an owner first.");
     await tx.update(memberships).set({ role }).where(eq(memberships.id, m.id));
+    await dropLinks(tx, ctx.orgId, userId);
     await logEvent(tx, ctx, "organization", ctx.orgId, "member_role", { userId, from: m.role, to: role });
   });
 }
@@ -129,7 +134,7 @@ export async function removeMember(db: Db, ctx: Ctx, userId: string) {
     ownersOnly(ctx, m.role);
     await tx.delete(memberships).where(eq(memberships.id, m.id));
     await tx.delete(sessions).where(and(eq(sessions.userId, userId), eq(sessions.orgId, ctx.orgId)));
-    await tx.delete(invites).where(and(eq(invites.orgId, ctx.orgId), eq(invites.userId, userId), isNull(invites.usedAt)));
+    await dropLinks(tx, ctx.orgId, userId);
     await logEvent(tx, ctx, "organization", ctx.orgId, "member_removed", { userId });
   });
 }
@@ -154,20 +159,27 @@ export async function useLink(db: Db, input: z.infer<typeof joinSchema>) {
     // Marking it used and checking it is one step, so a link cannot be used twice at once.
     const [inv] = await tx.update(invites).set({ usedAt: new Date() }).where(and(eq(invites.tokenHash, sha256(input.token)), isNull(invites.usedAt), gt(invites.expiresAt, new Date()))).returning();
     if (!inv) throw DEAD_LINK();
+    // The person who made the link must still be allowed to: links are only as good as their maker.
+    const [maker] = await tx.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.orgId, inv.orgId), eq(memberships.userId, inv.createdBy ?? inv.orgId)));
+    const mayMake = (role: string) => maker?.role === "owner" || (maker?.role === "admin" && role !== "owner");
+    if (!mayMake(inv.role)) throw DEAD_LINK();
     let userId = inv.userId;
     if (inv.kind === "reset") {
-      const mine = await tx.select({ orgId: memberships.orgId }).from(memberships).where(eq(memberships.userId, userId!));
-      if (mine.length !== 1 || mine[0]!.orgId !== inv.orgId) throw DEAD_LINK();
+      const mine = await tx.select({ orgId: memberships.orgId, role: memberships.role }).from(memberships).where(eq(memberships.userId, userId!));
+      if (mine.length !== 1 || mine[0]!.orgId !== inv.orgId || !mayMake(mine[0]!.role)) throw DEAD_LINK();
       await tx.update(users).set({ passwordHash }).where(eq(users.id, userId!));
       await tx.delete(sessions).where(eq(sessions.userId, userId!));
     } else {
-      const [had] = await tx.select({ id: users.id }).from(users).where(eq(users.email, inv.email)).for("update");
+      const [had] = await tx.select({ id: users.id, passwordHash: users.passwordHash }).from(users).where(eq(users.email, inv.email)).for("update");
       if (had) {
-        // Someone taken out of their shop earlier comes back; an account in use is never touched.
+        // Someone taken out of their shop earlier comes back under the name their past work carries; an account in use is never touched.
         const [busy] = await tx.select({ id: memberships.id }).from(memberships).where(eq(memberships.userId, had.id));
         if (busy) throw conflict("This e-mail already has an Ironline account");
         userId = had.id;
-        await tx.update(users).set({ passwordHash, name: inv.name }).where(eq(users.id, had.id));
+        // Only the shop they were in may give them a new password; anywhere else they prove the account is theirs.
+        const [wasHere] = await tx.select({ id: events.id }).from(events).where(and(eq(events.orgId, inv.orgId), eq(events.action, "member_removed"), sql`${events.data}->>'userId' = ${had.id}`)).limit(1);
+        if (!wasHere && !(await verify(had.passwordHash, input.password))) throw badRequest("You already have an Ironline account: enter its password", undefined, { password: "You already have an Ironline account: enter its password" });
+        await tx.update(users).set({ passwordHash }).where(eq(users.id, had.id));
         await tx.delete(sessions).where(eq(sessions.userId, had.id));
       } else {
         const [u] = await tx.insert(users).values({ email: inv.email, name: inv.name, passwordHash }).returning({ id: users.id });
@@ -189,6 +201,7 @@ export async function changePassword(db: Db, ctx: Ctx, input: z.infer<typeof pas
   await db.transaction(async (tx) => {
     await tx.update(users).set({ passwordHash }).where(eq(users.id, ctx.userId));
     await tx.delete(sessions).where(and(eq(sessions.userId, ctx.userId), ne(sessions.tokenHash, sha256(token))));
+    await tx.delete(invites).where(and(eq(invites.userId, ctx.userId), isNull(invites.usedAt)));
   });
 }
 

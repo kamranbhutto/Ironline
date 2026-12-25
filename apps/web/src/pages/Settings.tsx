@@ -7,7 +7,7 @@ import { ROLES } from "@ironline/shared";
 import { api, ApiError, type Me } from "../api.ts";
 import { Mark } from "../components/Shell.tsx";
 import { LangSwitch } from "../components/LangSwitch.tsx";
-import { Button, Card, ErrorNote, Field, Input, Loading, Modal, MoreMenu, PageHeader, Select, Table, Td, Textarea, ViewTabs } from "../components/ui.tsx";
+import { Button, Card, ErrorNote, Field, Input, Loading, Modal, PageHeader, Select, Table, Td, Textarea, ViewTabs } from "../components/ui.tsx";
 import { date, label } from "../format.ts";
 import { tr } from "../i18n/index.ts";
 
@@ -118,7 +118,7 @@ function People({ me }: { me: Me }) {
                 </Td>
                 <Td className="text-muted">{m.lastLogin ? date(m.lastLogin) : "—"}</Td>
                 <Td right>
-                  {!self && !locked && <MoreMenu items={[{ label: tr("New password link"), onClick: () => reset.mutate(m) }, { label: tr("Remove from the shop"), danger: true, onClick: () => setRemoving(m) }]} />}
+                  {!self && !locked && <div className="flex flex-wrap justify-end gap-2"><Button disabled={reset.isPending} onClick={() => reset.mutate(m)}>{tr("New password link")}</Button><Button variant="danger" onClick={() => setRemoving(m)}>{tr("Remove")}</Button></div>}
                 </Td>
               </tr>
             );
@@ -133,7 +133,7 @@ function People({ me }: { me: Me }) {
                 <Td><div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.email}</div></Td>
                 <Td>{label(p.role)}</Td>
                 <Td className="num">{date(p.expiresAt)}</Td>
-                <Td right><MoreMenu items={[{ label: tr("Make a new link"), onClick: () => invite.mutate({ name: p.name, email: p.email, role: p.role }) }, { label: tr("Cancel invitation"), danger: true, onClick: () => act.mutate({ method: "DELETE", url: `/team/invites/${p.id}` }) }]} /></Td>
+                <Td right><div className="flex flex-wrap justify-end gap-2"><Button disabled={invite.isPending} onClick={() => invite.mutate({ name: p.name, email: p.email, role: p.role })}>{tr("Make a new link")}</Button><Button variant="danger" onClick={() => act.mutate({ method: "DELETE", url: `/team/invites/${p.id}` })}>{tr("Cancel invitation")}</Button></div></Td>
               </tr>
             ))}
           </Table>

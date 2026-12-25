@@ -114,6 +114,11 @@ const LOG_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
     const main = d.scrap ? tr("Operation {operation} complete: {good} good, {scrap} scrap", v) : tr("Operation {operation} complete: {good} good", v);
     return d.next ? `${main} · ${tr("operation {next} is ready", { next: str(d.next) })}` : main;
   },
+  operation_auto_done: (d) => tr("Operation {operation} finished by itself at the planned time: {good} good", { operation: str(d.operation), good: str(d.good) }),
+  timer_auto_stopped: (d) => tr("Timer on operation {operation} stopped at the planned time", { operation: str(d.operation) }),
+  parts_counted: (d) => tr("Counted at operation {operation}: {good} good, {scrap} scrap", { operation: str(d.operation), good: str(d.good ?? 0), scrap: str(d.scrap ?? 0) }),
+  count_corrected: (d) => tr("Count corrected at operation {operation}: {before} good before, now {good} good, {scrap} scrap", { operation: str(d.operation), before: str((d.from as { good?: number } | undefined)?.good ?? 0), good: str(d.good), scrap: str(d.scrap) }),
+  rework: (d) => tr("{quantity} sent to rework at operation {operation} ({reason})", { quantity: str(d.quantity), operation: str(d.operation), reason: str(d.reason) }),
   material_picked: (d) => tr("Picked {quantity} of {material}", { quantity: str(d.quantity), material: str(d.material) }),
   material_returned: (d) => tr("Returned {quantity} of {material}", { quantity: str(d.quantity), material: str(d.material) }),
   file_added: (d) => tr("Added file {file}", { file: str(d.file) }),

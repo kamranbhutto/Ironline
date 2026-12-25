@@ -28,6 +28,7 @@ export const countSchema = z
     scrapReason: z.string().trim().max(200).optional().nullable(),
   })
   .refine((v) => v.quantityGood > 0 || v.quantityScrap > 0, "Enter at least one part");
+export const correctSchema = z.object({ quantityGood: z.coerce.number().min(0).max(1e9), quantityScrap: z.coerce.number().min(0).max(1e9).default(0) });
 export const reworkSchema = z.object({
   quantity: z.coerce.number().positive().max(1e9),
   reason: z.string().trim().min(1, "Choose a reason").max(200),
@@ -284,11 +285,11 @@ async function leftToCount(tx: Db | Tx, op: { id: string; sequence: number; quan
   return { left: Math.max(0, r4(last ? last.good - op.quantityGood - op.quantityScrap : job.quantity - op.quantityGood)), first: !last };
 }
 
-async function canCount(tx: Tx, op: Parameters<typeof leftToCount>[1], job: Parameters<typeof leftToCount>[2], input: { quantityGood?: number; quantityScrap?: number }) {
+async function canCount(tx: Tx, op: Parameters<typeof leftToCount>[1], job: Parameters<typeof leftToCount>[2], input: { quantityGood?: number; quantityScrap?: number }, fresh = false) {
   if (!((input.quantityGood ?? 0) + (input.quantityScrap ?? 0) > 0)) return;
   // Read again under a lock, so two people counting at once cannot both use the same parts.
   const [now] = await tx.select().from(jobOperations).where(eq(jobOperations.id, op.id)).for("update");
-  const { left, first } = await leftToCount(tx, now!, job);
+  const { left, first } = await leftToCount(tx, fresh ? op : now!, job);
   const n = (input.quantityGood ?? 0) + (first ? 0 : input.quantityScrap ?? 0);
   if (n > left + 1e-9) throw conflict(first ? "Only {left} parts of this job are left to count at this step" : "Only {left} good parts from the step before are left to count here", { left });
 }
@@ -320,8 +321,9 @@ export async function finishStep(tx: Tx, ctx: Ctx, opId: string, input: z.infer<
     const { op, job } = await loadOp(tx, ctx, opId);
     if (op.status === "done") throw conflict("This operation is already complete");
     if (!["released", "in_progress"].includes(job.status)) throw conflict("Release the job before completing operations");
-    const closed = await closeOpen(tx, ctx, eq(laborEntries.jobOperationId, opId), input);
-    if (!closed && (input.quantityGood || input.quantityScrap)) {
+    // Several people can be clocked on the step: their timers stop, and the parts are added once.
+    await closeOpen(tx, ctx, eq(laborEntries.jobOperationId, opId), { note: input.note });
+    if (input.quantityGood || input.quantityScrap) {
       await tx
         .update(jobOperations)
         .set({ quantityGood: sql`${jobOperations.quantityGood} + ${input.quantityGood}`, quantityScrap: sql`${jobOperations.quantityScrap} + ${input.quantityScrap}` })
@@ -413,6 +415,24 @@ export async function countParts(db: Db, ctx: Ctx, opId: string, input: z.infer<
       scrap: input.quantityScrap || undefined,
       reason: input.scrapReason ?? undefined,
     });
+  });
+}
+
+/** Put right a wrong count, also on a finished step: the new totals must fit the steps around it. */
+export async function correctCount(db: Db, ctx: Ctx, opId: string, input: z.infer<typeof correctSchema>) {
+  canWork(ctx);
+  return db.transaction(async (tx) => {
+    const { job } = await loadOp(tx, ctx, opId);
+    if (!["released", "in_progress"].includes(job.status)) throw conflict("Counts can be corrected while the job is open. Reopen the job first.");
+    await notInNest(tx, opId);
+    const ops = await tx.select().from(jobOperations).where(eq(jobOperations.jobId, job.id)).orderBy(asc(jobOperations.sequence)).for("update");
+    const op = ops.find((o) => o.id === opId)!;
+    await canCount(tx, { ...op, quantityGood: 0, quantityScrap: 0 }, job, input, true);
+    const after = ops.find((o) => o.sequence > op.sequence && o.quantityGood + o.quantityScrap > 0);
+    const used = after ? r4(after.quantityGood + after.quantityScrap) : 0;
+    if (input.quantityGood < used - 1e-9) throw conflict("The next step already counted {used} parts, so this step made at least that many", { used });
+    await tx.update(jobOperations).set({ quantityGood: input.quantityGood, quantityScrap: input.quantityScrap }).where(eq(jobOperations.id, opId));
+    await logEvent(tx, ctx, "job", job.id, "count_corrected", { operation: op.sequence, from: { good: op.quantityGood, scrap: op.quantityScrap }, good: input.quantityGood, scrap: input.quantityScrap });
   });
 }
 

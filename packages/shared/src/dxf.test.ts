@@ -129,3 +129,21 @@ describe("writing DXF", () => {
     expect(() => sheetDxf(sheet, { a: null })).toThrow(/changed/);
   });
 });
+
+describe("hostile files", () => {
+  const pair = (...x: (string | number)[]) => x.join("\n") + "\n";
+  it("stops on blocks that multiply and on absurd angles instead of hanging", () => {
+    let blocks = "";
+    for (let k = 0; k < 7; k++) {
+      blocks += pair(0, "BLOCK", 2, `B${k}`, 8, 0, 10, 0, 20, 0);
+      for (let i = 0; i < 40; i++) blocks += k === 6 ? "" : pair(0, "INSERT", 8, 0, 2, `B${k + 1}`, 10, i, 20, 0);
+      blocks += pair(0, "ENDBLK");
+    }
+    const bomb = pair(0, "SECTION", 2, "BLOCKS") + blocks + pair(0, "ENDSEC", 0, "SECTION", 2, "ENTITIES", 0, "INSERT", 8, 0, 2, "B0", 10, 0, 20, 0, 0, "ENDSEC", 0, "EOF");
+    expect(() => readFlat(DxfParser, bomb)).toThrow(DxfReadError);
+    const arc = pair(0, "SECTION", 2, "ENTITIES", 0, "ARC", 8, 0, 10, 0, 20, 0, 40, 10, 50, "1e300", 51, 0, 0, "ENDSEC", 0, "EOF");
+    const t = Date.now();
+    try { readFlat(DxfParser, arc); } catch (e) { expect(e).toBeInstanceOf(DxfReadError); }
+    expect(Date.now() - t).toBeLessThan(2000);
+  });
+});

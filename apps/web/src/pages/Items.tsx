@@ -267,7 +267,7 @@ export function ItemEditorPage() {
             />
           )}
           {tab === "sheet" && id && item.data && form.type === "material" && (
-            <MaterialSheet key={`${item.data.sheetL}-${item.data.sheetW}`} itemId={id} uom={form.uom} sheetL={item.data.sheetL ?? null} sheetW={item.data.sheetW ?? null} thickness={item.data.thickness ?? null} />
+            <MaterialSheet key={id} itemId={id} uom={form.uom} sheetL={item.data.sheetL ?? null} sheetW={item.data.sheetW ?? null} thickness={item.data.thickness ?? null} />
           )}
           {tab === "packing" && id && <PartPacking itemId={id} spec={item.data?.packSpec ?? null} size={item.data?.packL ? [item.data.packL, item.data.packW ?? 0, item.data.packH ?? 0, item.data.packWeight ?? 0] : null} />}
           {tab === "cost" && (

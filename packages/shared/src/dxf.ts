@@ -105,6 +105,13 @@ type Prim = Poly | Circle;
 
 const TAU = Math.PI * 2;
 const MAX_PIECES = 50_000;
+const MAX_VISITS = 500_000;
+/** The turn from one angle to another, more than 0 and at most a full circle. */
+const sweepOf = (from: number, to: number) => {
+  if (!Number.isFinite(from) || !Number.isFinite(to)) throw new DxfReadError("empty");
+  const s = (((to - from) % TAU) + TAU) % TAU;
+  return s <= 1e-9 ? TAU : s;
+};
 
 /** Layers that are drawn on a flat pattern but not cut, in English and French CAD naming. */
 const NOT_CUT_LAYER = /(^|[^a-z])(bend[a-z]*|fold[a-z]*|plis?|pliages?|etch[a-z]*|engrav[a-z]*|gravures?|marking|marquage|dims?|dimensions?|cotes?|cotations?|text[a-z]*|labels?|notes?|annotations?|cent(er|re)[a-z]*|axes?|construction|hidden|defpoints|tangents?|cartouche|arc_centers?)([^a-z]|$)/i;
@@ -307,8 +314,12 @@ function readEntities(doc: DxfDoc, keepAll: boolean) {
     if (prims.length >= MAX_PIECES) throw new DxfReadError("too_complex");
     prims.push(transform(p, m));
   };
+  // Counts everything looked at, so blocks inside blocks cannot multiply the work without limit.
+  let visited = 0;
   const walk = (list: DxfEntity[], m0: Mat, depth: number, blockLayer?: string) => {
+    if (++visited > MAX_VISITS) throw new DxfReadError("too_complex");
     for (const e of list) {
+      if (++visited > MAX_VISITS) throw new DxfReadError("too_complex");
       if (e.inPaperSpace || e.visible === false) continue;
       // Layer 0 inside a block takes the layer the block is placed on.
       const layer = (e.layer && e.layer !== "0" ? e.layer : blockLayer ?? e.layer) ?? "0";
@@ -331,13 +342,11 @@ function readEntities(doc: DxfDoc, keepAll: boolean) {
       } else if (e.type === "CIRCLE" && e.center && e.radius) {
         add({ kind: "circle", c: e.center, r: e.radius }, m);
       } else if (e.type === "ARC" && e.center && e.radius && e.startAngle != null && e.endAngle != null) {
-        let s = e.endAngle - e.startAngle;
-        while (s <= 1e-9) s += TAU;
+        const s = sweepOf(e.startAngle, e.endAngle);
         add(s > TAU - 1e-6 ? { kind: "circle", c: e.center, r: e.radius } : { kind: "poly", pts: arcPoly(e.center, e.radius, e.startAngle, s), closed: false }, m);
       } else if (e.type === "ELLIPSE" && e.center && e.majorAxisEndPoint) {
         const a = e.majorAxisEndPoint, k = e.axisRatio ?? 1, t0 = e.startAngle ?? 0;
-        let s = (e.endAngle ?? TAU) - t0;
-        while (s <= 1e-9) s += TAU;
+        const s = sweepOf(t0, e.endAngle ?? TAU);
         const full = s > TAU - 1e-6, n = Math.max(8, Math.ceil((96 * s) / TAU));
         const pts = Array.from({ length: full ? n : n + 1 }, (_, i) => {
           const t = t0 + (s * i) / n, c = Math.cos(t), q = Math.sin(t) * k;

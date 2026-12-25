@@ -366,6 +366,11 @@ export function buildApp(db: Db, opts: { logger?: boolean; secureCookies?: boole
     await floor.countParts(db, ctxOf(req), id, parse(floor.countSchema, req.body));
     return floor.operationView(db, ctxOf(req), id);
   });
+  app.post(`${api}/floor/operations/:id/correct`, async (req) => {
+    const { id } = parse(idParam, req.params);
+    await floor.correctCount(db, ctxOf(req), id, parse(floor.correctSchema, req.body));
+    return floor.operationView(db, ctxOf(req), id);
+  });
   app.post(`${api}/floor/operations/:id/rework`, async (req) => {
     const id = parse(idParam, req.params).id;
     await floor.reworkParts(db, ctxOf(req), id, parse(floor.reworkSchema, req.body));
