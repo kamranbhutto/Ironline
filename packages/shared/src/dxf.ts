@@ -280,11 +280,16 @@ const ID: Mat = [1, 0, 0, 1, 0, 0];
 const mul = (m: Mat, n: Mat): Mat => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
 const ap = (m: Mat, p: DxfPoint): DxfPoint => ({ x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5] });
 
+/** Same scale in x and y, no skew: a circle stays a circle. */
+function keepsArcs(m: Mat) {
+  const sx = Math.hypot(m[0], m[1]), sy = Math.hypot(m[2], m[3]);
+  return Math.abs(sx - sy) < 1e-6 * Math.max(sx, sy) && Math.abs(m[0] * m[2] + m[1] * m[3]) < 1e-6 * sx * sy;
+}
+
 /** Move, turn, scale or mirror a piece; arcs stay arcs unless the scale differs in x and y. */
 function transform(p: Prim, m: Mat): Prim {
   if (m === ID) return p;
-  const sx = Math.hypot(m[0], m[1]), sy = Math.hypot(m[2], m[3]);
-  const similar = Math.abs(sx - sy) < 1e-6 * Math.max(sx, sy) && Math.abs(m[0] * m[2] + m[1] * m[3]) < 1e-6 * sx * sy;
+  const sx = Math.hypot(m[0], m[1]), similar = keepsArcs(m);
   if (p.kind === "circle") {
     if (similar) return { kind: "circle", c: ap(m, p.c), r: p.r * sx };
     return { kind: "poly", closed: true, pts: Array.from({ length: 96 }, (_, i) => ap(m, { x: p.c.x + p.r * Math.cos((TAU * i) / 96), y: p.c.y + p.r * Math.sin((TAU * i) / 96) })) };
@@ -314,12 +319,15 @@ function readEntities(doc: DxfDoc, keepAll: boolean) {
   const prims: Prim[] = [];
   const skipped = new Set<string>();
   const layers = doc.tables?.layer?.layers ?? {};
+  let visited = 0, points = 0;
   const add = (p: Prim, m: Mat) => {
     if (prims.length >= MAX_PIECES) throw new DxfReadError("too_complex");
+    // A stretched arc becomes many short lines (see flatten): counted before they are made.
+    if (m !== ID && !keepsArcs(m)) points += p.kind === "circle" ? 96 : 48 * p.pts.filter((q) => q.bulge).length;
+    if (points > MAX_POINTS) throw new DxfReadError("too_complex");
     prims.push(transform(p, m));
   };
   // Counts everything looked at, so blocks inside blocks cannot multiply the work without limit.
-  let visited = 0, points = 0;
   const walk = (list: DxfEntity[], m0: Mat, depth: number, blockLayer?: string) => {
     if (++visited > MAX_VISITS) throw new DxfReadError("too_complex");
     for (const e of list) {
