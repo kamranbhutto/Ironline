@@ -35,6 +35,10 @@ export const orgSchema = z.object({
   phone: z.string().trim().max(50).default(""),
   email: z.email().or(z.literal("")).default(""),
   taxId: z.string().trim().max(100).default(""),
+  /** Usual tax on invoices, in percent; bank details and small print for the foot of the invoice. */
+  taxRate: z.number().min(0).max(100).default(0),
+  paymentInfo: z.string().trim().max(1000).default(""),
+  invoiceFooter: z.string().trim().max(1000).default(""),
 });
 
 export async function team(db: Db, ctx: Ctx) {

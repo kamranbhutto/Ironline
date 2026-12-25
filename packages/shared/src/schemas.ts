@@ -56,6 +56,8 @@ export const customerSchema = z.object({
   phone: optText(50),
   website: optText(200),
   paymentTermsDays: z.coerce.number().int().min(0).max(365).default(30),
+  taxId: optText(100),
+  taxRate: z.number().min(0).max(100).nullable().optional(),
   billingAddress: address.default({}),
   shippingAddress: address.default({}),
   notes: optText(5000),

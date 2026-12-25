@@ -40,7 +40,7 @@ export const qs = (params: Record<string, string | undefined>) => {
 
 export interface Me {
   user: { id: string; name: string; email: string };
-  org: { id: string; name: string; currency: string; address: string; phone: string; email: string; taxId: string };
+  org: { id: string; name: string; currency: string; address: string; phone: string; email: string; taxId: string; taxRate: number; paymentInfo: string; invoiceFooter: string };
   role: string;
 }
 export interface Customer {
@@ -52,6 +52,9 @@ export interface Customer {
   phone: string | null;
   website?: string | null;
   paymentTermsDays?: number;
+  taxId?: string | null;
+  taxRate?: number | null;
+  billingAddress?: Partial<Record<"line1" | "line2" | "city" | "region" | "postalCode" | "country", string | null>>;
   notes?: string | null;
   openQuotes?: number;
   openOrders?: number;
@@ -206,6 +209,7 @@ export interface SalesOrderDetail extends SalesOrderSummary {
   quoteNumber: string | null;
   notes: string | null;
   createdAt: string;
+  invoices: { id: string; number: string | null; state: string; total: number; balance: number; currency: string; issueDate: string | null }[];
   log: { id: string; entity: string; action: string; data: Record<string, unknown>; createdAt: string; userName: string | null; jobNumber: string | null }[];
   lines: {
     id: string;
@@ -218,6 +222,9 @@ export interface SalesOrderDetail extends SalesOrderSummary {
     unitPrice: number;
     dueDate: string | null;
     quantityShipped: number;
+    invoiced: number;
+    /** Shipped and on no invoice yet. */
+    toInvoice: number;
     /** Good parts from finished jobs, and what of it is not shipped yet. */
     made: number;
     readyToShip: number;
@@ -225,6 +232,24 @@ export interface SalesOrderDetail extends SalesOrderSummary {
     missing: number;
     jobs: { id: string; number: string; status: string; quantity: number; quantityCompleted: number; materialShort: number }[];
   }[];
+}
+export interface InvoiceRow {
+  id: string; kind: "invoice" | "credit"; number: string | null; state: string; issueDate: string | null; dueDate: string | null; currency: string;
+  total: number; paid: number; balance: number; customerId: string; customerName: string; salesOrderId: string; orderNumber: string;
+}
+export interface InvoiceParty { name: string; address: string; taxId: string; phone?: string; email?: string; paymentInfo?: string; footer?: string }
+export interface InvoiceDetail extends Omit<InvoiceRow, "customerName"> {
+  termsDays: number; taxRate: number; notes: string | null; subtotal: number; tax: number; rebill: boolean;
+  seller: InvoiceParty; billTo: InvoiceParty; customerPo: string | null;
+  creditOfId: string | null; creditOfNumber: string | null; creditId: string | null; creditNumber: string | null;
+  lines: { id: string; salesOrderLineId: string | null; description: string; quantity: number; unitPrice: number; amount: number; max: number | null }[];
+  payments: { id: string; paidOn: string; amount: number; method: string; reference: string | null; by: string | null }[];
+  log: { id: string; action: string; data: Record<string, unknown>; createdAt: string; userName: string | null }[];
+}
+export interface OrderToInvoice { id: string; number: string; customerId: string; customerName: string; customerPo: string | null; parts: number; value: number }
+export interface InvoiceSummary {
+  toInvoice: { orders: number; value: number }; unpaid: number; overdue: number; received30: number; drafts: number;
+  owing: { customerId: string; customerName: string; notDue: number; d30: number; d60: number; older: number; payBack: number; balance: number }[];
 }
 export interface JobSummary {
   id: string;

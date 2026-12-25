@@ -1,6 +1,6 @@
 /** Documents to print or save as PDF: the quote for the customer and the job traveler. */
-import type { JobDetail, Me, QuoteDetail } from "./api.ts";
-import { date, money, num } from "./format.ts";
+import type { InvoiceDetail, JobDetail, Me, QuoteDetail } from "./api.ts";
+import { date, money, moneyIn, num } from "./format.ts";
 import { locale, tr, trn } from "./i18n/index.ts";
 import { esc } from "./nestFiles.ts";
 
@@ -27,6 +27,22 @@ export function printQuote(q: QuoteDetail, org: Me["org"], customer: { name: str
 <div class="g"><div><div class="m">${esc(tr("For"))}</div><b>${esc(q.customerName)}</b>${contact ? `<br>${esc(contact)}` : ""}${address ? `<br>${address}` : ""}</div><div><div class="m">${esc(tr("Delivery"))}</div>${esc(trn(q.leadTimeDays, "{n} day after your order", "{n} days after your order"))}</div></div>
 <table><thead><tr><th>#</th><th>${esc(tr("Description"))}</th><th class="r">${esc(tr("Quantity"))}</th><th class="r">${esc(tr("Unit price"))}</th><th class="r">${esc(tr("Total"))}</th></tr></thead><tbody>${q.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${lines(l.description)}</td><td class="r">${esc(num(l.quantity, 4))}</td><td class="r">${esc(money(l.unitPrice))}</td><td class="r">${esc(money(l.totalPrice))}</td></tr>`).join("")}<tr class="tot"><td colspan="4" class="r">${esc(tr("Total before tax"))}</td><td class="r">${esc(money(q.totalPrice))}</td></tr></tbody></table>
 ${q.notes ? `<p>${lines(q.notes)}</p>` : ""}${q.terms ? `<h2>${esc(tr("Terms"))}</h2><p>${lines(q.terms)}</p>` : ""}<div class="sign"><div>${esc(tr("Accepted by, date"))}</div><div>${esc(tr("Signature"))}</div></div>`);
+}
+
+/** An invoice or credit note, with the details frozen on it when it was issued. */
+export function printInvoice(v: InvoiceDetail) {
+  const credit = v.kind === "credit";
+  const cash = (n: number) => esc(moneyIn(v.currency, n));
+  const price = (n: number) => esc(moneyIn(v.currency, n, Math.abs(n * 100 - Math.round(n * 100)) > 1e-6 ? 4 : 2));
+  const s = v.seller, b = v.billTo;
+  const title = !v.number ? tr("Draft invoice") : credit ? tr("Credit note {number}", { number: v.number }) : tr("Invoice {number}", { number: v.number });
+  const sum = (name: string, n: number, cls = "") => `<tr class="${cls}"><td colspan="4" class="r" style="border:0">${esc(name)}</td><td class="r" style="border:0">${cash(n)}</td></tr>`;
+  open(v.number ?? title, `${v.number ? "" : `<div style="border:2px solid #b00;color:#b00;padding:6px 10px;margin-bottom:14px;font-weight:700">${esc(tr("Draft: not a valid invoice"))}</div>`}
+<div class="top"><div><b style="font-size:16px">${esc(s.name)}</b><div class="m">${[s.address, s.phone, s.email, s.taxId].filter(Boolean).map(lines).join("<br>")}</div></div><div class="r"><h1>${esc(title)}</h1><div class="m">${v.issueDate ? esc(tr("Date: {date}", { date: date(v.issueDate) })) : ""}${credit ? `<br>${esc(tr("Cancels invoice {number}", { number: v.creditOfNumber }))}` : v.dueDate ? `<br><b>${esc(tr("To pay by {date}", { date: date(v.dueDate) }))}</b>` : ""}</div></div></div>
+<div class="g"><div><div class="m">${esc(tr("Invoice to"))}</div><b>${esc(b.name)}</b>${b.address ? `<br>${lines(b.address)}` : ""}${b.taxId ? `<br>${esc(b.taxId)}` : ""}</div><div><div class="m">${esc(tr("Our order"))}</div>${esc(v.orderNumber)}${v.customerPo ? `<div class="m" style="margin-top:6px">${esc(tr("Your order"))}</div>${esc(v.customerPo)}` : ""}</div></div>
+<table><thead><tr><th>#</th><th>${esc(tr("Description"))}</th><th class="r">${esc(tr("Quantity"))}</th><th class="r">${esc(tr("Unit price"))}</th><th class="r">${esc(tr("Total"))}</th></tr></thead><tbody>${v.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${lines(l.description)}</td><td class="r">${esc(num(l.quantity, 4))}</td><td class="r">${price(l.unitPrice)}</td><td class="r">${cash(l.amount)}</td></tr>`).join("")}
+${sum(tr("Total before tax"), v.subtotal)}${sum(tr("Tax {pct} %", { pct: num(v.taxRate, 4) }), v.tax)}${sum(credit ? tr("Total credited") : tr("Total to pay"), v.total, "tot")}${!credit && v.paid > 0 && v.balance >= 0 ? sum(tr("Already paid"), -v.paid) + sum(tr("Still to pay"), v.balance, "tot") : ""}</tbody></table>
+${v.notes ? `<p>${credit ? `<b>${esc(tr("Reason"))}:</b> ` : ""}${lines(v.notes)}</p>` : ""}${!credit && s.paymentInfo ? `<h2>${esc(tr("How to pay"))}</h2><p>${lines(s.paymentInfo)}</p>` : ""}${s.footer ? `<p class="m" style="margin-top:28px;font-size:10px">${lines(s.footer)}</p>` : ""}`);
 }
 
 /** The paper that follows the job: steps in order with room to write counts, and the material to pick. */

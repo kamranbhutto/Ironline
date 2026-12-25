@@ -34,11 +34,6 @@ const PLANNED: Record<string, { title: string; phase: string; points: string[] }
     phase: "Phase 2",
     points: ["Pick, pack and ship against sales orders", "Partial shipments and backorders", "Packing slips and carrier tracking"],
   },
-  invoicing: {
-    title: "Invoicing",
-    phase: "Phase 2",
-    points: ["Invoices from shipments", "Payments and receivables aging", "Sync to accounting software (phase 4)"],
-  },
   reports: {
     title: "Reports",
     phase: "Phase 2",

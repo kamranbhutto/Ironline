@@ -43,7 +43,8 @@ See the bottom of `README.md` for what is built so far.
 
 ## Order of work after the first pilot (Dec 2026)
 
-1. Invoicing from shipments, with tax and payments recorded.
+1. ~~Invoicing from shipments, with tax and payments recorded~~ — done 2026-12-25. Later: part
+   credit notes, deposits, one invoice for several orders.
 2. E-mail: send quotes, purchase orders and invitation links from the app.
 3. Non-conformance reports; failed inspections hold the last step and shipping.
 4. Costs hidden from operators (today every role can see prices).
@@ -80,6 +81,6 @@ Nesting (built Dec 2026, bounding-box layout) — next steps:
   common-line cutting, cut time from cut length and pierces per material and thickness.
 - Remnant shapes other than the end strip (L-shaped left-overs).
 
-Not built yet, so nothing to check: invoicing, hold status on jobs, lots and orders.
+Not built yet, so nothing to check: hold status on jobs, lots and orders.
 Also: opening some read-only screens finishes timed-out steps; that work should move to a
 background job.

@@ -160,6 +160,10 @@ export const customers = pgTable(
     phone: text("phone"),
     website: text("website"),
     paymentTermsDays: integer("payment_terms_days").notNull().default(30),
+    /** VAT or company number, printed on invoices. */
+    taxId: text("tax_id"),
+    /** Tax on this customer's invoices, in percent; empty means the shop's usual rate. */
+    taxRate: pct("tax_rate"),
     billingAddress: jsonb("billing_address").$type<Address>().notNull().default({}),
     shippingAddress: jsonb("shipping_address").$type<Address>().notNull().default({}),
     notes: text("notes"),
@@ -887,6 +891,97 @@ export const purchaseOrderLines = pgTable(
     jobMaterialId: uuid("job_material_id").references(() => jobMaterials.id, { onDelete: "set null" }),
   },
   (t) => [index("po_lines_po").on(t.purchaseOrderId), index("po_lines_item").on(t.orgId, t.itemId)],
+);
+
+// ── Invoicing ───────────────────────────────────────────────────────────────
+
+/** Name, address and tax number as printed; frozen on an invoice when it is issued. */
+export type InvoiceParty = { name: string; address: string; taxId: string; phone?: string; email?: string; paymentInfo?: string; footer?: string };
+
+/**
+ * An invoice for parts shipped on one order, or a credit note that cancels one. A draft can be
+ * changed or deleted and has no number; once issued it is never changed or deleted.
+ */
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: pk(),
+    orgId: orgRef(),
+    kind: text("kind").notNull().default("invoice"),
+    number: text("number"),
+    status: text("status").notNull().default("draft"),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    salesOrderId: uuid("sales_order_id")
+      .notNull()
+      .references(() => salesOrders.id),
+    /** Credit note: the invoice it cancels, and whether its parts are to be invoiced again. */
+    creditOfId: uuid("credit_of_id").references((): AnyPgColumn => invoices.id),
+    rebill: boolean("rebill").notNull().default(false),
+    issueDate: date("issue_date"),
+    dueDate: date("due_date"),
+    termsDays: integer("terms_days").notNull().default(30),
+    taxRate: pct("tax_rate").notNull().default(0),
+    currency: text("currency").notNull(),
+    seller: jsonb("seller").$type<InvoiceParty>(),
+    billTo: jsonb("bill_to").$type<InvoiceParty>(),
+    notes: text("notes"),
+    subtotal: money("subtotal").notNull().default(0),
+    tax: money("tax").notNull().default(0),
+    total: money("total").notNull().default(0),
+    createdAt: created(),
+    updatedAt: updated(),
+    createdBy: userRef("created_by"),
+  },
+  (t) => [
+    uniqueIndex("invoices_org_number").on(t.orgId, t.number),
+    uniqueIndex("invoices_credit_of").on(t.creditOfId),
+    index("invoices_org_status").on(t.orgId, t.status),
+    index("invoices_customer").on(t.orgId, t.customerId),
+    index("invoices_order").on(t.salesOrderId),
+    check("invoices_kind", inList("kind", ["invoice", "credit"])),
+    check("invoices_status", inList("status", ["draft", "issued"])),
+    check("invoices_numbered", sql`status = 'draft' or (number is not null and issue_date is not null)`),
+  ],
+);
+
+export const invoiceLines = pgTable(
+  "invoice_lines",
+  {
+    id: pk(),
+    orgId: orgRef(),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    sequence: integer("sequence").notNull(),
+    /** Empty for an extra line such as transport or a discount. */
+    salesOrderLineId: uuid("sales_order_line_id").references(() => salesOrderLines.id),
+    description: text("description").notNull(),
+    quantity: qty("quantity").notNull(),
+    unitPrice: money("unit_price").notNull(),
+    amount: money("amount").notNull(),
+  },
+  (t) => [index("invoice_lines_invoice").on(t.invoiceId), index("invoice_lines_order_line").on(t.salesOrderLineId)],
+);
+
+/** Money received for an invoice, typed in by hand (negative: money paid back). */
+export const payments = pgTable(
+  "payments",
+  {
+    id: pk(),
+    orgId: orgRef(),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => invoices.id),
+    paidOn: date("paid_on").notNull(),
+    amount: money("amount").notNull(),
+    method: text("method").notNull().default("bank_transfer"),
+    reference: text("reference"),
+    createdAt: created(),
+    createdBy: userRef("created_by"),
+  },
+  (t) => [index("payments_invoice").on(t.invoiceId), index("payments_org_date").on(t.orgId, t.paidOn)],
 );
 
 // ── Reports ─────────────────────────────────────────────────────────────────

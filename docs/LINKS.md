@@ -88,6 +88,8 @@ The same thing in words, in the order a part travels:
 | Shop floor → Quality | inspection results per piece | Characteristics from the part; results kept per job |
 | Job → Sales order | parts made | Job complete only when all steps are done [50]; order ready only when nothing is missing |
 | Sales order → Shipping | parts made − shipped | Never more than made [50] |
+| Sales order → Invoice | parts shipped − invoiced, price, customer PO | Never invoiced twice, drafts included; a credit note can free them again [77, 78] |
+| Customer and shop settings → Invoice | address, tax number, tax rate, payment days, bank details | Copied when issued; later changes do not touch it [78, 79] |
 
 ## Still to link
 

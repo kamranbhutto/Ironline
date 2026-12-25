@@ -34,6 +34,7 @@ import * as packaging from "./services/packaging.ts";
 import * as reportsSvc from "./services/reports.ts";
 import * as subjobs from "./services/subjobs.ts";
 import * as nestsSvc from "./services/nests.ts";
+import * as invoicing from "./services/invoices.ts";
 
 export const COOKIE = "ironline_session";
 
@@ -302,6 +303,23 @@ export function buildApp(db: Db, opts: { logger?: boolean; secureCookies?: boole
   app.post(`${api}/jobs/:id/status`, async (req) =>
     jobsSvc.setJobStatus(db, ctxOf(req), parse(idParam, req.params).id, parse(jobStatusSchema, req.body).status),
   );
+
+  // ── Invoices and payments ──
+  const invoiceId = (req: FastifyRequest) => parse(idParam, req.params).id;
+  app.get(`${api}/invoices`, async (req) => invoicing.listInvoices(db, ctxOf(req), parse(invoicing.invoiceQuery, req.query)));
+  app.get(`${api}/invoices/summary`, async (req) => invoicing.invoiceSummary(db, ctxOf(req)));
+  app.get(`${api}/invoices/to-invoice`, async (req) => invoicing.toInvoice(db, ctxOf(req)));
+  app.post(`${api}/sales-orders/:id/invoices`, async (req, reply) => reply.status(201).send(await invoicing.createInvoice(db, ctxOf(req), invoiceId(req))));
+  app.get(`${api}/invoices/:id`, async (req) => invoicing.getInvoice(db, ctxOf(req), invoiceId(req)));
+  app.put(`${api}/invoices/:id`, async (req) => invoicing.updateInvoice(db, ctxOf(req), invoiceId(req), parse(invoicing.invoiceSchema, req.body)));
+  app.delete(`${api}/invoices/:id`, async (req, reply) => (await invoicing.deleteInvoice(db, ctxOf(req), invoiceId(req)), reply.status(204).send()));
+  app.post(`${api}/invoices/:id/issue`, async (req) => invoicing.issueInvoice(db, ctxOf(req), invoiceId(req)));
+  app.post(`${api}/invoices/:id/credit`, async (req, reply) => reply.status(201).send(await invoicing.creditInvoice(db, ctxOf(req), invoiceId(req), parse(invoicing.creditSchema, req.body))));
+  app.post(`${api}/invoices/:id/payments`, async (req, reply) => reply.status(201).send(await invoicing.addPayment(db, ctxOf(req), invoiceId(req), parse(invoicing.paymentSchema, req.body))));
+  app.delete(`${api}/invoices/:id/payments/:paymentId`, async (req) => {
+    const p = parse(z.object({ id: z.uuid(), paymentId: z.uuid() }), req.params);
+    return invoicing.removePayment(db, ctxOf(req), p.id, p.paymentId);
+  });
 
   // ── Files ──
   const fileQuery = z.object({ entity: z.string(), entityId: z.uuid() });

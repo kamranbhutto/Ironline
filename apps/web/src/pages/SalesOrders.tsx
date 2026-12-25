@@ -2,11 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, qs, type SalesOrderDetail, type SalesOrderSummary } from "../api.ts";
-import { Box, Printer, Truck } from "lucide-react";
+import { Box, Printer, Truck, Wallet } from "lucide-react";
 import { FilesPanel, type FileRow } from "../components/Files.tsx";
 import { useThumb } from "../thumbs.ts";
 import { Badge, Button, Card, cx, DetailTitle, ErrorNote, InsetField, ListBar, Loading, MetricCard, Modal, MoreMenu, PageHeader, PillTabs, R, recordCard, SearchBox, StageTimeline, Status, TabPanel, Table, Td, ViewTabs } from "../components/ui.tsx";
-import { date, isPast, label, money, num } from "../format.ts";
+import { date, isPast, label, money, moneyIn, num } from "../format.ts";
+import { mayInvoice, useMakeInvoice } from "./Invoices.tsx";
 import { locale, tr, trn, trJsx } from "../i18n/index.ts";
 
 /** Sales orders; the Shipping menu opens the same list on the orders ready to ship. */
@@ -45,7 +46,7 @@ export function SalesOrdersPage({ shipping = false }: { shipping?: boolean }) {
   );
 }
 
-export function SalesOrderPage() {
+export function SalesOrderPage({ role }: { role: string }) {
   const { id = "" } = useParams();
   const qc = useQueryClient();
   const [tab, setTab] = useState<"lines" | "files" | "log">("lines");
@@ -57,6 +58,7 @@ export function SalesOrderPage() {
     mutationFn: (status: "closed" | "cancelled") => api<SalesOrderDetail>(`/sales-orders/${id}/status`, "POST", { status }),
     onSuccess: (o) => (qc.setQueryData(["sales-order", id], o), qc.invalidateQueries({ queryKey: ["sales-orders"] }), qc.invalidateQueries({ queryKey: ["jobs"] })),
   });
+  const invoice = useMakeInvoice();
   const makeJob = useMutation({
     mutationFn: (lineId: string) => api(`/sales-order-lines/${lineId}/jobs`, "POST"),
     onSuccess: () => (qc.invalidateQueries({ queryKey: ["sales-order", id] }), qc.invalidateQueries({ queryKey: ["jobs"] })),
@@ -74,6 +76,7 @@ export function SalesOrderPage() {
   const shipped = d.lines.reduce((a, l) => a + l.quantityShipped, 0);
   const made = d.lines.reduce((a, l) => a + l.made, 0);
   const readyToShip = d.lines.reduce((a, l) => a + l.readyToShip, 0);
+  const canInvoice = mayInvoice(role) && d.status !== "cancelled" && d.lines.some((l) => l.toInvoice > 0);
   const noJob = d.lines.filter((l) => !l.jobs.length).length;
   const daysLeft = d.dueDate ? Math.round((new Date(`${d.dueDate}T00:00:00`).getTime() - new Date(new Date().toDateString()).getTime()) / 86_400_000) : null;
   const dates: Record<string, string | undefined> = { confirmed: date(d.orderDate) };
@@ -94,7 +97,8 @@ export function SalesOrderPage() {
                 <Truck className="h-4 w-4" /> {tr("Ship")}
               </Button>
             )}
-            {d.status === "shipped" && <Button variant="primary" onClick={() => setStatus.mutate("closed")} disabled={setStatus.isPending}>{tr("Close order")}</Button>}
+            {d.status === "shipped" && <Button variant={canInvoice ? "secondary" : "primary"} onClick={() => setStatus.mutate("closed")} disabled={setStatus.isPending}>{tr("Close order")}</Button>}
+            {canInvoice && <Button variant={open && readyToShip > 0 ? "secondary" : "primary"} onClick={() => invoice.mutate(id)} disabled={invoice.isPending}><Wallet className="h-4 w-4" /> {tr("Make invoice")}</Button>}
             {shipments.length > 0 && <Button onClick={() => printSlip(d, shipments[0]!)}><Printer className="h-4 w-4" /> {tr("Packing slip")}</Button>}
             {open && shipped === 0 && <MoreMenu items={[{ label: tr("Cancel order"), danger: true, onClick: () => setConfirmCancel(true) }]} />}
           </>
@@ -107,7 +111,7 @@ export function SalesOrderPage() {
           </>
         }
       />
-      <ErrorNote error={makeJob.error ?? setStatus.error} />
+      <ErrorNote error={makeJob.error ?? setStatus.error ?? invoice.error} />
       {open && readyToShip <= 0 && ordered > shipped && (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-panel-2 px-4 py-3 text-sm ring-1 ring-line">
           <Truck className="h-4 w-4 text-muted" />
@@ -175,6 +179,19 @@ export function SalesOrderPage() {
             <InsetField label={tr("Customer")}>
               <Link to={`/customers/${d.customerId}`} className="text-[15px] text-accent hover:underline">{d.customerName}</Link>
             </InsetField>
+            {d.invoices.length > 0 && (
+              <InsetField label={tr("Invoices")}>
+                <ul className="space-y-1.5">
+                  {d.invoices.map((v) => (
+                    <li key={v.id} className="flex flex-wrap items-center gap-2 text-[15px]">
+                      <Link to={`/invoices/${v.id}`} className="num text-accent hover:underline">{v.number ?? tr("Draft")}</Link>
+                      <Status value={v.state} />
+                      <span className="num ml-auto text-sm">{moneyIn(v.currency, v.state === "credit_note" ? -v.total : v.total)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </InsetField>
+            )}
             {d.notes && (
               <InsetField label={tr("Notes")}><div className="whitespace-pre-wrap text-sm leading-relaxed">{d.notes}</div></InsetField>
             )}
@@ -253,6 +270,9 @@ function logText(e: SalesOrderDetail["log"][number]) {
     const base = d.calculated ? tr("Due date set ({how}). Shop could ship on {date}.", { how, date: date(String(d.calculated)) }) : tr("Due date set ({how}). The delivery date could not be calculated.", { how });
     return toBuy.length ? `${base} ${tr("To buy: {list}", { list: toBuy.map((x) => `${num(x.quantity, 4)} ${x.part}${x.arrival ? ` (${date(x.arrival)})` : ""}`).join(", ") })}` : base;
   }
+  if (e.action === "invoiced") return tr("Invoice {number} issued for {amount} with tax", { number: String(d.number), amount: money(Number(d.total)) });
+  if (e.action === "credited") return tr("Invoice {invoice} cancelled by credit note {number}", { invoice: String(d.invoice), number: String(d.number) });
+  if (e.action === "invoice_draft_deleted") return tr("Draft invoice deleted");
   if (e.action === "file_added") return tr("Added file {file}", { file: String(d.file) });
   if (e.action === "file_removed") return tr("Removed file {file}", { file: String(d.file) });
   return label(e.action);
@@ -316,7 +336,7 @@ function OrderLine({ l, open, onMakeJob, busy }: { l: SalesOrderDetail["lines"][
             {open && <Button onClick={onMakeJob} disabled={busy}>{tr("Create job")}</Button>}
           </>
         )}
-        <span className="num ml-auto text-xs text-muted">{tr("{n} shipped", { n: num(l.quantityShipped, 4) })}</span>
+        <span className="num ml-auto text-xs text-muted">{tr("{n} shipped", { n: num(l.quantityShipped, 4) })}{l.invoiced > 0 && ` · ${tr("{n} invoiced", { n: num(l.invoiced, 4) })}`}</span>
       </div>
       {open && l.jobs.length > 0 && l.missing > 0 && (
         <div className="flex flex-wrap items-center gap-3 border-t border-line bg-warn-soft px-3 py-2.5 text-sm">

@@ -10,6 +10,9 @@ export const money = (n: number | null | undefined, digits = 2) =>
     ? "—"
     : new Intl.NumberFormat(locale(), { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
 
+/** An amount in a given currency: an issued invoice keeps the one it was made in. */
+export const moneyIn = (cur: string, n: number, digits = 2) => new Intl.NumberFormat(locale(), { style: "currency", currency: cur, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+
 export const num = (n: number | null | undefined, digits = 2) =>
   n == null ? "—" : new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }).format(n);
 

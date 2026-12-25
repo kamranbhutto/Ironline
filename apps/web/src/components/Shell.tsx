@@ -41,7 +41,7 @@ import { tr, trc } from "../i18n/index.ts";
 import { LangSwitch } from "./LangSwitch.tsx";
 import { cx } from "./ui.tsx";
 
-type NavItem = { to: string; label: string; icon: LucideIcon; soon?: boolean };
+type NavItem = { to: string; label: string; icon: LucideIcon; soon?: boolean; hideFrom?: string };
 type NavGroup = { key: string; label: string; icon: LucideIcon; items: NavItem[] };
 const HOME: NavItem = { to: "/", label: "Home", icon: LayoutDashboard };
 const GROUPS: NavGroup[] = [
@@ -84,7 +84,7 @@ const GROUPS: NavGroup[] = [
     label: "Finance",
     icon: Wallet,
     items: [
-      { to: "/soon/invoicing", label: "Invoicing", icon: Wallet, soon: true },
+      { to: "/invoices", label: "Invoicing", icon: Wallet, hideFrom: "operator" },
       { to: "/reports", label: "Reports", icon: PieChart },
     ],
   },
@@ -149,8 +149,8 @@ function useTheme() {
 }
 
 type Hit = { kind: string; id: string; title: string; sub: string | null };
-const HIT_PATH: Record<string, string> = { customer: "customers", item: "items", quote: "quotes", sales_order: "sales-orders", job: "jobs" };
-const HIT_LABEL: Record<string, string> = { customer: "Customer", item: "Part", quote: "Quote", sales_order: "Order", job: "Job" };
+const HIT_PATH: Record<string, string> = { customer: "customers", item: "items", quote: "quotes", sales_order: "sales-orders", job: "jobs", invoice: "invoices" };
+const HIT_LABEL: Record<string, string> = { customer: "Customer", item: "Part", quote: "Quote", sales_order: "Order", job: "Job", invoice: "Invoice" };
 
 function GlobalSearch() {
   const [q, setQ] = useState("");
@@ -326,7 +326,8 @@ function Sidebar({ me, collapsed, onToggle, onNavigate, mobile }: { me: Me; coll
         <NavRow item={HOME} active={current === "/"} collapsed={collapsed} onNavigate={go} />
         <div className="my-2 h-px bg-line" />
         <ul className="space-y-0.5">
-          {GROUPS.map((g) => {
+          {GROUPS.map((group) => {
+            const g = { ...group, items: group.items.filter((i) => i.hideFrom !== me.role) };
             const allSoon = g.items.every((i) => i.soon);
             const isActive = g.key === activeGroup;
             // A group with one built page is just a link.

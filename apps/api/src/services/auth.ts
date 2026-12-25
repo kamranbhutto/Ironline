@@ -74,6 +74,6 @@ export async function me(db: Db, ctx: Ctx) {
     .innerJoin(organizations, eq(organizations.id, ctx.orgId))
     .where(eq(users.id, ctx.userId));
   const { settings, ...org } = row!.org;
-  const details = (settings.details ?? {}) as { address?: string; phone?: string; email?: string; taxId?: string };
-  return { user: row!.user, org: { ...org, address: details.address ?? "", phone: details.phone ?? "", email: details.email ?? "", taxId: details.taxId ?? "" }, role: ctx.role };
+  const details = (settings.details ?? {}) as { address?: string; phone?: string; email?: string; taxId?: string; taxRate?: number; paymentInfo?: string; invoiceFooter?: string };
+  return { user: row!.user, org: { ...org, address: details.address ?? "", phone: details.phone ?? "", email: details.email ?? "", taxId: details.taxId ?? "", taxRate: details.taxRate ?? 0, paymentInfo: details.paymentInfo ?? "", invoiceFooter: details.invoiceFooter ?? "" }, role: ctx.role };
 }

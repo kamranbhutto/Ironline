@@ -29,7 +29,7 @@ const roleHelp = (r: string) =>
     operator: tr("Shop floor: timers, counts, material, inspection"),
     quality: tr("Inspection and files; can look at the rest"),
     purchasing: tr("Vendors, purchase orders, receiving and stock"),
-    accounting: tr("Can look at everything, change nothing yet"),
+    accounting: tr("Invoices, credit notes and payments; can look at the rest"),
     viewer: tr("Can look at everything, change nothing"),
   })[r] ?? "";
 
@@ -52,8 +52,8 @@ export function SettingsPage({ me }: { me: Me }) {
 function ShopForm({ me }: { me: Me }) {
   const qc = useQueryClient();
   const o = me.org;
-  const [f, setF] = useState({ name: o.name, currency: o.currency, address: o.address, phone: o.phone, email: o.email, taxId: o.taxId });
-  const save = useMutation({ mutationFn: () => api<Me>("/org", "PUT", f), onSuccess: (m) => (qc.setQueryData(["me"], m), qc.invalidateQueries()) });
+  const [f, setF] = useState({ name: o.name, currency: o.currency, address: o.address, phone: o.phone, email: o.email, taxId: o.taxId, taxRate: String(o.taxRate), paymentInfo: o.paymentInfo, invoiceFooter: o.invoiceFooter });
+  const save = useMutation({ mutationFn: () => api<Me>("/org", "PUT", { ...f, taxRate: Number(f.taxRate || 0) }), onSuccess: (m) => (qc.setQueryData(["me"], m), qc.invalidateQueries()) });
   const e = fieldsOf(save.error);
   const set = (k: keyof typeof f) => (ev: { target: { value: string } }) => (save.reset(), setF({ ...f, [k]: ev.target.value }));
   return (
@@ -65,12 +65,16 @@ function ShopForm({ me }: { me: Me }) {
             <Select value={f.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</Select>
           </Field>
         </div>
-        <Field label={tr("Address, as printed on quotes")}><Textarea rows={3} value={f.address} onChange={set("address")} /></Field>
+        <Field label={tr("Address, as printed on quotes and invoices")}><Textarea rows={3} value={f.address} onChange={set("address")} /></Field>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label={tr("Phone")}><Input value={f.phone} onChange={set("phone")} /></Field>
           <Field label={tr("E-mail")} error={e.email}><Input type="email" value={f.email} onChange={set("email")} /></Field>
           <Field label={tr("Tax or company number")}><Input value={f.taxId} onChange={set("taxId")} /></Field>
         </div>
+        <h3 className="border-t border-line pt-4 font-semibold">{tr("On invoices")}</h3>
+        <Field label={tr("Usual tax %")} error={e.taxRate} hint={tr("For new invoices. You can set another rate per customer, or on one invoice.")}><Input type="number" min={0} max={100} step="any" className="max-w-40" value={f.taxRate} onChange={set("taxRate")} /></Field>
+        <Field label={tr("Bank details, how to pay you")}><Textarea rows={3} value={f.paymentInfo} onChange={set("paymentInfo")} /></Field>
+        <Field label={tr("Small print at the foot")} hint={tr("For example late payment terms, or what your country's law asks you to print.")}><Textarea rows={3} value={f.invoiceFooter} onChange={set("invoiceFooter")} /></Field>
         {!Object.keys(e).length && <ErrorNote error={save.error} />}
         <div className="flex items-center gap-3">
           <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? tr("Saving…") : tr("Save changes")}</Button>

@@ -34,7 +34,7 @@ jobs 1─* job_materials *─1 items
 job_operations 1─* labor_entries *─1 users
 items 1─* inventory_transactions *─1 locations, lots
 sales_order_lines 1─* shipment_lines *─1 shipments
-shipments 1─* invoice_lines *─1 invoices
+sales_order_lines 1─* invoice_lines *─1 invoices 1─* payments
 ```
 
 ## Phase 1 tables
@@ -85,7 +85,7 @@ shipments 1─* invoice_lines *─1 invoices
 | `ncrs` | org_id, number, source (receipt/job/customer), item_id, lot_id, quantity, defect, disposition, status |
 | `capas`, `gauges`, `gauge_calibrations` | corrective actions and calibration records |
 | `shipments`, `shipment_lines`, `packages` | carrier, tracking, ship date, lots shipped |
-| `invoices`, `invoice_lines`, `payments`, `credit_notes`, `tax_rates` | AR |
+| `invoices`, `invoice_lines`, `payments` | built: a credit note is an invoice of kind `credit` that points at the one it cancels; lines point at sales order lines (what is left to invoice = shipped − invoiced) |
 | `forecasts` | org_id, item_id, period, quantity (demand planning) |
 | `attachments` | org_id, entity, entity_id, file key, name, mime, size |
 | `custom_field_defs` + `custom jsonb` columns on main records | shop-specific fields |

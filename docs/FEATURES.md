@@ -170,7 +170,7 @@ plus our own additions), with status. ✅ built · 🔨 in progress · P2/P3/P4 
 |---|---|
 | Shipping queue; packing slips; partial shipments and backorders ★ | ✅ |
 | Carrier labels and tracking (ShipStation/Shippo) | P4 |
-| Invoices from shipments; AR and collections | P2 |
+| Invoices from shipments, credit notes, payments, who owes what by age | ✅ |
 | WIP, COGS, inventory valuation, month-end exports | P2 |
 | Accounting sync (QuickBooks, Xero, NetSuite, Sage…) | P4 |
 | Light built-in accounting for small shops ★ | P4 |
@@ -616,3 +616,15 @@ container, and truck loading of mixed pallets.
 | First steps on the home page of a new shop | ✅ |
 | Good parts asked when a step is closed; counts capped by the step before; steps close in order | ✅ |
 | Nesting inside the parts' real shape, lead-ins, cutting order, machine code (NC) | P3 / the machine's own software |
+
+## Invoicing (2026-12-25)
+
+| Feature | Status |
+|---|---|
+| List of shipped orders not invoiced yet; draft invoice in one click from the order or the list | ✅ |
+| Draft: change quantity, price, tax and payment days; add transport or a discount | ✅ |
+| Issue: number without gaps, details frozen, print or save as PDF | ✅ |
+| Credit note for a whole invoice; its parts can be invoiced again | ✅ |
+| Payments in parts, money paid back, overdue, who owes what by age | ✅ |
+| Invoices and credit notes as a report, with CSV for the accountant | ✅ |
+| E-mail the invoice; reminders; part credit notes; deposits; accounting link | later |

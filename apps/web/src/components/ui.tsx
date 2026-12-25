@@ -132,6 +132,11 @@ const TONE: Record<string, string> = {
   lost: "bg-bad-soft text-bad",
   cancelled: "bg-bad-soft text-bad",
   late: "bg-bad-soft text-bad",
+  unpaid: "bg-info-soft text-info",
+  part_paid: "bg-warn-soft text-warn",
+  overdue: "bg-bad-soft text-bad",
+  refund_due: "bg-bad-soft text-bad",
+  paid: "bg-ok-soft text-ok",
 };
 
 export function Status({ value, text }: { value: string; text?: string }) {

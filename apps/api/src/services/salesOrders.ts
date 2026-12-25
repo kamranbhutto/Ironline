@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Db, Tx } from "../db/client.ts";
 import { customers, events, items, jobMaterials, jobs, quotes, salesOrderLines, salesOrders, users } from "../db/schema.ts";
 import { materialAvailability } from "./inventory.ts";
+import { billableLines, orderInvoices } from "./invoices.ts";
 import { badRequest, conflict, EDITORS, notFound, requireRole, today, type Ctx } from "../ctx.ts";
 import { like, logEvent } from "./common.ts";
 
@@ -69,6 +70,7 @@ export async function getSalesOrder(db: Db, ctx: Ctx, id: string) {
       if (!a.byPiece && (left.get(a.id) ?? 0) > a.free + 1e-7) short.set(a.jobId, (short.get(a.jobId) ?? 0) + 1);
     }
   }
+  const billable = new Map((await billableLines(db, id)).map((b) => [b.id, b]));
   // The order's own history plus what happened on its jobs, newest first.
   const jobIds = jobRows.map((j) => j.id);
   const log = await db
@@ -88,11 +90,12 @@ export async function getSalesOrder(db: Db, ctx: Ctx, id: string) {
     log: log.map((e) => ({ ...e, jobNumber: e.entity === "job" ? jobRows.find((j) => j.id === e.entityId)?.number ?? null : null })),
     customerName: row.customerName,
     quoteNumber: row.quoteNumber,
+    invoices: await orderInvoices(db, ctx, id),
     lines: lines.map((l) => {
       const mine = jobRows.filter((j) => j.salesOrderLineId === l.id).map((j) => ({ ...j, materialShort: short.get(j.id) ?? 0 }));
       // Made = good parts from finished jobs; only those can ship.
       const made = Math.min(l.quantity, mine.filter((j) => j.status === "complete" || j.status === "closed").reduce((a, j) => a + j.quantityCompleted, 0));
-      return { ...l, jobs: mine, made, readyToShip: Math.max(0, Math.round((made - l.quantityShipped) * 10000) / 10000), missing: missingForLine(l.quantity, mine) };
+      return { ...l, invoiced: billable.get(l.id)?.invoiced ?? 0, toInvoice: billable.get(l.id)?.left ?? 0, jobs: mine, made, readyToShip: Math.max(0, Math.round((made - l.quantityShipped) * 10000) / 10000), missing: missingForLine(l.quantity, mine) };
     }),
   };
 }

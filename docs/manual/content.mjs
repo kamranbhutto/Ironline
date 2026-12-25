@@ -293,6 +293,20 @@ export const MANUAL = {
         ],
       },
       {
+        title: "Invoices and payments",
+        shot: "30-invoice",
+        text: ["Invoice what you shipped, follow who still owes you, and record payments. Owners, admins and people with the accounting role can do this. The app only records payments; it moves no money."],
+        steps: [
+          "First, once: Setup → Shop and people. Fill in your address, usual tax rate, bank details and small print. On each customer, press “Edit” and fill in the address.",
+          "Open a shipped order and press “Make invoice”, or go to Finance → Invoicing → “To invoice”. The draft holds everything shipped and not invoiced yet.",
+          "Check quantities, prices, tax and payment days. Add transport or a discount (a minus amount) if needed.",
+          "Press “Issue invoice”. It gets its number and date and can no longer be changed. Then press “Print or save as PDF” and send it.",
+          "When money arrives, open the invoice and press “Record payment”. Part payments are fine. “Who owes what” shows late amounts by age.",
+          "A mistake on an issued invoice? “More” → “Cancel with a credit note”, then make a new invoice.",
+          "For your accountant: Finance → Reports → New report → “Invoices and credit notes”, then export the table as CSV.",
+        ],
+      },
+      {
         title: "Reports",
         shot: "28-reports",
         text: ["Reports turn your data into tables and charts: job cost estimate vs actual, monthly sales, scrap by reason, work center load and more."],
@@ -591,6 +605,20 @@ export const MANUAL = {
           "Imprimez le bon de livraison.",
           "Quand tout est expédié, la commande indique « Expédiée ». Appuyez sur « Clôturer » quand elle est terminée.",
           "« Plus » → « Annuler la commande » n'est possible que si rien n'a été expédié et qu'aucun OF n'est en cours.",
+        ],
+      },
+      {
+        title: "Factures et paiements",
+        shot: "30-invoice",
+        text: ["Facturez ce que vous avez expédié, suivez ce qui vous est dû et enregistrez les paiements. Les propriétaires, les administrateurs et le rôle comptabilité peuvent le faire. L'application enregistre seulement les paiements ; elle ne déplace pas d'argent."],
+        steps: [
+          "Une seule fois : Paramétrage → Atelier et équipe. Saisissez votre adresse, la TVA habituelle, vos coordonnées bancaires et les mentions en bas de page. Sur chaque client, appuyez sur « Modifier » et saisissez l'adresse.",
+          "Ouvrez une commande expédiée et appuyez sur « Créer la facture », ou allez dans Finance → Facturation → « À facturer ». Le brouillon contient tout ce qui est expédié et pas encore facturé.",
+          "Vérifiez les quantités, les prix, la TVA et le délai de paiement. Ajoutez un transport ou une remise (montant négatif) si besoin.",
+          "Appuyez sur « Émettre la facture ». Elle reçoit son numéro et sa date et ne peut plus être modifiée. Appuyez ensuite sur « Imprimer ou enregistrer en PDF » et envoyez-la.",
+          "À la réception de l'argent, ouvrez la facture et appuyez sur « Enregistrer un paiement ». Un paiement partiel est possible. « Qui doit combien » montre les retards par ancienneté.",
+          "Une erreur sur une facture émise ? « Plus » → « Annuler par un avoir », puis créez une nouvelle facture.",
+          "Pour votre comptable : Finance → Rapports → Nouveau rapport → « Factures et avoirs », puis exportez le tableau en CSV.",
         ],
       },
       {

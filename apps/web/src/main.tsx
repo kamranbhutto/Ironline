@@ -17,6 +17,7 @@ import { JobDetailPage, JobsPage } from "./pages/Jobs.tsx";
 import { QuoteEditorPage, QuotesPage } from "./pages/Quotes.tsx";
 import { SalesOrderPage, SalesOrdersPage } from "./pages/SalesOrders.tsx";
 import { ComingSoonPage, NotFoundPage } from "./pages/Soon.tsx";
+import { InvoicePage, InvoicesPage } from "./pages/Invoices.tsx";
 import { InventoryPage, ItemStockPage, StockTakePage } from "./pages/Inventory.tsx";
 import { PurchaseOrderPage, PurchasingPage, VendorPage } from "./pages/Purchasing.tsx";
 import { NestingPage, NestPage, NewNestPage } from "./pages/Nesting.tsx";
@@ -50,13 +51,15 @@ function App() {
       <Routes>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/customers" element={<CustomersPage />} />
-        <Route path="/customers/:id" element={<CustomerDetailPage />} />
+        <Route path="/customers/:id" element={<CustomerDetailPage role={me.data.role} />} />
         <Route path="/quotes" element={<QuotesPage />} />
         <Route path="/quotes/new" element={<QuoteEditorPage />} />
         <Route path="/quotes/:id" element={<QuoteEditorPage />} />
         <Route path="/sales-orders" element={<SalesOrdersPage />} />
         <Route path="/shipping" element={<SalesOrdersPage shipping key="shipping" />} />
-        <Route path="/sales-orders/:id" element={<SalesOrderPage />} />
+        <Route path="/sales-orders/:id" element={<SalesOrderPage role={me.data.role} />} />
+        <Route path="/invoices" element={<InvoicesPage me={me.data} />} />
+        <Route path="/invoices/:id" element={<InvoicePage me={me.data} />} />
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/jobs/:id" element={<JobDetailPage />} />
         <Route path="/floor" element={<FloorPage />} />

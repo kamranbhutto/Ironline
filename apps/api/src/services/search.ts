@@ -2,15 +2,16 @@ import { sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import type { Ctx } from "../ctx.ts";
 import { like } from "./common.ts";
+import { seesInvoices } from "./invoices.ts";
 
 export type SearchHit = {
-  kind: "customer" | "item" | "quote" | "sales_order" | "job";
+  kind: "customer" | "item" | "quote" | "sales_order" | "job" | "invoice";
   id: string;
   title: string;
   sub: string | null;
 };
 
-/** One search box across customers, parts, quotes, orders and jobs (top 5 of each). */
+/** One search box across customers, parts, quotes, orders, jobs and invoices (top 5 of each). */
 export async function search(db: Db, ctx: Ctx, q: string): Promise<SearchHit[]> {
   const term = q.trim();
   if (term.length < 2) return [];
@@ -29,6 +30,9 @@ export async function search(db: Db, ctx: Ctx, q: string): Promise<SearchHit[]> 
       where s.org_id = ${ctx.orgId} and (s.number ilike ${p} or c.name ilike ${p} or s.customer_po ilike ${p}) order by s.created_at desc limit 5)
     union all
     (select 'job', id, number, description from jobs
-      where org_id = ${ctx.orgId} and (number ilike ${p} or description ilike ${p}) order by created_at desc limit 5)`);
+      where org_id = ${ctx.orgId} and (number ilike ${p} or description ilike ${p}) order by created_at desc limit 5)
+    ${seesInvoices(ctx) ? sql`union all
+    (select 'invoice', v.id, v.number, c.name from invoices v join customers c on c.id = v.customer_id
+      where v.org_id = ${ctx.orgId} and v.number is not null and (v.number ilike ${p} or c.name ilike ${p}) order by v.created_at desc limit 5)` : sql``}`);
   return res.rows;
 }

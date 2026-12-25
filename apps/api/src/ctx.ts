@@ -37,6 +37,8 @@ export const badRequest = (message: string, params?: MessageParams, fields?: Rec
 /** Roles allowed to change commercial data (quotes, orders, master data). */
 export const EDITORS: Role[] = ["owner", "admin", "estimator", "planner"];
 export const ADMINS: Role[] = ["owner", "admin"];
+/** Roles that make invoices and record payments. */
+export const FINANCE: Role[] = ["owner", "admin", "accounting"];
 
 export function requireRole(ctx: Ctx, roles: Role[]) {
   if (!roles.includes(ctx.role)) {

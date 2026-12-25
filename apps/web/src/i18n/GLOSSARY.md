@@ -34,6 +34,9 @@ change it here first, then in the dictionaries.
 | ship / shipping / shipped | expédier / expédition / expédié |
 | packing slip | bon de livraison |
 | invoice | facture |
+| credit note | avoir |
+| draft / issue (invoice) | brouillon / émettre |
+| tax | TVA |
 
 ## Production
 

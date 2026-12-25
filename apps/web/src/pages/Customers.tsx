@@ -2,14 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
-import { api, ApiError, qs, type Contact, type Customer, type QuoteSummary, type SalesOrderSummary } from "../api.ts";
+import { api, ApiError, qs, type Contact, type Customer, type InvoiceRow, type QuoteSummary, type SalesOrderSummary } from "../api.ts";
 import { Button, ButtonLink, Card, cx, DetailTitle, ErrorNote, Field, InsetField, Input, Loading, MetricCard, Modal, PageHeader, PillTabs, recordCard, SearchBox, Select, Status, TabPanel, Table, Td, Textarea, R, ListBar, ViewTabs } from "../components/ui.tsx";
 import { FilesPanel } from "../components/Files.tsx";
-import { date, money } from "../format.ts";
+import { date, money, moneyIn } from "../format.ts";
 import { tr, trn } from "../i18n/index.ts";
 
-type CustomerForm = { name: string; code: string; status: string; email: string; phone: string; website: string; paymentTermsDays: string; notes: string };
-const blank: CustomerForm = { name: "", code: "", status: "active", email: "", phone: "", website: "", paymentTermsDays: "30", notes: "" };
+type CustomerForm = { name: string; code: string; status: string; email: string; phone: string; website: string; paymentTermsDays: string; notes: string; taxId: string; taxRate: string; line1: string; line2: string; postalCode: string; city: string; region: string; country: string };
+const blank: CustomerForm = { name: "", code: "", status: "active", email: "", phone: "", website: "", paymentTermsDays: "30", notes: "", taxId: "", taxRate: "", line1: "", line2: "", postalCode: "", city: "", region: "", country: "" };
 
 function CustomerFields({ form, setForm, fields }: { form: CustomerForm; setForm: (f: CustomerForm) => void; fields: Record<string, string> }) {
   const set = (k: keyof CustomerForm) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
@@ -42,6 +42,15 @@ function CustomerFields({ form, setForm, fields }: { form: CustomerForm; setForm
       <Field label={tr("Payment terms (days)")} error={fields.paymentTermsDays}>
         <Input type="number" min={0} value={form.paymentTermsDays} onChange={set("paymentTermsDays")} />
       </Field>
+      <div className="border-t border-line pt-3 text-sm font-semibold sm:col-span-2">{tr("For invoices")}</div>
+      <Field label={tr("Address")}><Input value={form.line1} onChange={set("line1")} maxLength={200} /></Field>
+      <Field label={tr("Address, second line")}><Input value={form.line2} onChange={set("line2")} maxLength={200} /></Field>
+      <Field label={tr("Postal code")}><Input value={form.postalCode} onChange={set("postalCode")} maxLength={30} /></Field>
+      <Field label={tr("City")}><Input value={form.city} onChange={set("city")} maxLength={100} /></Field>
+      <Field label={tr("State or region")}><Input value={form.region} onChange={set("region")} maxLength={100} /></Field>
+      <Field label={tr("Country")}><Input value={form.country} onChange={set("country")} maxLength={60} /></Field>
+      <Field label={tr("Tax or company number")}><Input value={form.taxId} onChange={set("taxId")} maxLength={100} /></Field>
+      <Field label={tr("Tax % for this customer")} hint={tr("Empty: your shop's usual rate. Enter 0 for no tax.")} error={fields.taxRate}><Input type="number" min={0} max={100} step="any" value={form.taxRate} onChange={set("taxRate")} /></Field>
       <div className="sm:col-span-2">
         <Field label={tr("Notes")}>
           <Textarea value={form.notes} onChange={set("notes")} />
@@ -51,7 +60,11 @@ function CustomerFields({ form, setForm, fields }: { form: CustomerForm; setForm
   );
 }
 
-const toBody = (f: CustomerForm) => ({ ...f, code: f.code || undefined, paymentTermsDays: Number(f.paymentTermsDays || 0) });
+const toBody = ({ line1, line2, postalCode, city, region, country, ...f }: CustomerForm) => ({
+  ...f, code: f.code || undefined, paymentTermsDays: Number(f.paymentTermsDays || 0),
+  taxId: f.taxId || null, taxRate: f.taxRate === "" ? null : Number(f.taxRate),
+  billingAddress: { line1, line2, postalCode, city, region, country },
+});
 
 export function CustomersPage() {
   const [q, setQ] = useState("");
@@ -124,15 +137,16 @@ export function CustomersPage() {
 
 type CustomerDetail = Customer & { contacts: Contact[]; quotes: QuoteSummary[]; salesOrders: SalesOrderSummary[] };
 
-export function CustomerDetailPage() {
+export function CustomerDetailPage({ role }: { role: string }) {
   const { id = "" } = useParams();
   const qc = useQueryClient();
   const c = useQuery({ queryKey: ["customer", id], queryFn: () => api<CustomerDetail>(`/customers/${id}`) });
+  const invoices = useQuery({ queryKey: ["invoices", "customer", id], queryFn: () => api<InvoiceRow[]>(`/invoices${qs({ customerId: id })}`), enabled: role !== "operator" });
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(blank);
   const [contact, setContact] = useState({ name: "", title: "", email: "", phone: "" });
   const [addingContact, setAddingContact] = useState(false);
-  const [tab, setTab] = useState<"quotes" | "orders" | "files">("quotes");
+  const [tab, setTab] = useState<"quotes" | "orders" | "invoices" | "files">("quotes");
   const [fileCount, setFileCount] = useState<number | undefined>();
   const nav = useNavigate();
   const refresh = () => qc.invalidateQueries({ queryKey: ["customer", id] });
@@ -160,6 +174,9 @@ export function CustomerDetailPage() {
       website: d.website ?? "",
       paymentTermsDays: String(d.paymentTermsDays ?? 30),
       notes: d.notes ?? "",
+      taxId: d.taxId ?? "",
+      taxRate: d.taxRate == null ? "" : String(d.taxRate),
+      ...Object.fromEntries((["line1", "line2", "postalCode", "city", "region", "country"] as const).map((k) => [k, d.billingAddress?.[k] ?? ""])) as Pick<CustomerForm, "line1" | "line2" | "postalCode" | "city" | "region" | "country">,
     });
     save.reset();
     setEditing(true);
@@ -255,6 +272,7 @@ export function CustomerDetailPage() {
               tabs={[
                 { key: "quotes" as const, label: tr("Quotes"), count: d.quotes.length },
                 { key: "orders" as const, label: tr("Orders"), count: d.salesOrders.length },
+                ...(role !== "operator" ? [{ key: "invoices" as const, label: tr("Invoices"), count: invoices.data?.length }] : []),
                 { key: "files" as const, label: tr("Attachments"), count: fileCount },
               ]}
               value={tab}
@@ -282,6 +300,20 @@ export function CustomerDetailPage() {
                   <Td>{date(o.orderDate)}</Td>
                   <Td right>{money(o.totalPrice)}</Td>
                   <Td><Status value={o.status} /></Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+          {tab === "invoices" && (
+            <Table head={[tr("Number"), tr("Date"), tr("Due"), R(tr("Total")), R(tr("Still to pay")), tr("Status")]} empty={tr("No invoices here.")}>
+              {(invoices.data ?? []).map((v) => (
+                <tr key={v.id} className="cursor-pointer hover:bg-panel-2" onClick={() => nav(`/invoices/${v.id}`)}>
+                  <Td className="num font-medium">{v.number ?? tr("Draft")}</Td>
+                  <Td>{date(v.issueDate)}</Td>
+                  <Td>{v.kind === "credit" ? "—" : date(v.dueDate)}</Td>
+                  <Td right>{moneyIn(v.currency, v.kind === "credit" ? -v.total : v.total)}</Td>
+                  <Td right>{v.balance ? moneyIn(v.currency, v.balance) : "—"}</Td>
+                  <Td><Status value={v.state} /></Td>
                 </tr>
               ))}
             </Table>
