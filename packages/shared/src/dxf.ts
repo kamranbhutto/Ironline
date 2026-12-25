@@ -106,6 +106,10 @@ type Prim = Poly | Circle;
 const TAU = Math.PI * 2;
 const MAX_PIECES = 50_000;
 const MAX_VISITS = 500_000;
+/** Most points worked out for one file, counted before the work is done. */
+const MAX_POINTS = 400_000;
+/** Largest DXF worth reading, in bytes; a flat pattern is far smaller. */
+export const MAX_DXF_BYTES = 20_000_000;
 /** The turn from one angle to another, more than 0 and at most a full circle. */
 const sweepOf = (from: number, to: number) => {
   if (!Number.isFinite(from) || !Number.isFinite(to)) throw new DxfReadError("empty");
@@ -315,7 +319,7 @@ function readEntities(doc: DxfDoc, keepAll: boolean) {
     prims.push(transform(p, m));
   };
   // Counts everything looked at, so blocks inside blocks cannot multiply the work without limit.
-  let visited = 0;
+  let visited = 0, points = 0;
   const walk = (list: DxfEntity[], m0: Mat, depth: number, blockLayer?: string) => {
     if (++visited > MAX_VISITS) throw new DxfReadError("too_complex");
     for (const e of list) {
@@ -333,6 +337,8 @@ function readEntities(doc: DxfDoc, keepAll: boolean) {
         skipped.add(layer === "0" ? e.lineType ?? layer : layer);
         continue;
       }
+      points += e.type === "SPLINE" ? 24 * (e.controlPoints?.length ?? 0) + 12 * (e.fitPoints?.length ?? 0) : e.type === "ARC" || e.type === "ELLIPSE" ? 96 : e.vertices?.length ?? 1;
+      if (points > MAX_POINTS) throw new DxfReadError("too_complex");
       // Drawn from behind (extrusion 0,0,-1): the shape's own x axis points the other way.
       const back = e.type !== "LINE" && e.type !== "ELLIPSE" && e.type !== "SPLINE" && ((e.extrusionDirectionZ ?? 1) < 0 || (e.extrusionDirection?.z ?? 1) < 0);
       const m = back ? mul(m0, [-1, 0, 0, 1, 0, 0]) : m0;

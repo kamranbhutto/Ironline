@@ -15,12 +15,12 @@
  *    saves the off-cut as a remnant lot, counts the parts good at the cut step (finishing it when
  *    the job's quantity is reached) and books the machine time to each job.
  */
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import DxfParser from "dxf-parser";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { areaToQty, DRAWING_UNITS, MAX_NEST_PIECES, DxfReadError, flatRect, lineSheetArea, nestableUnit, nestParts, parseSheetSize, readFlat, type FlatPattern, type NestedSheet, type NestStock } from "@ironline/shared";
+import { areaToQty, DRAWING_UNITS, MAX_DXF_BYTES, MAX_NEST_PIECES, DxfReadError, flatRect, lineSheetArea, nestableUnit, nestParts, parseSheetSize, readFlat, type FlatPattern, type NestedSheet, type NestStock } from "@ironline/shared";
 import type { Db, Tx } from "../db/client.ts";
 import { attachments, events, items, jobMaterials, jobOperations, jobs, nestLines, nests, stockLots, users, workCenters } from "../db/schema.ts";
 import { badRequest, conflict, EDITORS, notFound, requireRole, type Ctx } from "../ctx.ts";
@@ -51,7 +51,9 @@ export async function setFlat(db: Db, ctx: Ctx, itemId: string, input: z.infer<t
     if (!file || file.entity !== "item" || file.entityId !== itemId) throw notFound("Drawing");
     if (!/\.dxf$/i.test(file.fileName)) throw badRequest("Pick a DXF drawing: only DXF files hold a flat pattern");
     try {
-      flat = { ...readFlat(DxfParser, await readFile(join(UPLOAD_DIR, file.storageKey), "utf8"), input.units), attachmentId: file.id, fileName: file.fileName };
+      const path = join(UPLOAD_DIR, file.storageKey);
+      if ((await stat(path)).size > MAX_DXF_BYTES) throw new DxfReadError("too_complex");
+      flat = { ...readFlat(DxfParser, await readFile(path, "utf8"), input.units), attachmentId: file.id, fileName: file.fileName };
     } catch (e) {
       if (!(e instanceof DxfReadError)) throw badRequest("This DXF could not be read. Save it again from CAD as an ASCII DXF.");
       if (e.reason === "unsupported") throw badRequest("This DXF holds {types}, not cut lines. In CAD, export the flat pattern as lines and arcs.", { types: e.detail });

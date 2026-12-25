@@ -8,7 +8,7 @@ import { Download, FileUp, Printer, Trash2 } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import DxfParser from "dxf-parser";
-import { DxfReadError, flatRect, MAX_NEST_PIECES, nestParts, readFlat, type DrawingUnit, type FlatPattern } from "@ironline/shared";
+import { DxfReadError, flatRect, MAX_DXF_BYTES, MAX_NEST_PIECES, nestParts, readFlat, type DrawingUnit, type FlatPattern } from "@ironline/shared";
 import { api } from "../api.ts";
 import { Button, Card, cx, DetailTitle, ErrorNote, Input, MetricCard, R, Select, Table, Td } from "../components/ui.tsx";
 import { num } from "../format.ts";
@@ -63,6 +63,7 @@ export function QuickNestPage({ org }: { org: string }) {
     const parts: Part[] = [], bad: string[] = [];
     for (const f of files) {
       try {
+        if (f.text.length > MAX_DXF_BYTES) throw new DxfReadError("too_complex");
         const flat = readFlat(DxfParser, f.text);
         if (!(flat.w >= 1 && flat.h >= 1)) throw new DxfReadError("empty");
         parts.push({ id: crypto.randomUUID?.() ?? String(Math.random()), name: f.name.replace(/\.dxf$/i, ""), qty: "1", flat, text: f.text.length < 300_000 ? f.text : undefined });

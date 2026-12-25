@@ -90,8 +90,14 @@ describe("people in a shop", () => {
     const b = await shop(env.app, "Shop S");
     const other = await b.call("POST", "/team/invites", { name: "Renamed", email: p.email, role: "viewer" });
     expect((await nobody("POST", "/auth/join", { token: other.body.token, password: "stolen password 1" })).status).toBe(400);
-    // They can be invited again later.
-    const again = await a.call("POST", "/team/invites", { name: "P again", email: p.email, role: "viewer" });
+    // Joined there with their own password, then removed: the first shop is no longer their last one.
+    const moved = await nobody("POST", "/auth/join", { token: other.body.token, password: "yet another password" });
+    expect(moved.status).toBe(200);
+    expect((await b.call("DELETE", `/team/${p.id}`)).status).toBe(204);
+    const stale = await a.call("POST", "/team/invites", { name: "P", email: p.email, role: "viewer" });
+    expect((await nobody("POST", "/auth/join", { token: stale.body.token, password: "stolen password 2" })).status).toBe(400);
+    // Their last shop can invite them again with a new password.
+    const again = await b.call("POST", "/team/invites", { name: "P again", email: p.email, role: "viewer" });
     expect((await nobody("POST", "/auth/join", { token: again.body.token, password: "welcome back pass" })).body.role).toBe("viewer");
   });
 

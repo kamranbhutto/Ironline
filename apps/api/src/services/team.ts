@@ -10,7 +10,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { hash, verify } from "@node-rs/argon2";
-import { and, asc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ROLES, type Role } from "@ironline/shared";
 import type { Db, Tx } from "../db/client.ts";
@@ -176,9 +176,9 @@ export async function useLink(db: Db, input: z.infer<typeof joinSchema>) {
         const [busy] = await tx.select({ id: memberships.id }).from(memberships).where(eq(memberships.userId, had.id));
         if (busy) throw conflict("This e-mail already has an Ironline account");
         userId = had.id;
-        // Only the shop they were in may give them a new password; anywhere else they prove the account is theirs.
-        const [wasHere] = await tx.select({ id: events.id }).from(events).where(and(eq(events.orgId, inv.orgId), eq(events.action, "member_removed"), sql`${events.data}->>'userId' = ${had.id}`)).limit(1);
-        if (!wasHere && !(await verify(had.passwordHash, input.password))) throw badRequest("You already have an Ironline account: enter its password", undefined, { password: "You already have an Ironline account: enter its password" });
+        // Only the last shop they were in may give them a new password; anywhere else they prove the account is theirs.
+        const [left] = await tx.select({ orgId: events.orgId }).from(events).where(and(eq(events.entity, "organization"), eq(events.action, "member_removed"), sql`${events.data}->>'userId' = ${had.id}`)).orderBy(desc(events.createdAt)).limit(1);
+        if (left?.orgId !== inv.orgId && !(await verify(had.passwordHash, input.password))) throw badRequest("You already have an Ironline account: enter its password", undefined, { password: "You already have an Ironline account: enter its password" });
         await tx.update(users).set({ passwordHash }).where(eq(users.id, had.id));
         await tx.delete(sessions).where(eq(sessions.userId, had.id));
       } else {
