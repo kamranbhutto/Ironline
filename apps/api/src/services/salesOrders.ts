@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db, Tx } from "../db/client.ts";
 import { customers, events, items, jobMaterials, jobs, quotes, salesOrderLines, salesOrders, users } from "../db/schema.ts";
 import { materialAvailability } from "./inventory.ts";
-import { billableLines, orderInvoices } from "./invoices.ts";
+import { billableLines, orderInvoices, seesInvoices } from "./invoices.ts";
 import { badRequest, conflict, EDITORS, notFound, requireRole, today, type Ctx } from "../ctx.ts";
 import { like, logEvent } from "./common.ts";
 
@@ -70,7 +70,9 @@ export async function getSalesOrder(db: Db, ctx: Ctx, id: string) {
       if (!a.byPiece && (left.get(a.id) ?? 0) > a.free + 1e-7) short.set(a.jobId, (short.get(a.jobId) ?? 0) + 1);
     }
   }
-  const billable = new Map((await billableLines(db, id)).map((b) => [b.id, b]));
+  // Roles that may not open invoices see nothing of them here either: no quantities, no history.
+  const billing = seesInvoices(ctx);
+  const billable = new Map((billing ? await billableLines(db, id) : []).map((b) => [b.id, b]));
   // The order's own history plus what happened on its jobs, newest first.
   const jobIds = jobRows.map((j) => j.id);
   const log = await db
@@ -80,6 +82,7 @@ export async function getSalesOrder(db: Db, ctx: Ctx, id: string) {
     .where(
       and(
         eq(events.orgId, ctx.orgId),
+        billing ? undefined : notInArray(events.action, ["invoiced", "credited", "invoice_draft_deleted"]),
         or(and(eq(events.entity, "sales_order"), eq(events.entityId, id)), jobIds.length ? and(eq(events.entity, "job"), inArray(events.entityId, jobIds), inArray(events.action, ["created", "status"])) : undefined),
       ),
     )

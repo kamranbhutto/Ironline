@@ -275,6 +275,7 @@ adapts.
 79. **One tax rate per invoice**: the customer's, else the shop's; tax is worked out on the sum of
     the printed line amounts and rounded to the cent. Two taxes at once (Canada) need one combined
     rate. What the law asks to print differs per country and goes in the small print.
-80. **Who invoices:** owner, admin and accounting. Operators cannot open invoices.
+80. **Who invoices:** owner, admin and accounting. Operators cannot open invoices, nor see them in
+    an order's history.
 81. **Payments are typed in**, never more than the balance; no money moves through the app.
 82. **Dates are the server's day (UTC)**, and totals over several invoices assume one currency.

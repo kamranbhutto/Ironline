@@ -151,15 +151,26 @@ describe("invoices", () => {
     const acc = await as("accounting");
     expect((await acc("POST", `/invoices/${inv.id}/issue`)).body.state).toBe("unpaid");
     expect((await acc("POST", `/invoices/${inv.id}/payments`, { paidOn: today(), amount: 125 })).body.state).toBe("paid");
+    // The order itself tells an operator nothing about its invoices.
+    const seen = (await op("GET", `/sales-orders/${o.id}`)).body;
+    expect(seen.log.map((e: { action: string }) => e.action)).not.toContain("invoiced");
+    expect(seen.lines[0]).toMatchObject({ quantityShipped: 10, invoiced: 0, toInvoice: 0 });
+    expect((await acc("GET", `/sales-orders/${o.id}`)).body.log.map((e: { action: string }) => e.action)).toContain("invoiced");
 
     const other = await shop(env.app);
     expect((await other.call("GET", `/invoices/${inv.id}`)).status).toBe(404);
     expect((await other.call("POST", `/invoices/${inv.id}/credit`, { reason: "x", rebill: true })).status).toBe(404);
     expect((await other.call("POST", `/sales-orders/${o.id}/invoices`)).status).toBe(404);
+    expect((await other.call("POST", `/invoices/${inv.id}/issue`)).status).toBe(404);
+    expect((await other.call("POST", `/invoices/${inv.id}/payments`, { paidOn: today(), amount: 1 })).status).toBe(404);
     const theirs = await madeOrder(other.call);
     await theirs.ship(1);
+    const second = await madeOrder(other.call);
+    await second.ship(1);
     const t = (await other.call("POST", `/sales-orders/${theirs.id}/invoices`)).body;
     expect((await other.call("PUT", `/invoices/${t.id}`, put(t, { lines: [{ ...t.lines[0], salesOrderLineId: o.lineId }] }))).status).toBe(400);
+    // Nor a line of another order of the same shop.
+    expect((await other.call("PUT", `/invoices/${t.id}`, put(t, { lines: [{ ...t.lines[0], salesOrderLineId: second.lineId }] }))).status).toBe(400);
     expect((await other.call("GET", "/invoices")).body).toHaveLength(1);
   });
 });
