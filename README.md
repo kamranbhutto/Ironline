@@ -70,10 +70,13 @@ packages/shared Validation schemas and shared maths (pricing, tolerances, purcha
 - **Packaging:** cheapest way to pack and ship each part: containers, pallets and trucks
   compared on cost per part, made-to-size carton search, returnable payback, 3D views,
   packing spec on the part and its jobs, printable report
+- **Nesting:** DXF files or jobs laid out on sheets, nested sheets out as DXF, printable cut
+  sheet, remnants and stock follow the cut (parts take their bounding box; no NC code)
+- **People:** invite links, roles, password reset; shop details on printed quotes and travelers
 - Light and dark themes, phone and tablet layouts
 
 See `docs/FEATURES.md` for the full checklist and `docs/ROADMAP.md` for the order of work.
-Next: invoicing, non-conformance reports and nesting.
+Next: invoicing, e-mail sending and non-conformance reports.
 
 ## Third-party notices
 STEP/IGES/BREP files are read in the browser by `occt-import-js` (LGPL-2.1, built on Open
