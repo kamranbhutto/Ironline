@@ -111,3 +111,12 @@ describe("parts missing after scrap", () => {
     expect(r.body.error.message).toContain("no longer open");
   });
 });
+
+it("skips a customer code someone typed by hand when numbering the next customer", async () => {
+  const { call } = await shop(env.app);
+  expect((await call("POST", "/customers", { name: "First" })).body.code).toBe("C-00001");
+  await call("POST", "/customers", { name: "Typed", code: "C-00002" });
+  await call("POST", "/customers", { name: "Typed too", code: "C-00003" });
+  expect((await call("POST", "/customers", { name: "Next" })).body.code).toBe("C-00004");
+  expect((await call("POST", "/customers", { name: "Again", code: "C-00002" })).status).toBe(409);
+});

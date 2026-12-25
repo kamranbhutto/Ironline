@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import type { ContactInput, CustomerInput } from "@ironline/shared";
-import type { Db } from "../db/client.ts";
+import type { Db, Tx } from "../db/client.ts";
 import { contacts, customers, quotes, salesOrders } from "../db/schema.ts";
 import { conflict, EDITORS, notFound, requireRole, type Ctx } from "../ctx.ts";
 import { like, logEvent, nextNumber } from "./common.ts";
@@ -52,7 +52,7 @@ export async function getCustomer(db: Db, ctx: Ctx, id: string) {
   return { ...customer, contacts: contactRows, quotes: quoteRows, salesOrders: orderRows };
 }
 
-async function codeTaken(db: Db, ctx: Ctx, code: string, exceptId?: string) {
+async function codeTaken(db: Db | Tx, ctx: Ctx, code: string, exceptId?: string) {
   const rows = await db.select({ id: customers.id }).from(customers).where(and(eq(customers.orgId, ctx.orgId), eq(customers.code, code)));
   return rows.some((r) => r.id !== exceptId);
 }
@@ -60,8 +60,10 @@ async function codeTaken(db: Db, ctx: Ctx, code: string, exceptId?: string) {
 export async function createCustomer(db: Db, ctx: Ctx, input: CustomerInput) {
   requireRole(ctx, EDITORS);
   return db.transaction(async (tx) => {
-    const code = input.code || (await nextNumber(tx, ctx.orgId, "customer"));
-    if (await codeTaken(db, ctx, code)) throw conflict("Customer code {code} is already used", { code });
+    if (input.code && (await codeTaken(tx, ctx, input.code))) throw conflict("Customer code {code} is already used", { code: input.code });
+    // Codes can be typed by hand, so the next automatic one may already be taken: skip past it.
+    let code = input.code || (await nextNumber(tx, ctx.orgId, "customer"));
+    while (!input.code && (await codeTaken(tx, ctx, code))) code = await nextNumber(tx, ctx.orgId, "customer");
     const [row] = await tx
       .insert(customers)
       .values({ ...clean(input), code, orgId: ctx.orgId, createdBy: ctx.userId, updatedBy: ctx.userId })
