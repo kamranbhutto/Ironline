@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:seed": "tsx --env-file-if-exists=.env src/db/seed.ts",
-    "db:recost": "tsx --env-file-if-exists=.env src/db/recost.ts"
+    "db:recost": "tsx --env-file-if-exists=.env src/db/recost.ts",
+    "db:sample-nesting": "tsx --env-file-if-exists=.env src/db/sampleNesting.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

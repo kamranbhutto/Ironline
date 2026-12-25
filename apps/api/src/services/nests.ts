@@ -155,7 +155,7 @@ async function candidates(db: Db | Tx, ctx: Ctx, itemId: string, workCenterId: s
 
 /**
  * What is waiting to be nested: for each sheet material and the machine of the job's first step,
- * how many open jobs and parts. With a material and a machine: the jobs themselves.
+ * how many open jobs and parts (a job whose parts are all in planned nests is not waiting). With a material and a machine: the jobs themselves.
  */
 export async function nestCandidates(db: Db, ctx: Ctx, opts: { itemId?: string; workCenterId?: string }) {
   if (opts.itemId && opts.workCenterId) {
@@ -178,7 +178,7 @@ export async function nestCandidates(db: Db, ctx: Ctx, opts: { itemId?: string; 
     select i.id as item_id, i.part_number, i.description, i.uom, i.sheet_l::float, i.sheet_w::float, i.thickness::float,
       w.id as wc_id, w.code as wc_code, w.name as wc_name,
       count(distinct j.id)::int as jobs,
-      sum(greatest(0, j.quantity - f.quantity_good - coalesce((select sum(nl.quantity) from nest_lines nl join nests n on n.id = nl.nest_id where nl.job_operation_id = f.id and n.status = 'planned'), 0)))::float as parts,
+      sum(waiting.parts)::float as parts,
       count(distinct j.id) filter (where p.flat is null)::int as no_flat,
       min(j.due_date)::text as first_due
     from jobs j
@@ -187,7 +187,8 @@ export async function nestCandidates(db: Db, ctx: Ctx, opts: { itemId?: string; 
     join job_materials m on m.job_id = j.id and m.kind = 'material'
     join items i on i.id = m.item_id and i.sheet_l is not null
     left join items p on p.id = j.item_id
-    where j.org_id = ${ctx.orgId} and j.status in ('planned', 'released', 'in_progress')
+    cross join lateral (select j.quantity - f.quantity_good - coalesce((select sum(nl.quantity) from nest_lines nl join nests n on n.id = nl.nest_id where nl.job_operation_id = f.id and n.status = 'planned'), 0) as parts) waiting
+    where j.org_id = ${ctx.orgId} and j.status in ('planned', 'released', 'in_progress') and waiting.parts > 0
     group by i.id, w.id
     order by min(j.due_date) nulls last, i.part_number`);
   const groups = res.rows
