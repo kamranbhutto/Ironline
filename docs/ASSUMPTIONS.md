@@ -260,3 +260,7 @@ adapts.
 73. **A remnant put back after everything was picked** lowers what the job needs, so it is not
     bought again.
 74. **Material arriving on a weekend** is used from the Monday after.
+75. **Nesting samples** (`npm run db:sample-nesting -w @ironline/api -- <owner e-mail>`) only add
+    records marked DEMO. They use the shop's own LASER and BRAKE work centers when it has them (a
+    little extra load there) and take the next numbers for quotes, orders, jobs and lots.
+76. **Automatic customer codes** skip codes someone typed by hand.

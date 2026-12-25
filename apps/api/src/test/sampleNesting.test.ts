@@ -1,9 +1,11 @@
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createDb } from "../db/client.ts";
 import { addNestingSamples } from "../db/sampleNesting.ts";
-import { items, memberships } from "../db/schema.ts";
+import { items, memberships, stockLots } from "../db/schema.ts";
+import { UPLOAD_DIR } from "../services/files.ts";
 import { setupApp, shop } from "./helpers.ts";
 
 let env: Awaited<ReturnType<typeof setupApp>>;
@@ -31,6 +33,14 @@ it("adds the nesting samples once, all or nothing, without touching the shop's o
   await expect(addNestingSamples(db, ctx, "/no/such/folder")).rejects.toThrow();
   expect((await call("GET", "/items")).body).toHaveLength(1);
   expect((await call("GET", "/work-centers")).body).toHaveLength(1);
+
+  // A failure halfway (a part number already in use) takes back everything saved before it.
+  const clash = (await call("POST", "/items", { partNumber: "DEMO-COVER", description: "In the way" })).body;
+  await expect(addNestingSamples(db, ctx, DXF_DIR)).rejects.toThrow("DEMO-COVER");
+  expect((await call("GET", "/items")).body).toHaveLength(2);
+  expect(await db.select().from(stockLots).where(eq(stockLots.orgId, ctx.orgId))).toHaveLength(0);
+  expect(await readdir(join(UPLOAD_DIR, ctx.orgId))).toHaveLength(0);
+  await db.delete(items).where(eq(items.id, clash.id));
 
   const done = (await addNestingSamples(db, ctx, DXF_DIR))!;
   expect(done.laserId).toBe(laser.id);

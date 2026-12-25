@@ -106,7 +106,7 @@ export function SheetView({ sheet, flats, colors, labels, maxHeight = 420 }: { s
         <g>
           <rect x={sheet.l - sheet.offcut.l} y={0} width={sheet.offcut.l} height={sheet.offcut.w} fill={`url(#hatch-${sheet.stockKey})`} stroke="var(--ok)" strokeWidth={stroke} strokeDasharray={`${stroke * 6} ${stroke * 4}`} />
           {sheet.offcut.l > sheet.l * 0.12 && (
-            <text x={sheet.l - sheet.offcut.l / 2} y={sheet.w / 2} textAnchor="middle" dominantBaseline="middle" fontSize={Math.min(sheet.w / 9, sheet.offcut.l / 7)} fill="var(--ok)" fontWeight="600">
+            <text x={sheet.l - sheet.offcut.l / 2} y={sheet.w / 2} textAnchor="middle" dominantBaseline="middle" fontSize={Math.min(sheet.w / 9, sheet.offcut.l / 14)} fill="var(--ok)" fontWeight="600">
               {sheet.remnantLot ?? tr("Off-cut")} · {num(sheet.offcut.l, 0)} × {num(sheet.offcut.w, 0)}
             </text>
           )}
