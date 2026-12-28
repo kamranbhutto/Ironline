@@ -242,6 +242,7 @@ export function buildApp(db: Db, opts: { logger?: boolean; secureCookies?: boole
     reply.status(201).send(await inv.createItem(db, ctxOf(req), parse(itemSchema, req.body))),
   );
   app.get(`${api}/items/:id`, async (req) => inv.getItem(db, ctxOf(req), parse(idParam, req.params).id));
+  app.delete(`${api}/items/:id`, async (req, reply) => (await inv.deleteItem(db, ctxOf(req), parse(idParam, req.params).id), reply.status(204).send()));
   app.put(`${api}/items/:id`, async (req) =>
     inv.updateItem(db, ctxOf(req), parse(idParam, req.params).id, parse(itemSchema, req.body)),
   );

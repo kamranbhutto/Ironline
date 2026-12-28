@@ -6,7 +6,7 @@ import { Box, Printer, Truck, Wallet } from "lucide-react";
 import { FilesPanel, type FileRow } from "../components/Files.tsx";
 import { useThumb } from "../thumbs.ts";
 import { Badge, Button, Card, cx, DetailTitle, ErrorNote, InsetField, ListBar, Loading, MetricCard, Modal, MoreMenu, PageHeader, PillTabs, R, recordCard, SearchBox, StageTimeline, Status, TabPanel, Table, Td, ViewTabs } from "../components/ui.tsx";
-import { date, isPast, label, money, moneyIn, num } from "../format.ts";
+import { date, isPast, label, money, moneyIn, num, unitPrice } from "../format.ts";
 import { mayInvoice, useMakeInvoice } from "./Invoices.tsx";
 import { locale, tr, trn, trJsx } from "../i18n/index.ts";
 
@@ -301,7 +301,7 @@ function OrderLine({ l, open, onMakeJob, busy }: { l: SalesOrderDetail["lines"][
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
             ["Quantity", num(l.quantity, 4)],
-            ["Unit price", money(l.unitPrice)],
+            ["Unit price", unitPrice(l.unitPrice)],
             ["Total", money(l.unitPrice * l.quantity)],
             ["Due", date(l.dueDate)],
           ].map(([k, v]) => (

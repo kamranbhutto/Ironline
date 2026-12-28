@@ -9,7 +9,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api, ApiError, qs, type Item, type ItemStock, type StockLocation, type StockLot, type StockRow } from "../api.ts";
 import { fileUrl } from "../components/Files.tsx";
 import { Badge, Button, cx, DetailTitle, ErrorNote, Field, Input, ListBar, Loading, MetricCard, Modal, PageHeader, R, SearchBox, Select, Status, Table, TabPanel, Td, ViewTabs } from "../components/ui.tsx";
-import { date, money, num } from "../format.ts";
+import { date, money, num, unitCost } from "../format.ts";
 import { getLang, locale, tr, trJsx, trn, trc } from "../i18n/index.ts";
 
 const q4 = (n: number) => num(n, Number.isInteger(n) ? 0 : 2);
@@ -205,7 +205,7 @@ export function ReceiveModal({ open, onClose, itemId }: { open: boolean; onClose
           <Field label={item ? tr("Quantity ({uom})", { uom: item.uom }) : tr("Quantity")}>
             <Input type="number" min={0} step="any" value={f.quantity} onChange={set("quantity")} required />
           </Field>
-          <Field label={tr("Unit cost")} hint={item ? tr("Blank uses the part's {cost}", { cost: money(item.unitCost) }) : undefined}>
+          <Field label={tr("Unit cost")} hint={item ? tr("Blank uses the part's {cost}", { cost: unitCost(item.unitCost) }) : undefined}>
             <Input type="number" min={0} step="any" value={f.unitCost} onChange={set("unitCost")} placeholder={item ? String(item.unitCost) : ""} />
           </Field>
           <Field label={tr("Location")}>

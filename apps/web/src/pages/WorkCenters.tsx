@@ -135,10 +135,10 @@ export function WorkCentersPage() {
                 </Field>
               </div>
               <Field label={tr("Hourly rate")} hint={tr("Machine + operator burden")} error={fields.hourlyRate}>
-                <Input type="number" step="0.01" min={0} value={edit.form.hourlyRate} onChange={set("hourlyRate")} required />
+                <Input type="number" step="any" min={0} value={edit.form.hourlyRate} onChange={set("hourlyRate")} required />
               </Field>
               <Field label={tr("Capacity hours per day")} error={fields.capacityHoursPerDay}>
-                <Input type="number" step="0.5" min={0} value={edit.form.capacityHoursPerDay} onChange={set("capacityHoursPerDay")} />
+                <Input type="number" step="any" min={0} value={edit.form.capacityHoursPerDay} onChange={set("capacityHoursPerDay")} />
               </Field>
               <div className="sm:col-span-2">
                 <Field label={tr("When the planned time is reached")} hint={tr("Finish the step suits timed work such as molding, curing or a machine cycle; the parts are counted good and the next step becomes ready.")}>

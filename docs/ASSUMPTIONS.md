@@ -279,3 +279,9 @@ adapts.
     an order's history.
 81. **Payments are typed in**, never more than the balance; no money moves through the app.
 82. **Dates are the server's day (UTC)**, and totals over several invoices assume one currency.
+83. **Small prices**: a unit price can have 4 decimals (0.026). A price worked out from cost and
+    markup keeps them only below 1.00; from 1.00 up it is rounded to the cent. Line totals are
+    always rounded to the cent.
+84. **Deleting a part** is only for one never used (no quote, order, job, nest, purchase, stock or
+    bill of material). It goes for good, with its drawings, inspection plan and vendor prices; the
+    history keeps its number. A used part can only be made inactive.

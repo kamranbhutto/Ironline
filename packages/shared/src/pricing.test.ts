@@ -52,4 +52,12 @@ describe("priceLine", () => {
   it("rejects a zero quantity", () => {
     expect(() => priceLine({ ...line, quantity: 0 })).toThrow();
   });
+
+  it("keeps small unit prices instead of rounding them to the cent", () => {
+    const part = { markupPct: 13, operations: [], materials: [{ kind: "material" as const, quantityPer: 1, unitCost: 0.023, scrapPct: 0, perLot: false }] };
+    expect(priceLine({ ...part, quantity: 1000 })).toMatchObject({ unitCost: 0.023, unitPrice: 0.026, totalPrice: 26 });
+    expect(priceLine({ ...part, quantity: 1000, unitPriceOverride: 0.0265 })).toMatchObject({ unitPrice: 0.0265, totalPrice: 26.5 });
+    // From 1.00 up a calculated price is still a whole number of cents.
+    expect(priceLine({ ...part, quantity: 1, materials: [{ ...part.materials[0]!, unitCost: 12.3456 }] }).unitPrice).toBe(13.95);
+  });
 });

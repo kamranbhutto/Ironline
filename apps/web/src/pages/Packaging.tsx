@@ -326,7 +326,7 @@ export function PackingStudio() {
                     <Num label={tr("Height mm")} value={part.h} onChange={(v) => setPart({ ...part, h: v })} />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <Num label={tr("Weight kg")} value={part.weight} onChange={(v) => setPart({ ...part, weight: v })} step="0.001" />
+                    <Num label={tr("Weight kg")} value={part.weight} onChange={(v) => setPart({ ...part, weight: v })} step="any" />
                     <Num label={tr("Nest step mm")} value={part.nestPitch} onChange={(v) => setPart({ ...part, nestPitch: v })} hint={tr("Nested stacks only")} />
                   </div>
                   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={part.upright} onChange={(e) => setPart({ ...part, upright: e.target.checked })} /> {tr("This side up (height stays vertical)")}</label>

@@ -67,10 +67,10 @@ export function NewOperationModal({ open, onClose, onCreated }: { open: boolean;
             </select>
           </InsetField>
           <InsetField label={tr("Rate per hour")}>
-            <input type="number" min={0} step="0.01" className={cx(insetControl, "num")} value={f.hourlyRate} onChange={(e) => setF({ ...f, hourlyRate: e.target.value })} placeholder="0.00" />
+            <input type="number" min={0} step="any" className={cx(insetControl, "num")} value={f.hourlyRate} onChange={(e) => setF({ ...f, hourlyRate: e.target.value })} placeholder="0.00" />
           </InsetField>
           <InsetField label={tr("Hours per day")}>
-            <input type="number" min={0} max={24} step="0.5" className={cx(insetControl, "num")} value={f.capacityHoursPerDay} onChange={(e) => setF({ ...f, capacityHoursPerDay: e.target.value })} />
+            <input type="number" min={0} max={24} step="any" className={cx(insetControl, "num")} value={f.capacityHoursPerDay} onChange={(e) => setF({ ...f, capacityHoursPerDay: e.target.value })} />
           </InsetField>
         </div>
         <ErrorNote error={create.error} />

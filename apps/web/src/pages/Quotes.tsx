@@ -11,7 +11,7 @@ import { RunTimeInput } from "../components/RunTimeInput.tsx";
 import { printQuote } from "../printDocs.ts";
 import { useThumb } from "../thumbs.ts";
 import { Badge, Button, ButtonLink, Card, cx, DetailTitle, MetricCard, MoreMenu, ErrorNote, Field, InsetField, insetControl, Input, Loading, Modal, PageHeader, PillTabs, recordCard, SearchBox, Select, StageTimeline, Status, TabPanel, Table, Td, R, ListBar, ViewTabs } from "../components/ui.tsx";
-import { date, isPast, money, num, todayIso } from "../format.ts";
+import { date, isPast, money, num, todayIso, unitCost, unitPrice } from "../format.ts";
 import { tr, trn, trJsx } from "../i18n/index.ts";
 
 export function QuotesPage() {
@@ -481,7 +481,7 @@ function LineEditor(p: {
         <div className="grid grid-cols-3 gap-2">
           {[
             ["Quantity", r ? num(r.quantity, 4) : "—"],
-            ["Unit price", r ? money(r.unitPrice) : "—"],
+            ["Unit price", r ? unitPrice(r.unitPrice) : "—"],
             ["Total", r ? money(r.totalPrice) : "—"],
           ].map(([k, v]) => (
             <div key={k} className="min-w-24 rounded-lg bg-panel-2 px-3 py-2 text-center">
@@ -517,8 +517,8 @@ function LineEditor(p: {
             </div>
             <div className="sm:col-span-4"><Field label={tr("Description")}><Input value={line.description} onChange={(e) => onChange({ description: e.target.value })} required /></Field></div>
             <Field label={tr("Quantity")}><Input type="number" min={0} step="any" value={line.quantity} onChange={(e) => onChange({ quantity: e.target.value })} /></Field>
-            <Field label={tr("Markup %")}><Input type="number" step="0.5" value={line.markupPct} onChange={(e) => onChange({ markupPct: e.target.value })} /></Field>
-            <Field label={tr("Fixed unit price")}><Input type="number" min={0} step="0.01" placeholder={r ? money(r.unitCost * (1 + n(line.markupPct) / 100)) : tr("From markup")} value={line.unitPriceOverride} onChange={(e) => onChange({ unitPriceOverride: e.target.value })} /></Field>
+            <Field label={tr("Markup %")}><Input type="number" step="any" value={line.markupPct} onChange={(e) => onChange({ markupPct: e.target.value })} /></Field>
+            <Field label={tr("Fixed unit price")}><Input type="number" min={0} step="0.0001" placeholder={r ? unitCost(r.unitCost * (1 + n(line.markupPct) / 100)) : tr("From markup")} value={line.unitPriceOverride} onChange={(e) => onChange({ unitPriceOverride: e.target.value })} /></Field>
             <Field label={tr("Packaging / pc")} hint={line.itemId ? tr("From the part's packing study") : tr("Box, inner packing, pallet")}><Input type="number" min={0} step="any" placeholder="0.00" value={line.packagingPerUnit} onChange={(e) => onChange({ packagingPerUnit: e.target.value })} /></Field>
           </div>
 
@@ -555,9 +555,9 @@ function LineEditor(p: {
                           </Select>
                         </td>
                         <td className="px-2 py-1.5"><Input aria-label={tr("Step")} value={o.description} placeholder={p.workCenters.find((w) => w.id === o.workCenterId)?.name} onChange={(e) => setOp(j, { description: e.target.value })} className="py-1.5" /></td>
-                        <td className="px-2 py-1.5"><Input aria-label={tr("Setup hours")} type="number" min={0} step="0.01" value={o.setupHours} onChange={(e) => setOp(j, { setupHours: e.target.value })} className="num py-1.5 text-right" /></td>
+                        <td className="px-2 py-1.5"><Input aria-label={tr("Setup hours")} type="number" min={0} step="any" value={o.setupHours} onChange={(e) => setOp(j, { setupHours: e.target.value })} className="num py-1.5 text-right" /></td>
                         <td className="px-2 py-1.5"><RunTimeInput compact hours={o.runHoursPerUnit} onChange={(v) => setOp(j, { runHoursPerUnit: v })} /></td>
-                        <td className="px-2 py-1.5"><Input aria-label={tr("Hourly rate")} type="number" min={0} step="0.01" placeholder={String(p.rates.get(o.workCenterId) ?? 0)} value={o.rate} onChange={(e) => setOp(j, { rate: e.target.value })} className="num py-1.5 text-right" /></td>
+                        <td className="px-2 py-1.5"><Input aria-label={tr("Hourly rate")} type="number" min={0} step="any" placeholder={String(p.rates.get(o.workCenterId) ?? 0)} value={o.rate} onChange={(e) => setOp(j, { rate: e.target.value })} className="num py-1.5 text-right" /></td>
                         <td className="num px-2 py-1.5 text-right">{r ? money(r.operationCosts[j]) : "—"}</td>
                         <td className="px-1 py-1.5 text-right">
                           {p.editable && <button type="button" aria-label={tr("Remove operation")} className="rounded p-1.5 text-muted hover:bg-bad-soft hover:text-bad" onClick={() => onChange({ operations: line.operations.filter((_, k) => k !== j) })}><Trash2 className="h-4 w-4" /></button>}
@@ -608,7 +608,7 @@ function LineEditor(p: {
                         <td className="px-2 py-1.5"><Input aria-label={tr("Unit cost")} type="number" min={0} step="0.0001" value={m.unitCost} onChange={(e) => setMat(j, { unitCost: e.target.value })} className="num py-1.5 text-right" /></td>
                         <td className="px-2 py-1.5 text-right">
                           {m.kind === "material" ? (
-                            <Input aria-label={tr("Scrap percent")} type="number" min={0} step="0.1" value={m.scrapPct} onChange={(e) => setMat(j, { scrapPct: e.target.value })} className="num py-1.5 text-right" />
+                            <Input aria-label={tr("Scrap percent")} type="number" min={0} step="any" value={m.scrapPct} onChange={(e) => setMat(j, { scrapPct: e.target.value })} className="num py-1.5 text-right" />
                           ) : (
                             <label className="inline-flex items-center gap-1.5 text-xs"><input type="checkbox" checked={m.perLot} onChange={(e) => setMat(j, { perLot: e.target.checked })} /> {tr("Per lot")}</label>
                           )}
@@ -632,7 +632,7 @@ function LineEditor(p: {
                 <dt className="text-muted">{tr("Material")}</dt><dd className="num text-right">{money(r.materialCost)}</dd>
                 <dt className="text-muted">{tr("Outside services")}</dt><dd className="num text-right">{money(r.serviceCost)}</dd>
                 <dt className="text-muted">{tr("Packaging")}</dt><dd className="num text-right">{money(r.packagingCost)}</dd>
-                <dt className="font-medium">{tr("Cost")}</dt><dd className="num text-right font-medium">{money(r.totalCost)} <span className="text-xs text-muted">{tr("({cost} / pc)", { cost: money(r.unitCost) })}</span></dd>
+                <dt className="font-medium">{tr("Cost")}</dt><dd className="num text-right font-medium">{money(r.totalCost)} <span className="text-xs text-muted">{tr("({cost} / pc)", { cost: unitCost(r.unitCost) })}</span></dd>
               </dl>
               <div>
                 <div className="mb-1 text-xs font-semibold text-muted">{tr("Price at other quantities")}</div>
@@ -641,7 +641,7 @@ function LineEditor(p: {
                     {breaks.map((b) => (
                       <tr key={b.quantity} className={b.quantity === r.quantity ? "font-semibold" : "text-muted"}>
                         <td className="py-0.5">{trn(b.quantity, "{n} pc", "{n} pcs", { n: num(b.quantity, 4) })}</td>
-                        <td className="py-0.5 text-right">{tr("{price} / pc", { price: money(b.unitPrice) })}</td>
+                        <td className="py-0.5 text-right">{tr("{price} / pc", { price: unitPrice(b.unitPrice) })}</td>
                         <td className="py-0.5 text-right">{money(b.totalPrice)}</td>
                       </tr>
                     ))}

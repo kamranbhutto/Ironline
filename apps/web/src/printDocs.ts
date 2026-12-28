@@ -1,6 +1,6 @@
 /** Documents to print or save as PDF: the quote for the customer and the job traveler. */
 import type { InvoiceDetail, JobDetail, Me, QuoteDetail } from "./api.ts";
-import { date, money, moneyIn, num } from "./format.ts";
+import { date, money, moneyIn, num, unitPrice } from "./format.ts";
 import { locale, tr, trn } from "./i18n/index.ts";
 import { esc } from "./nestFiles.ts";
 
@@ -25,7 +25,7 @@ export function printQuote(q: QuoteDetail, org: Me["org"], customer: { name: str
   const title = `${q.number}${q.revision > 0 ? ` r${q.revision}` : ""}`;
   open(title, `<div class="top"><div><b style="font-size:16px">${esc(org.name)}</b><div class="m">${lines(org.address)}${org.phone ? `<br>${esc(org.phone)}` : ""}${org.email ? `<br>${esc(org.email)}` : ""}${org.taxId ? `<br>${esc(org.taxId)}` : ""}</div></div><div class="r"><h1>${esc(tr("Quote {number}", { number: title }))}</h1><div class="m">${esc(date(q.sentAt ?? q.createdAt))}${q.validUntil ? `<br>${esc(tr("Valid until {date}", { date: date(q.validUntil) }))}` : ""}</div></div></div>
 <div class="g"><div><div class="m">${esc(tr("For"))}</div><b>${esc(q.customerName)}</b>${contact ? `<br>${esc(contact)}` : ""}${address ? `<br>${address}` : ""}</div><div><div class="m">${esc(tr("Delivery"))}</div>${esc(trn(q.leadTimeDays, "{n} day after your order", "{n} days after your order"))}</div></div>
-<table><thead><tr><th>#</th><th>${esc(tr("Description"))}</th><th class="r">${esc(tr("Quantity"))}</th><th class="r">${esc(tr("Unit price"))}</th><th class="r">${esc(tr("Total"))}</th></tr></thead><tbody>${q.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${lines(l.description)}</td><td class="r">${esc(num(l.quantity, 4))}</td><td class="r">${esc(money(l.unitPrice))}</td><td class="r">${esc(money(l.totalPrice))}</td></tr>`).join("")}<tr class="tot"><td colspan="4" class="r">${esc(tr("Total before tax"))}</td><td class="r">${esc(money(q.totalPrice))}</td></tr></tbody></table>
+<table><thead><tr><th>#</th><th>${esc(tr("Description"))}</th><th class="r">${esc(tr("Quantity"))}</th><th class="r">${esc(tr("Unit price"))}</th><th class="r">${esc(tr("Total"))}</th></tr></thead><tbody>${q.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${lines(l.description)}</td><td class="r">${esc(num(l.quantity, 4))}</td><td class="r">${esc(unitPrice(l.unitPrice))}</td><td class="r">${esc(money(l.totalPrice))}</td></tr>`).join("")}<tr class="tot"><td colspan="4" class="r">${esc(tr("Total before tax"))}</td><td class="r">${esc(money(q.totalPrice))}</td></tr></tbody></table>
 ${q.notes ? `<p>${lines(q.notes)}</p>` : ""}${q.terms ? `<h2>${esc(tr("Terms"))}</h2><p>${lines(q.terms)}</p>` : ""}<div class="sign"><div>${esc(tr("Accepted by, date"))}</div><div>${esc(tr("Signature"))}</div></div>`);
 }
 
@@ -33,7 +33,7 @@ ${q.notes ? `<p>${lines(q.notes)}</p>` : ""}${q.terms ? `<h2>${esc(tr("Terms"))}
 export function printInvoice(v: InvoiceDetail) {
   const credit = v.kind === "credit";
   const cash = (n: number) => esc(moneyIn(v.currency, n));
-  const price = (n: number) => esc(moneyIn(v.currency, n, Math.abs(n * 100 - Math.round(n * 100)) > 1e-6 ? 4 : 2));
+  const price = (n: number) => esc(unitPrice(n, v.currency));
   const s = v.seller, b = v.billTo;
   const title = !v.number ? tr("Draft invoice") : credit ? tr("Credit note {number}", { number: v.number }) : tr("Invoice {number}", { number: v.number });
   const sum = (name: string, n: number, cls = "") => `<tr class="${cls}"><td colspan="4" class="r" style="border:0">${esc(name)}</td><td class="r" style="border:0">${cash(n)}</td></tr>`;

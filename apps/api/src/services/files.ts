@@ -6,7 +6,7 @@ import { join, extname } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Readable } from "node:stream";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
-import type { Db } from "../db/client.ts";
+import type { Db, Tx } from "../db/client.ts";
 import { attachments, customers, items, jobs, quoteLines, quotes, salesOrderLines, salesOrders, stockLots, users } from "../db/schema.ts";
 import { badRequest, EDITORS, HttpError, notFound, requireRole, type Ctx } from "../ctx.ts";
 import { logEvent } from "./common.ts";
@@ -139,6 +139,14 @@ export async function deleteFile(db: Db, ctx: Ctx, id: string) {
   await rm(join(UPLOAD_DIR, row.storageKey), { force: true });
   await rm(previewPath(UPLOAD_DIR, row.storageKey), { force: true });
   await logEvent(db, ctx, row.entity, row.entityId, "file_removed", { file: row.fileName });
+}
+
+/** Take a deleted record's files off the books; call the returned function once that is committed to remove them from disk. */
+export async function dropFilesOf(tx: Tx, ctx: Ctx, entity: Entity, entityId: string) {
+  const rows = await tx.delete(attachments).where(and(eq(attachments.orgId, ctx.orgId), eq(attachments.entity, entity), eq(attachments.entityId, entityId))).returning({ key: attachments.storageKey });
+  return async () => {
+    for (const { key } of rows) for (const path of [join(UPLOAD_DIR, key), previewPath(UPLOAD_DIR, key)]) await rm(path, { force: true }).catch((e) => console.error("could not remove file", path, e));
+  };
 }
 
 /** Count of files per record, for list thumbnails/badges. */

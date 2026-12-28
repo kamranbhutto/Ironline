@@ -1,9 +1,10 @@
 import { and, asc, eq, getTableColumns, ilike, inArray, or, sql } from "drizzle-orm";
 import type { ItemInput, WorkCenterInput } from "@ironline/shared";
 import type { Db, Tx } from "../db/client.ts";
-import { bomLines, items, routingOperations, workCenters } from "../db/schema.ts";
+import { bomLines, items, jobMaterials, jobs, nests, purchaseOrderLines, quoteLineMaterials, quoteLines, routingOperations, salesOrderLines, stockLots, stockTransactions, workCenters } from "../db/schema.ts";
 import { badRequest, conflict, EDITORS, notFound, requireRole, type Ctx } from "../ctx.ts";
 import { assertOwned, like, logEvent } from "./common.ts";
+import { dropFilesOf } from "./files.ts";
 
 // ── Work centers ────────────────────────────────────────────────────────────
 
@@ -208,4 +209,38 @@ export async function updateItem(db: Db, ctx: Ctx, id: string, input: ItemInput)
     await logEvent(tx, ctx, "item", id, "updated");
     return getItem(tx, ctx, id);
   });
+}
+
+/**
+ * Delete a part created by mistake, with its drawings. Only one that was never used: a part on a
+ * quote, order, job, purchase, nest or in stock is history and can only be made inactive.
+ */
+export async function deleteItem(db: Db, ctx: Ctx, id: string) {
+  requireRole(ctx, EDITORS);
+  const removeFiles = await db.transaction(async (tx) => {
+    // The lock makes anyone adding this part to a document at the same moment wait for the outcome.
+    const [row] = await tx.select().from(items).where(and(eq(items.orgId, ctx.orgId), eq(items.id, id))).for("update");
+    if (!row) throw notFound("Item");
+    const [parent] = await tx.select({ partNumber: items.partNumber }).from(bomLines).innerJoin(items, eq(items.id, bomLines.parentItemId)).where(eq(bomLines.componentItemId, id)).limit(1);
+    if (parent) throw conflict("This part is in the bill of material of {part}. Take it out there first.", { part: parent.partNumber });
+    const uses = [
+      [quoteLines, "This part is on a quote, so it cannot be deleted. Set it to Inactive instead."],
+      [quoteLineMaterials, "This part is on a quote, so it cannot be deleted. Set it to Inactive instead."],
+      [salesOrderLines, "This part is on a sales order, so it cannot be deleted. Set it to Inactive instead."],
+      [jobs, "This part is on a job, so it cannot be deleted. Set it to Inactive instead."],
+      [jobMaterials, "This part is on a job, so it cannot be deleted. Set it to Inactive instead."],
+      [nests, "This part is on a nest, so it cannot be deleted. Set it to Inactive instead."],
+      [purchaseOrderLines, "This part is on a purchase order, so it cannot be deleted. Set it to Inactive instead."],
+      [stockLots, "This part has stock history, so it cannot be deleted. Set it to Inactive instead."],
+      [stockTransactions, "This part has stock history, so it cannot be deleted. Set it to Inactive instead."],
+    ] as const;
+    for (const [table, message] of uses) {
+      if ((await tx.select({ id: table.id }).from(table).where(eq(table.itemId, id)).limit(1)).length) throw conflict(message);
+    }
+    const files = await dropFilesOf(tx, ctx, "item", id);
+    await tx.delete(items).where(eq(items.id, id));
+    await logEvent(tx, ctx, "item", id, "deleted", { partNumber: row.partNumber, revision: row.revision, description: row.description });
+    return files;
+  });
+  await removeFiles();
 }

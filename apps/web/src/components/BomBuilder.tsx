@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, ChevronUp, GripVertical, Pencil, Plus, Search, ShoppingCart, Trash2, Wrench, X } from "lucide-react";
 import { useState, type DragEvent } from "react";
 import { api, type Item, type ItemDetail, type WorkCenter } from "../api.ts";
-import { money, num } from "../format.ts";
+import { money, num, unitCost } from "../format.ts";
 import { tr, trJsx } from "../i18n/index.ts";
 import { PartThumb } from "./PartThumb.tsx";
 import { NewComponentModal, NewOperationModal } from "./QuickCreate.tsx";
@@ -160,7 +160,7 @@ function TreeRow(p: {
             </label>
             <label className="w-20 rounded-md bg-panel-2 px-2 py-1">
               <span className="block text-[10px] text-muted">{tr("Scrap %")}</span>
-              <input type="number" min={0} step="0.1" value={p.edit.scrapPct} onChange={(e) => p.edit!.onScrap(e.target.value)} className="num w-full bg-transparent text-sm outline-none" />
+              <input type="number" min={0} step="any" value={p.edit.scrapPct} onChange={(e) => p.edit!.onScrap(e.target.value)} className="num w-full bg-transparent text-sm outline-none" />
             </label>
           </>
         ) : (
@@ -170,7 +170,7 @@ function TreeRow(p: {
           </div>
         )}
         <div className="num w-24 text-right text-sm">
-          {money(p.cost)}
+          {unitCost(p.cost)}
           <div className="text-[10px] text-muted">{tr("per piece")}</div>
         </div>
         <div className="flex items-center">
@@ -298,7 +298,7 @@ export function BomBuilder(p: {
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block">
                     <span className="text-xs text-muted">{tr("Setup (hours, once)")}</span>
-                    <input type="number" min={0} step="0.01" value={op.setupHours} onChange={(e) => setOp(sel, { setupHours: e.target.value })} className="num mt-1 w-full rounded-lg bg-panel px-2.5 py-2 text-sm ring-1 ring-line" />
+                    <input type="number" min={0} step="any" value={op.setupHours} onChange={(e) => setOp(sel, { setupHours: e.target.value })} className="num mt-1 w-full rounded-lg bg-panel px-2.5 py-2 text-sm ring-1 ring-line" />
                   </label>
                   <label className="block">
                     <span className="text-xs text-muted">{tr("Run (per piece)")}</span>
@@ -413,7 +413,7 @@ export function BomBuilder(p: {
             <div className="grid grid-cols-3 gap-2">
               {[
                 [tr("Quantity"), `1 ${p.uom || "ea"}`],
-                [tr("Unit cost"), money(p.unitCost)],
+                [tr("Unit cost"), unitCost(p.unitCost)],
                 [tr("Total cost"), money(total)],
               ].map(([k, v]) => (
                 <div key={k} className="min-w-24 rounded-lg bg-panel-2 px-3 py-2 text-center">

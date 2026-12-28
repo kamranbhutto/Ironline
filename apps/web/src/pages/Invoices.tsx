@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { invoiceTotals, lineAmount, PAYMENT_METHODS } from "@ironline/shared";
 import { api, qs, type InvoiceDetail, type InvoiceRow, type InvoiceSummary, type Me, type OrderToInvoice } from "../api.ts";
 import { Button, Card, cx, DetailTitle, ErrorNote, Field, InsetField, Input, ListBar, Loading, MetricCard, Modal, MoreMenu, PageHeader, R, recordCard, SearchBox, Select, Status, Table, Td, Textarea, ViewTabs } from "../components/ui.tsx";
-import { date, money, moneyIn, num, todayIso } from "../format.ts";
+import { date, money, moneyIn, num, todayIso, unitPrice } from "../format.ts";
 import { locale, tr, trn, trJsx } from "../i18n/index.ts";
 import { printInvoice } from "../printDocs.ts";
 
@@ -236,7 +236,7 @@ function Invoice({ v, me }: { v: InvoiceDetail; me: Me }) {
               <Table head={[tr("Description"), R(tr("Quantity")), R(tr("Unit price")), R(tr("Total"))]}>
                 {v.lines.map((l) => (
                   <tr key={l.id}>
-                    <Td className="whitespace-normal">{l.description}</Td><Td right>{num(l.quantity, 4)}</Td><Td right>{unitPrice(v.currency, l.unitPrice)}</Td><Td right>{cash(l.amount)}</Td>
+                    <Td className="whitespace-normal">{l.description}</Td><Td right>{num(l.quantity, 4)}</Td><Td right>{unitPrice(l.unitPrice, v.currency)}</Td><Td right>{cash(l.amount)}</Td>
                   </tr>
                 ))}
               </Table>
@@ -291,9 +291,6 @@ function Invoice({ v, me }: { v: InvoiceDetail; me: Me }) {
   );
 }
 
-/** A unit price keeps its smaller decimals when it has them (0.035 for a clip). */
-export const unitPrice = (currency: string, n: number) => moneyIn(currency, n, Math.abs(n * 100 - Math.round(n * 100)) > 1e-6 ? 4 : 2);
-
 const Banner = ({ children }: { children: ReactNode }) => <div className="mb-4 rounded-xl bg-panel-2 px-4 py-3 text-sm ring-1 ring-line">{children}</div>;
 const Buttons = ({ children, onClose }: { children: ReactNode; onClose: () => void }) => <div className="mt-4 flex justify-end gap-2"><Button onClick={onClose}>{tr("Cancel")}</Button>{children}</div>;
 
@@ -309,7 +306,7 @@ function EditLines({ lines, set, remove, cash }: { lines: DraftLine[]; set: (key
               <Input aria-label={tr("Quantity, line {n}", { n: i + 1 })} type="number" min={0} step="any" className={cx("text-right", over && "border-bad")} value={l.quantity} onChange={(e) => set(l.key, { quantity: e.target.value })} />
               {l.max != null && <div className={cx("mt-0.5 text-xs", over ? "text-bad" : "text-muted")}>{tr("{n} shipped, not invoiced", { n: num(l.max, 4) })}</div>}
             </Td>
-            <Td right className="min-w-32"><Input aria-label={tr("Unit price, line {n}", { n: i + 1 })} type="number" step="any" className="text-right" value={l.unitPrice} onChange={(e) => set(l.key, { unitPrice: e.target.value })} title={l.salesOrderLineId ? undefined : tr("A minus amount is a discount")} /></Td>
+            <Td right className="min-w-32"><Input aria-label={tr("Unit price, line {n}", { n: i + 1 })} type="number" step="0.0001" className="text-right" value={l.unitPrice} onChange={(e) => set(l.key, { unitPrice: e.target.value })} title={l.salesOrderLineId ? undefined : tr("A minus amount is a discount")} /></Td>
             <Td right>{cash(lineAmount({ quantity: Number(l.quantity || 0), unitPrice: Number(l.unitPrice || 0) }))}</Td>
             <Td right><Button variant="ghost" aria-label={tr("Remove line {n}", { n: i + 1 })} onClick={() => remove(l.key)}><Trash2 className="h-4 w-4" /></Button></Td>
           </tr>

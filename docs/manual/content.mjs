@@ -94,6 +94,7 @@ export const MANUAL = {
           "Go to Supply → Parts & materials. Use the tabs and the search box to find a part.",
           "Raw material: press “New part”, choose the type Material, the unit (m, kg, ea…) and the unit cost, then “Save part”.",
           "Open any part to see its drawings and 3D model, its operations and materials, its stock and its packing.",
+          "Created by mistake? Open the part, then “More” → “Delete part”. A part already used on a quote, order, job, purchase or in stock cannot be deleted: set its Status to Inactive instead.",
         ],
       },
       {
@@ -409,6 +410,7 @@ export const MANUAL = {
           "Allez dans Achats et stock → Pièces et matières. Utilisez les onglets et la recherche pour trouver une pièce.",
           "Matière première : appuyez sur « Nouvelle pièce », choisissez le type Matière, l'unité (m, kg, ea…) et le coût unitaire, puis « Enregistrer la pièce ».",
           "Ouvrez une pièce pour voir ses plans et son modèle 3D, ses opérations et matières, son stock et son emballage.",
+          "Créée par erreur ? Ouvrez la pièce, puis « Plus » → « Supprimer la pièce ». Une pièce déjà utilisée sur un devis, une commande, un OF, un achat ou en stock ne peut pas être supprimée : mettez son statut sur Inactif.",
         ],
       },
       {

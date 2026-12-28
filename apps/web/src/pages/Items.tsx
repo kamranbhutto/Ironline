@@ -9,8 +9,8 @@ import { InspectionPlan } from "../components/InspectionPlan.tsx";
 import { PartStock } from "./Inventory.tsx";
 import { PartPacking } from "./PartPacking.tsx";
 import { MaterialSheet, PartFlat, type FlatPattern } from "./Nesting.tsx";
-import { Badge, Button, ButtonLink, Card, cx, DetailTitle, ErrorNote, InsetField, insetControl, Loading, MetricCard, PageHeader, PillTabs, recordCard, SearchBox, Status, TabPanel, Table, Td, R, ListBar, ViewTabs } from "../components/ui.tsx";
-import { money, num } from "../format.ts";
+import { Badge, Button, ButtonLink, Card, cx, DetailTitle, ErrorNote, InsetField, insetControl, Loading, MetricCard, Modal, MoreMenu, PageHeader, PillTabs, recordCard, SearchBox, Status, TabPanel, Table, Td, R, ListBar, ViewTabs } from "../components/ui.tsx";
+import { money, num, unitCost, unitPrice } from "../format.ts";
 import { tr, trn } from "../i18n/index.ts";
 
 const TYPES = [
@@ -51,8 +51,8 @@ export function ItemsPage() {
                 <Td>{i.revision}</Td>
                 <Td className="max-w-80 truncate">{i.description}</Td>
                 <Td><span className="rounded-md bg-panel-2 px-2 py-0.5 text-xs">{typeLabel(i.type)}</span></Td>
-                <Td right>{i.unitCost ? money(i.unitCost) : "—"}</Td>
-                <Td right>{i.salePrice ? money(i.salePrice) : "—"}</Td>
+                <Td right>{i.unitCost ? unitCost(i.unitCost) : "—"}</Td>
+                <Td right>{i.salePrice ? unitPrice(i.salePrice) : "—"}</Td>
                 <Td>{!i.active && <Status value="inactive" />}</Td>
               </tr>
             ))}
@@ -132,6 +132,15 @@ export function ItemEditorPage() {
     },
   });
 
+  const [deleting, setDeleting] = useState(false);
+  const del = useMutation({
+    mutationFn: () => api(`/items/${id}`, "DELETE"),
+    onSuccess: () => {
+      nav("/items", { replace: true });
+      qc.invalidateQueries({ queryKey: ["items"] });
+    },
+  });
+
   if (id && !item.data) return item.error ? <ErrorNote error={item.error} /> : <Loading />;
   const fields = save.error instanceof ApiError ? save.error.fields ?? {} : {};
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
@@ -162,15 +171,24 @@ export function ItemEditorPage() {
           <>
             {save.isSuccess && <span className="text-sm text-ok">{tr("Saved")}</span>}
             <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? (queued.length ? tr("Saving and uploading…") : tr("Saving…")) : tr("Save part")}</Button>
+            {id && <MoreMenu items={[{ label: tr("Delete part"), danger: true, onClick: () => (del.reset(), setDeleting(true)) }]} />}
           </>
         }
       />
+      <Modal open={deleting} title={tr("Delete {name}?", { name: item.data?.partNumber ?? "" })} onClose={() => setDeleting(false)}>
+        <p className="text-sm">{tr("The part and its drawings are deleted for good. Only a part that was never used can be deleted.")}</p>
+        <div className="mt-3"><ErrorNote error={del.error} /></div>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button onClick={() => setDeleting(false)}>{tr("Cancel")}</Button>
+          <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate()}>{tr("Delete part")}</Button>
+        </div>
+      </Modal>
       {!Object.keys(fields).length && <div className="mb-4"><ErrorNote error={save.error} /></div>}
       {uploadError && <div className="mb-4"><ErrorNote error={new Error(uploadError)} /></div>}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-5">
-        <MetricCard label={made ? tr("Cost per piece") : tr("Unit cost")} value={money(cost10)} tone="line" note={made ? (has ? tr("At a batch of 10") : tr("Add routing and materials")) : tr("Per {unit}", { unit: form.uom || tr("unit") })} />
-        <MetricCard label={tr("List price")} value={price ? money(price) : "—"} tone="accent" note={price ? tr("Per {unit}", { unit: form.uom || tr("unit") }) : tr("Not set")} />
+        <MetricCard label={made ? tr("Cost per piece") : tr("Unit cost")} value={unitCost(cost10)} tone="line" note={made ? (has ? tr("At a batch of 10") : tr("Add routing and materials")) : tr("Per {unit}", { unit: form.uom || tr("unit") })} />
+        <MetricCard label={tr("List price")} value={price ? unitPrice(price) : "—"} tone="accent" note={price ? tr("Per {unit}", { unit: form.uom || tr("unit") }) : tr("Not set")} />
         <MetricCard
           label={tr("Margin")}
           value={marginPct == null ? "—" : `${num(marginPct, 1)}%`}
@@ -205,12 +223,12 @@ export function ItemEditorPage() {
               <datalist id="units">{["ea", tr("sheet"), "m²", "m", "mm", "kg", "l", "sq ft", "ft", "lb"].map((u) => <option key={u} value={u} />)}</datalist>
               {made ? (
                 <InsetField label={tr("Cost per piece (from routing)")}>
-                  <div className="num text-[15px]">{money(cost10)}</div>
+                  <div className="num text-[15px]">{unitCost(cost10)}</div>
                 </InsetField>
               ) : (
                 <InsetField label={tr("Unit cost")}><input type="number" step="0.0001" min={0} className={cx(insetControl, "num")} value={form.unitCost} onChange={set("unitCost")} /></InsetField>
               )}
-              <InsetField label={tr("List price")}><input type="number" step="0.01" min={0} className={cx(insetControl, "num")} value={form.salePrice} onChange={set("salePrice")} /></InsetField>
+              <InsetField label={tr("List price")}><input type="number" step="0.0001" min={0} className={cx(insetControl, "num")} value={form.salePrice} onChange={set("salePrice")} /></InsetField>
             </div>
             <InsetField label={tr("Status")} tone={form.active ? "ok" : undefined}>
               <select className={insetControl} value={form.active ? "1" : "0"} onChange={(e) => setForm({ ...form, active: e.target.value === "1" })}>
@@ -280,7 +298,7 @@ export function ItemEditorPage() {
                 ].map(([k, v]) => (
                   <div key={k as string} className="rounded-lg bg-panel-2 px-3 py-2.5">
                     <div className="text-xs text-muted">{k}</div>
-                    <div className="num mt-0.5 text-lg font-semibold">{money(v as number)}</div>
+                    <div className="num mt-0.5 text-lg font-semibold">{unitCost(v as number)}</div>
                   </div>
                 ))}
               </div>
@@ -290,7 +308,7 @@ export function ItemEditorPage() {
                   return (
                     <tr key={q}>
                       <Td className="num">{q} {form.uom}</Td>
-                      <Td right>{money(each)}</Td>
+                      <Td right>{unitCost(each)}</Td>
                       <Td right>{money(each * q)}</Td>
                       <Td right className={price && (price - each) / price < 0.15 ? "text-bad" : "text-muted"}>{price ? `${num(((price - each) / price) * 100, 1)}%` : "—"}</Td>
                     </tr>

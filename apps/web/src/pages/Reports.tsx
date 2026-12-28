@@ -9,7 +9,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api.ts";
 import { Badge, Button, cx, ErrorNote, Input, Loading, Modal, PageHeader, Select, Table, TabPanel, Td } from "../components/ui.tsx";
-import { money, num } from "../format.ts";
+import { money, num, unitCost } from "../format.ts";
 import { locale, tr, trn, trc } from "../i18n/index.ts";
 import { AGG_LABEL, applyFilters, compute, PALETTE, toCsv, valueKey, type Agg, type Chart, type Column, type Result, type Row, type View } from "@ironline/shared";
 
@@ -687,7 +687,7 @@ function Underlying({ rows, cols, view }: { rows: Row[]; cols: Column[]; view: V
           <tr key={i}>
             {shown.map((c) => (
               <Td key={c.key} right={c.type === "number" || c.type === "money"}>
-                {r[c.key] == null ? "—" : c.type === "money" ? money(Number(r[c.key])) : c.type === "number" ? num(Number(r[c.key]), 4) : String(r[c.key])}
+                {r[c.key] == null ? "—" : c.type === "money" ? unitCost(Number(r[c.key])) : c.type === "number" ? num(Number(r[c.key]), 4) : String(r[c.key])}
               </Td>
             ))}
           </tr>

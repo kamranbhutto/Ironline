@@ -2,8 +2,9 @@
  * Quote-line costing and pricing. Runs in the browser (live preview while estimating)
  * and on the server (the stored, authoritative numbers), so both always agree.
  *
- * Money is rounded to 4 decimals for costs and 2 decimals for prices at the end of each
- * step; inputs are numbers parsed from the database's numeric strings.
+ * Costs are rounded to 4 decimals and totals to the cent at the end of each step. A unit price
+ * is a whole number of cents, except below 1.00, where cents are too coarse (a label at 0.026),
+ * and a price typed in by hand: both keep 4 decimals. Inputs are numbers parsed from the database's numeric strings.
  */
 
 export interface OperationInput {
@@ -55,6 +56,8 @@ export const round = (value: number, places: number): number => {
   return Math.round((value + Number.EPSILON) * f) / f;
 };
 
+const calculatedPrice = (n: number) => round(n, Math.abs(n) < 1 ? 4 : 2);
+
 export function operationCost(op: OperationInput, quantity: number): number {
   return round((op.setupHours + op.runHoursPerUnit * quantity) * op.rate, 4);
 }
@@ -84,8 +87,8 @@ export function priceLine(line: LineInput): LineCost {
   const unitCost = round(totalCost / q, 4);
   const unitPrice =
     line.unitPriceOverride != null
-      ? round(line.unitPriceOverride, 2)
-      : round(unitCost * (1 + line.markupPct / 100), 2);
+      ? round(line.unitPriceOverride, 4)
+      : calculatedPrice(unitCost * (1 + line.markupPct / 100));
   const totalPrice = round(unitPrice * q, 2);
   const marginPct = totalPrice > 0 ? round(((totalPrice - totalCost) / totalPrice) * 100, 2) : 0;
   const totalHours = round(

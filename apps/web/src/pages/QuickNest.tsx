@@ -217,7 +217,7 @@ export function QuickNestPage({ org }: { org: string }) {
               {([["l", tr("Length, mm")], ["w", tr("Width, mm")], ["gap", tr("Gap between parts, mm")], ["margin", tr("Edge margin, mm")]] as const).map(([k, text]) => (
                 <label key={k}>
                   <span className="mb-1 block text-muted">{text}</span>
-                  <Input type="number" min={0} step={k === "gap" ? 0.5 : 1} value={s[k]} onChange={(e) => (k === "l" || k === "w" ? setMatId("") : undefined, setS({ ...s, [k]: e.target.value }))} />
+                  <Input type="number" min={0} step="any" value={s[k]} onChange={(e) => (k === "l" || k === "w" ? setMatId("") : undefined, setS({ ...s, [k]: e.target.value }))} />
                 </label>
               ))}
             </div>

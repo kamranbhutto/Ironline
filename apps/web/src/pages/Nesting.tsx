@@ -448,7 +448,7 @@ export function NewNestPage() {
             <div className="grid grid-cols-2 gap-3">
               <label>
                 <span className="mb-1 block text-muted">{tr("Gap between parts, mm")}</span>
-                <Input type="number" min={0} step={0.5} value={gap} onChange={(e) => setGap(e.target.value)} />
+                <Input type="number" min={0} step="any" value={gap} onChange={(e) => setGap(e.target.value)} />
               </label>
               <label>
                 <span className="mb-1 block text-muted">{tr("Edge margin, mm")}</span>
@@ -642,7 +642,7 @@ export function NestPage() {
           {notReleased.length > 0 && <ErrorNote error={new Error(tr("Release these jobs first: {jobs}", { jobs: notReleased.map((l) => l.jobNumber).join(", ") }))} />}
           <label className="block">
             <span className="mb-1 block text-muted">{tr("Machine hours to book")}</span>
-            <Input type="number" min={0} step={0.01} placeholder={num(n.estimatedHours, 2)} value={hours} onChange={(e) => setHours(e.target.value)} />
+            <Input type="number" min={0} step="any" placeholder={num(n.estimatedHours, 2)} value={hours} onChange={(e) => setHours(e.target.value)} />
             <span className="mt-1 block text-xs text-muted">{tr("Empty books the estimate. Enter 0 when the operator clocked the time on the job steps.")}</span>
           </label>
           <ErrorNote error={cut.error} />
@@ -736,9 +736,9 @@ export function PartFlat({ itemId, flat, files, onUseInBom }: { itemId: string; 
         <div className="rounded-xl p-3 ring-1 ring-line/70">
           <div className="mb-2 text-sm font-medium">{tr("Or a rectangular blank")}</div>
           <div className="flex flex-wrap items-end gap-2">
-            <Input type="number" min={0} step={0.1} placeholder={tr("Length, mm")} className="w-28" value={w} onChange={(e) => setW(e.target.value)} />
+            <Input type="number" min={0} step="any" placeholder={tr("Length, mm")} className="w-28" value={w} onChange={(e) => setW(e.target.value)} />
             <span className="pb-2 text-muted">×</span>
-            <Input type="number" min={0} step={0.1} placeholder={tr("Width, mm")} className="w-28" value={h} onChange={(e) => setH(e.target.value)} />
+            <Input type="number" min={0} step="any" placeholder={tr("Width, mm")} className="w-28" value={h} onChange={(e) => setH(e.target.value)} />
             <Button type="button" disabled={save.isPending || !(Number(w) > 0 && Number(h) > 0)} onClick={() => save.mutate({ source: "rect", w: Number(w), h: Number(h) })}>{tr("Use blank size")}</Button>
             {flat && <Button type="button" variant="ghost" disabled={save.isPending} onClick={() => save.mutate({ source: "none" })}>{tr("Remove")}</Button>}
           </div>
@@ -787,10 +787,10 @@ export function MaterialSheet({ itemId, uom, sheetL, sheetW, thickness }: { item
     <div className="max-w-xl space-y-3 text-sm">
       <p className="text-muted">{tr("Give the full sheet size to nest parts on this material. Remnants keep their own size.")}</p>
       <div className="flex flex-wrap items-end gap-2">
-        <label><span className="mb-1 block text-muted">{tr("Length, mm")}</span><Input type="number" min={0} className="w-28" value={l} onChange={(e) => setL(e.target.value)} /></label>
+        <label><span className="mb-1 block text-muted">{tr("Length, mm")}</span><Input type="number" min={0} step="any" className="w-28" value={l} onChange={(e) => setL(e.target.value)} /></label>
         <span className="pb-2 text-muted">×</span>
-        <label><span className="mb-1 block text-muted">{tr("Width, mm")}</span><Input type="number" min={0} className="w-28" value={w} onChange={(e) => setW(e.target.value)} /></label>
-        <label><span className="mb-1 block text-muted">{tr("Thickness, mm")}</span><Input type="number" min={0} step={0.1} className="w-24" value={t} onChange={(e) => setT(e.target.value)} /></label>
+        <label><span className="mb-1 block text-muted">{tr("Width, mm")}</span><Input type="number" min={0} step="any" className="w-28" value={w} onChange={(e) => setW(e.target.value)} /></label>
+        <label><span className="mb-1 block text-muted">{tr("Thickness, mm")}</span><Input type="number" min={0} step="any" className="w-24" value={t} onChange={(e) => setT(e.target.value)} /></label>
         <Button type="button" variant="primary" disabled={save.isPending} onClick={() => save.mutate({ sheetL: l ? Number(l) : null, sheetW: w ? Number(w) : null, thickness: t ? Number(t) : null })}>{tr("Save sheet size")}</Button>
         {save.isSuccess && <span className="pb-2 text-ok">{tr("Saved")}</span>}
       </div>
