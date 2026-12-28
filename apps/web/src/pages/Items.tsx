@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, ApiError, qs, type Item, type ItemDetail, type WorkCenter } from "../api.ts";
@@ -9,7 +9,7 @@ import { InspectionPlan } from "../components/InspectionPlan.tsx";
 import { PartStock } from "./Inventory.tsx";
 import { PartPacking } from "./PartPacking.tsx";
 import { MaterialSheet, PartFlat, type FlatPattern } from "./Nesting.tsx";
-import { Badge, Button, ButtonLink, Card, cx, DetailTitle, ErrorNote, InsetField, insetControl, Loading, MetricCard, Modal, MoreMenu, PageHeader, PillTabs, recordCard, SearchBox, Status, TabPanel, Table, Td, R, ListBar, ViewTabs } from "../components/ui.tsx";
+import { Badge, Button, ButtonLink, Card, cx, DetailTitle, ErrorNote, InsetField, insetControl, Loading, MetricCard, Modal, PageHeader, PillTabs, recordCard, SearchBox, Status, TabPanel, Table, Td, R, ListBar, ViewTabs } from "../components/ui.tsx";
 import { money, num, unitCost, unitPrice } from "../format.ts";
 import { tr, trn } from "../i18n/index.ts";
 
@@ -27,14 +27,27 @@ const typeLabel = (t: string) => {
 export function ItemsPage() {
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
+  const [picked, setPicked] = useState<Item[] | null>(null); // null: not choosing parts to delete
+  const [deleting, setDeleting] = useState<Item[] | null>(null);
   const nav = useNavigate();
+  const toggle = (i: Item) => setPicked((p) => (p ?? []).some((x) => x.id === i.id) ? p!.filter((x) => x.id !== i.id) : [...(p ?? []), i]);
   const list = useQuery({ queryKey: ["items", q, type], queryFn: () => api<Item[]>(`/items${qs({ q, type })}`) });
   return (
     <>
       <PageHeader
         title={tr("Parts & materials")}
         sub={tr("Everything you make, buy or stock, with routings and bills of material")}
-        actions={<ButtonLink to="/items/new" variant="primary"><Plus className="h-4 w-4" /> {tr("Add part")}</ButtonLink>}
+        actions={picked ? (
+          <>
+            <Button onClick={() => setPicked(null)}>{tr("Cancel")}</Button>
+            <Button variant="danger" disabled={!picked.length} onClick={() => setDeleting(picked)}><Trash2 className="h-4 w-4" /> {picked.length ? trn(picked.length, "Delete {n} part", "Delete {n} parts") : tr("Tick the parts to delete")}</Button>
+          </>
+        ) : (
+          <>
+            <Button variant="danger" disabled={!list.data?.length} onClick={() => setPicked([])}><Trash2 className="h-4 w-4" /> {tr("Delete parts")}</Button>
+            <ButtonLink to="/items/new" variant="primary"><Plus className="h-4 w-4" /> {tr("Add part")}</ButtonLink>
+          </>
+        )}
       />
       <Card pad={false}>
         <ListBar>
@@ -46,20 +59,67 @@ export function ItemsPage() {
         {list.isLoading ? <Loading /> : (
           <Table head={[tr("Part number"), tr("Rev"), tr("Description"), tr("Type"), R(tr("Unit cost")), R(tr("Price")), ""]} empty={tr("No parts yet.")}>
             {(list.data ?? []).map((i) => (
-              <tr key={i.id} className="cursor-pointer hover:bg-panel-2" onClick={() => nav(`/items/${i.id}`)}>
-                <Td className="num font-medium">{i.partNumber}</Td>
+              <tr key={i.id} className="cursor-pointer hover:bg-panel-2" onClick={() => (picked ? toggle(i) : nav(`/items/${i.id}`))}>
+                <Td className="num font-medium">
+                  {picked && <input type="checkbox" className="mr-3 h-4 w-4 align-middle" aria-label={tr("Choose {name}", { name: i.partNumber })} checked={picked.some((x) => x.id === i.id)} onChange={() => toggle(i)} onClick={(e) => e.stopPropagation()} />}
+                  {i.partNumber}
+                </Td>
                 <Td>{i.revision}</Td>
                 <Td className="max-w-80 truncate">{i.description}</Td>
                 <Td><span className="rounded-md bg-panel-2 px-2 py-0.5 text-xs">{typeLabel(i.type)}</span></Td>
                 <Td right>{i.unitCost ? unitCost(i.unitCost) : "—"}</Td>
                 <Td right>{i.salePrice ? unitPrice(i.salePrice) : "—"}</Td>
-                <Td>{!i.active && <Status value="inactive" />}</Td>
+                <Td right>
+                  <span className="inline-flex items-center gap-2">
+                    {!i.active && <Status value="inactive" />}
+                    {!picked && <Button variant="ghost" className="-my-2" aria-label={tr("Delete {name}", { name: i.partNumber })} title={tr("Delete part")} onClick={(e) => (e.stopPropagation(), setDeleting([i]))}><Trash2 className="h-4 w-4" /></Button>}
+                  </span>
+                </Td>
               </tr>
             ))}
           </Table>
         )}
       </Card>
+      {deleting && <DeleteParts parts={deleting} onClose={() => (setDeleting(null), setPicked(null))} onDeleted={() => (setDeleting(null), setPicked(null))} />}
     </>
+  );
+}
+
+/** Ask, then delete one or more parts. Parts already used stay, and the dialog says why. */
+function DeleteParts({ parts, onClose, onDeleted }: { parts: Pick<Item, "id" | "partNumber">[]; onClose: () => void; onDeleted: () => void }) {
+  const qc = useQueryClient();
+  const del = useMutation({
+    mutationFn: async () => {
+      const kept: { name: string; why: string }[] = [];
+      for (const p of parts) await api(`/items/${p.id}`, "DELETE").catch((e: Error) => kept.push({ name: p.partNumber, why: e.message }));
+      return kept;
+    },
+    onSuccess: (kept) => {
+      if (kept.length < parts.length) qc.invalidateQueries({ queryKey: ["items"] });
+      if (!kept.length) onDeleted();
+    },
+  });
+  const kept = del.data ?? [];
+  const gone = del.data ? parts.length - kept.length : 0;
+  return (
+    <Modal open title={parts.length === 1 ? tr("Delete {name}?", { name: parts[0]!.partNumber }) : trn(parts.length, "Delete {n} part?", "Delete {n} parts?")} onClose={onClose}>
+      {!kept.length ? (
+        <>
+          {parts.length > 1 && <p className="num mb-2 max-h-40 overflow-auto text-sm font-medium">{parts.map((p) => p.partNumber).join(", ")}</p>}
+          <p className="text-sm">{tr("The part and its drawings are deleted for good. Only a part that was never used can be deleted.")}</p>
+        </>
+      ) : (
+        <div className="space-y-2 text-sm">
+          {gone > 0 && <p className="text-ok">{trn(gone, "{n} part deleted.", "{n} parts deleted.")}</p>}
+          <p>{tr("Not deleted:")}</p>
+          <ul className="max-h-60 space-y-1.5 overflow-auto">{kept.map((k) => <li key={k.name}><b className="num">{k.name}</b>: {k.why}</li>)}</ul>
+        </div>
+      )}
+      <div className="mt-4 flex justify-end gap-2">
+        <Button onClick={onClose} disabled={del.isPending}>{kept.length ? tr("Close") : tr("Cancel")}</Button>
+        {!kept.length && <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate()}>{parts.length === 1 ? tr("Delete part") : trn(parts.length, "Delete {n} part", "Delete {n} parts")}</Button>}
+      </div>
+    </Modal>
   );
 }
 
@@ -133,13 +193,6 @@ export function ItemEditorPage() {
   });
 
   const [deleting, setDeleting] = useState(false);
-  const del = useMutation({
-    mutationFn: () => api(`/items/${id}`, "DELETE"),
-    onSuccess: () => {
-      nav("/items", { replace: true });
-      qc.invalidateQueries({ queryKey: ["items"] });
-    },
-  });
 
   if (id && !item.data) return item.error ? <ErrorNote error={item.error} /> : <Loading />;
   const fields = save.error instanceof ApiError ? save.error.fields ?? {} : {};
@@ -171,18 +224,11 @@ export function ItemEditorPage() {
           <>
             {save.isSuccess && <span className="text-sm text-ok">{tr("Saved")}</span>}
             <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? (queued.length ? tr("Saving and uploading…") : tr("Saving…")) : tr("Save part")}</Button>
-            {id && <MoreMenu items={[{ label: tr("Delete part"), danger: true, onClick: () => (del.reset(), setDeleting(true)) }]} />}
+            {id && <Button variant="danger" onClick={() => setDeleting(true)}><Trash2 className="h-4 w-4" /> {tr("Delete part")}</Button>}
           </>
         }
       />
-      <Modal open={deleting} title={tr("Delete {name}?", { name: item.data?.partNumber ?? "" })} onClose={() => setDeleting(false)}>
-        <p className="text-sm">{tr("The part and its drawings are deleted for good. Only a part that was never used can be deleted.")}</p>
-        <div className="mt-3"><ErrorNote error={del.error} /></div>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button onClick={() => setDeleting(false)}>{tr("Cancel")}</Button>
-          <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate()}>{tr("Delete part")}</Button>
-        </div>
-      </Modal>
+      {deleting && item.data && <DeleteParts parts={[item.data]} onClose={() => setDeleting(false)} onDeleted={() => nav("/items", { replace: true })} />}
       {!Object.keys(fields).length && <div className="mb-4"><ErrorNote error={save.error} /></div>}
       {uploadError && <div className="mb-4"><ErrorNote error={new Error(uploadError)} /></div>}
 
