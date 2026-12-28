@@ -285,3 +285,7 @@ adapts.
 84. **Deleting a part** is only for one never used (no quote, order, job, nest, purchase, stock or
     bill of material). It goes for good, with its drawings, inspection plan and vendor prices; the
     history keeps its number. A used part can only be made inactive.
+85. **A bought part on a quote** is its own material: one per piece at its unit cost, sold at its
+    list price (or cost plus markup when it has none). The job then picks it from stock and the
+    buying plan orders what is missing. Parts made in house are still priced from their routing.
+    Quotes made before 2026-12-28 are not changed: choose the part again to fill the line.

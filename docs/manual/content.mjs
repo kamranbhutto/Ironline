@@ -137,7 +137,7 @@ export const MANUAL = {
         text: ["A quote prices each line from real machine time and material: operations × hourly rate, materials with scrap, outside services, packaging, then your markup. Prices at other quantities are shown at once."],
         steps: [
           "Press “New quote” and choose the customer and contact.",
-          "Press “Add line”. Choose a part from the catalogue (it fills the operations and materials) or describe a one-off part and add its operations and materials.",
+          "Press “Add line”. Choose a part from the catalogue (it fills the operations and materials) or describe a one-off part and add its operations and materials. A bought part brings its unit cost and its list price.",
           "Enter the quantity and the markup %, or a fixed unit price. Check “Packaging / pc”: it is filled from the part's packing study and can be changed.",
           "Look at the cost summary (labor & machine, material, outside services, packaging) and the margin.",
           "Press “Mark as sent” when the customer has it. When the customer agrees, open “More” → “Won — create order”, enter the customer PO number and press “Create sales order”.",
@@ -453,7 +453,7 @@ export const MANUAL = {
         text: ["Un devis chiffre chaque ligne à partir du temps machine et de la matière réels : opérations × taux horaire, matières avec rebut, sous-traitance, emballage, puis votre majoration. Les prix pour d'autres quantités s'affichent aussitôt."],
         steps: [
           "Appuyez sur « Nouveau devis » et choisissez le client et le contact.",
-          "Appuyez sur « Ajouter une ligne ». Choisissez une pièce du catalogue (elle remplit les opérations et les matières) ou décrivez une pièce unique et ajoutez ses opérations et matières.",
+          "Appuyez sur « Ajouter une ligne ». Choisissez une pièce du catalogue (elle remplit les opérations et les matières) ou décrivez une pièce unique et ajoutez ses opérations et matières. Une pièce achetée apporte son coût unitaire et son prix catalogue.",
           "Saisissez la quantité et la majoration %, ou un prix unitaire fixe. Vérifiez « Emballage / pièce » : il est repris de l'étude d'emballage de la pièce et peut être modifié.",
           "Regardez le récapitulatif des coûts (main-d'œuvre et machine, matière, sous-traitance, emballage) et la marge.",
           "Appuyez sur « Marquer envoyé » quand le client l'a reçu. Quand le client accepte, ouvrez « Plus » → « Gagné — créer la commande », saisissez le n° de commande du client et appuyez sur « Créer la commande ».",

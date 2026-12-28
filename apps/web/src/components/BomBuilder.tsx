@@ -231,7 +231,7 @@ export function BomBuilder(p: {
   const inBom = new Set(p.bom.map((b) => b.componentItemId));
   const match = (s: string) => !q || s.toLowerCase().includes(q.toLowerCase());
   const libItems = components.filter(
-    (x) => (lib === "materials" ? x.type === "material" : x.type !== "material" && ((buy && x.type !== "manufactured") || (make && x.type === "manufactured"))) && match(`${x.partNumber} ${x.description}`),
+    (x) => x.active && (lib === "materials" ? x.type === "material" : x.type !== "material" && ((buy && x.type !== "manufactured") || (make && x.type === "manufactured"))) && match(`${x.partNumber} ${x.description}`),
   );
   const libOps = p.workCenters.filter((w) => w.active && match(`${w.code} ${w.name}`));
 

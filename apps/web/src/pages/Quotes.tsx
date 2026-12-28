@@ -226,15 +226,20 @@ export function QuoteEditorPage() {
 
   const fillFromItem = async (i: number, itemId: string) => {
     if (!itemId) return update(i, { itemId: "" });
+    const hadPart = !!lines[i]?.itemId; // its price may be that part's list price: don't carry it over
     update(i, { itemId });
     const it = await api<ItemDetail>(`/items/${itemId}`);
     const pack = it.packSpec ? it.packSpec.packagingPerPart ?? it.packSpec.costPerPart : null;
+    // A bought part with no steps of its own costs what we pay for it: the part is its own material,
+    // so the job asks for it from stock and the buying plan orders it. It sells at its list price.
+    const bought = it.type === "purchased" && !it.routing.length && !it.bom.length;
     update(i, {
       itemId,
+      ...(bought && it.salePrice > 0 ? { unitPriceOverride: String(it.salePrice) } : hadPart ? { unitPriceOverride: "" } : {}),
       packagingPerUnit: pack == null ? "" : String(pack),
       description: `${it.partNumber} ${tr("rev {rev}", { rev: it.revision })} — ${it.description}`,
       operations: it.routing.map((r) => ({ workCenterId: r.workCenterId, description: r.description ?? "", setupHours: String(r.setupHours), runHoursPerUnit: String(r.runHoursPerUnit), rate: "" })),
-      materials: it.bom.map((b) => ({ kind: b.type === "service" ? "service" : "material", itemId: b.componentItemId, description: `${b.partNumber} ${b.description}`, quantityPer: String(b.quantityPer), unitCost: String(b.unitCost), scrapPct: String(b.scrapPct), perLot: false })),
+      materials: bought ? [{ kind: "material", itemId, description: `${it.partNumber} ${it.description}`, quantityPer: "1", unitCost: String(it.unitCost), scrapPct: "0", perLot: false }] : it.bom.map((b) => ({ kind: b.type === "service" ? "service" : "material", itemId: b.componentItemId, description: `${b.partNumber} ${b.description}`, quantityPer: String(b.quantityPer), unitCost: String(b.unitCost), scrapPct: String(b.scrapPct), perLot: false })),
     });
   };
 
@@ -458,6 +463,7 @@ function LineEditor(p: {
   onCopy: () => void;
 }) {
   const { line, result: r, onChange } = p;
+  const part = p.items.find((i) => i.id === line.itemId);
   const setOp = (j: number, patch: Partial<OpF>) => onChange({ operations: line.operations.map((o, k) => (k === j ? { ...o, ...patch } : o)) });
   const setMat = (j: number, patch: Partial<MatF>) => onChange({ materials: line.materials.map((m, k) => (k === j ? { ...m, ...patch } : m)) });
   const breaks = useMemo(() => {
@@ -508,17 +514,17 @@ function LineEditor(p: {
         <div className="space-y-5 border-t border-line p-4">
           <div className="grid gap-3 sm:grid-cols-6">
             <div className="sm:col-span-2">
-              <Field label={tr("Part from catalogue")} hint={tr("Fills routing and BOM")}>
+              <Field label={tr("Part from catalogue")} hint={tr("Fills price, operations and materials")}>
                 <Select value={line.itemId} onChange={(e) => p.onItem(e.target.value)}>
                   <option value="">{tr("One-off part")}</option>
-                  {p.items.filter((i) => i.type === "manufactured" || i.type === "purchased").map((i) => <option key={i.id} value={i.id}>{tr("{part} rev {rev}", { part: i.partNumber, rev: i.revision })}</option>)}
+                  {p.items.filter((i) => (i.type === "manufactured" || i.type === "purchased") && (i.active || i.id === line.itemId)).map((i) => <option key={i.id} value={i.id}>{tr("{part} rev {rev}", { part: i.partNumber, rev: i.revision })}</option>)}
                 </Select>
               </Field>
             </div>
             <div className="sm:col-span-4"><Field label={tr("Description")}><Input value={line.description} onChange={(e) => onChange({ description: e.target.value })} required /></Field></div>
             <Field label={tr("Quantity")}><Input type="number" min={0} step="any" value={line.quantity} onChange={(e) => onChange({ quantity: e.target.value })} /></Field>
             <Field label={tr("Markup %")}><Input type="number" step="any" value={line.markupPct} onChange={(e) => onChange({ markupPct: e.target.value })} /></Field>
-            <Field label={tr("Fixed unit price")}><Input type="number" min={0} step="0.0001" placeholder={r ? unitCost(r.unitCost * (1 + n(line.markupPct) / 100)) : tr("From markup")} value={line.unitPriceOverride} onChange={(e) => onChange({ unitPriceOverride: e.target.value })} /></Field>
+            <Field label={tr("Fixed unit price")} hint={part?.salePrice ? tr("List price: {price}", { price: unitPrice(part.salePrice) }) : undefined}><Input type="number" min={0} step="0.0001" placeholder={r ? unitCost(r.unitCost * (1 + n(line.markupPct) / 100)) : tr("From markup")} value={line.unitPriceOverride} onChange={(e) => onChange({ unitPriceOverride: e.target.value })} /></Field>
             <Field label={tr("Packaging / pc")} hint={line.itemId ? tr("From the part's packing study") : tr("Box, inner packing, pallet")}><Input type="number" min={0} step="any" placeholder="0.00" value={line.packagingPerUnit} onChange={(e) => onChange({ packagingPerUnit: e.target.value })} /></Field>
           </div>
 
