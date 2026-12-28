@@ -1,7 +1,7 @@
 import { and, asc, eq, getTableColumns, ilike, inArray, or, sql } from "drizzle-orm";
 import type { ItemInput, WorkCenterInput } from "@ironline/shared";
 import type { Db, Tx } from "../db/client.ts";
-import { bomLines, items, jobMaterials, jobs, nests, purchaseOrderLines, quoteLineMaterials, quoteLines, routingOperations, salesOrderLines, stockLots, stockTransactions, workCenters } from "../db/schema.ts";
+import { bomLines, items, jobMaterials, jobOperations, jobs, nests, purchaseOrderLines, quoteLineMaterials, quoteLineOperations, quoteLines, routingOperations, salesOrderLines, stockLots, stockTransactions, workCenters } from "../db/schema.ts";
 import { badRequest, conflict, EDITORS, notFound, requireRole, type Ctx } from "../ctx.ts";
 import { assertOwned, like, logEvent } from "./common.ts";
 import { dropFilesOf } from "./files.ts";
@@ -34,6 +34,31 @@ export async function updateWorkCenter(db: Db, ctx: Ctx, id: string, input: Part
     .returning();
   if (!row) throw notFound("Work center");
   return row;
+}
+
+/** Delete a work center created by mistake. One that a part, quote, job or nest uses stays. */
+export async function deleteWorkCenter(db: Db, ctx: Ctx, id: string) {
+  requireRole(ctx, EDITORS);
+  await db.transaction(async (tx) => {
+    // The lock makes anyone choosing this work center at the same moment wait for the outcome.
+    const [row] = await tx.select().from(workCenters).where(and(eq(workCenters.orgId, ctx.orgId), eq(workCenters.id, id))).for("update");
+    if (!row) throw notFound("Work center");
+    const uses = [
+      [quoteLineOperations, "This work center is on a quote, so it cannot be deleted. Untick Active instead."],
+      [jobOperations, "This work center is on a job, so it cannot be deleted. Untick Active instead."],
+      [nests, "This work center is on a nest, so it cannot be deleted. Untick Active instead."],
+    ] as const;
+    for (const [table, message] of uses) {
+      if ((await tx.select({ id: table.id }).from(table).where(eq(table.workCenterId, id)).limit(1)).length) throw conflict(message);
+    }
+    const parts = await tx.selectDistinct({ partNumber: items.partNumber }).from(routingOperations).innerJoin(items, eq(items.id, routingOperations.itemId)).where(eq(routingOperations.workCenterId, id)).orderBy(asc(items.partNumber)).limit(6);
+    if (parts.length) {
+      const names = parts.slice(0, 5).map((p) => p.partNumber).join(", ") + (parts.length > 5 ? "…" : "");
+      throw conflict("This work center is in the operations of: {parts}. Take it out there first.", { parts: names });
+    }
+    await tx.delete(workCenters).where(eq(workCenters.id, id));
+    await logEvent(tx, ctx, "work_center", id, "deleted", { code: row.code, name: row.name });
+  });
 }
 
 // ── Items with routing and BOM ──────────────────────────────────────────────

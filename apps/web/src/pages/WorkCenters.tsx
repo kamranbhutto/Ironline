@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api, ApiError, type WorkCenter } from "../api.ts";
@@ -17,6 +17,15 @@ export function WorkCentersPage() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["work-centers"], queryFn: () => api<WorkCenter[]>("/work-centers") });
   const [edit, setEdit] = useState<{ id?: string; form: Form } | null>(null);
+  const [deleting, setDeleting] = useState<Pick<WorkCenter, "id" | "code" | "name"> | null>(null);
+  const del = useMutation({
+    mutationFn: (id: string) => api(`/work-centers/${id}`, "DELETE"),
+    onSuccess: () => {
+      for (const k of ["work-centers", "board", "floor-wcs"]) qc.invalidateQueries({ queryKey: [k] });
+      setDeleting(null);
+    },
+  });
+  const askDelete = (w: Pick<WorkCenter, "id" | "code" | "name">) => (del.reset(), setEdit(null), setDeleting(w));
   const [params, setParams] = useSearchParams();
   useEffect(() => {
     if (params.get("new") === "1") (setEdit({ form: blank }), setParams({}, { replace: true }));
@@ -71,11 +80,11 @@ export function WorkCentersPage() {
               const running = col?.cards.some((c) => c.state === "running");
               const late = col?.cards.filter((c) => c.late).length ?? 0;
               return (
+                <div key={w.id} className={cx("flex flex-col rounded-xl bg-panel shadow-panel ring-1 ring-line/70 transition hover:ring-2 hover:ring-accent", !w.active && "opacity-60")}>
                 <button
-                  key={w.id}
                   type="button"
                   onClick={() => (save.reset(), setEdit({ id: w.id, form: { code: w.code, name: w.name, kind: w.kind, hourlyRate: String(w.hourlyRate), capacityHoursPerDay: String(w.capacityHoursPerDay), atPlannedTime: w.atPlannedTime ?? "continue", active: w.active } }))}
-                  className={cx("flex flex-col rounded-xl bg-panel p-4 text-left shadow-panel ring-1 ring-line/70 transition hover:ring-2 hover:ring-accent", !w.active && "opacity-60")}
+                  className="flex flex-1 flex-col rounded-xl p-4 pb-2 text-left"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -109,6 +118,10 @@ export function WorkCentersPage() {
                     <div className="num mt-1 text-xs text-muted">{hours ? (col?.finishDate ? tr("{days} days of work · clear by {date}", { days: num(days, 1), date: date(col.finishDate) }) : tr("{days} days of work", { days: num(days, 1) })) : tr("Idle")}</div>
                   </div>
                 </button>
+                <div className="flex justify-end px-3 pb-3">
+                  <Button variant="ghost" className="text-bad" aria-label={tr("Delete {name}", { name: w.code })} onClick={() => askDelete(w)}><Trash2 className="h-4 w-4" /> {tr("Delete")}</Button>
+                </div>
+                </div>
               );
             })}
             {!all.length && <p className="text-sm text-muted">{tr("Add your machines and work areas to start quoting.")}</p>}
@@ -156,12 +169,23 @@ export function WorkCentersPage() {
             </div>
             {!Object.keys(fields).length && <ErrorNote error={save.error} />}
             <div className="flex justify-end gap-2">
+              {edit.id && <Button variant="ghost" className="mr-auto text-bad" onClick={() => askDelete({ id: edit.id!, code: edit.form.code, name: edit.form.name })}><Trash2 className="h-4 w-4" /> {tr("Delete")}</Button>}
               <Button onClick={() => setEdit(null)}>{tr("Cancel")}</Button>
               <Button type="submit" variant="primary" disabled={save.isPending}>{tr("Save")}</Button>
             </div>
           </form>
         )}
       </Modal>
+      {deleting && (
+        <Modal open title={tr("Delete {name}?", { name: deleting.code })} onClose={() => setDeleting(null)}>
+          {!del.error && <p className="text-sm">{tr("{name} is deleted for good. A work center used on a part, quote, job or nest cannot be deleted.", { name: deleting.name })}</p>}
+          <ErrorNote error={del.error} />
+          <div className="mt-4 flex justify-end gap-2">
+            <Button onClick={() => setDeleting(null)} disabled={del.isPending}>{del.error ? tr("Close") : tr("Cancel")}</Button>
+            {!del.error && <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(deleting.id)}>{tr("Delete work center")}</Button>}
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

@@ -237,6 +237,7 @@ export function buildApp(db: Db, opts: { logger?: boolean; secureCookies?: boole
   app.patch(`${api}/work-centers/:id`, async (req) =>
     inv.updateWorkCenter(db, ctxOf(req), parse(idParam, req.params).id, parse(workCenterSchema.partial(), req.body)),
   );
+  app.delete(`${api}/work-centers/:id`, async (req, reply) => (await inv.deleteWorkCenter(db, ctxOf(req), parse(idParam, req.params).id), reply.status(204).send()));
   app.get(`${api}/items`, async (req) => inv.listItems(db, ctxOf(req), parse(listQuery, req.query)));
   app.post(`${api}/items`, async (req, reply) =>
     reply.status(201).send(await inv.createItem(db, ctxOf(req), parse(itemSchema, req.body))),

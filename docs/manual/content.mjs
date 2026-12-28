@@ -84,7 +84,7 @@ export const MANUAL = {
           "Choose “When the planned time is reached”: Keep running (the operator stops it), Stop the timer, or Finish the step. “Finish the step” suits timed work such as moulding or curing: the step closes by itself and its parts count as good.",
           "Press “Save”.",
         ],
-        tip: "Set up all work centers first: parts, quotes and jobs choose from this list.",
+        tip: "Set up all work centers first: parts, quotes and jobs choose from this list. One created by mistake: press “Delete” on its card. If a part, quote, job or nest uses it, Ironline tells you and keeps it.",
       },
       {
         title: "Parts and materials",
@@ -400,7 +400,7 @@ export const MANUAL = {
           "Choisissez « Quand le temps prévu est atteint » : Continuer (l'opérateur l'arrête), Arrêter le chrono, ou Terminer l'étape. « Terminer l'étape » convient au travail minuté comme le moulage ou la polymérisation : l'étape se clôture seule et ses pièces sont comptées bonnes.",
           "Appuyez sur « Enregistrer ».",
         ],
-        tip: "Créez d'abord tous les postes de travail : les pièces, les devis et les OF les choisissent dans cette liste.",
+        tip: "Créez d'abord tous les postes de travail : les pièces, les devis et les OF les choisissent dans cette liste. Un poste créé par erreur : appuyez sur « Supprimer » sur sa carte. Si une pièce, un devis, un OF ou une imbrication l'utilise, Ironline vous le dit et le garde.",
       },
       {
         title: "Pièces et matières",

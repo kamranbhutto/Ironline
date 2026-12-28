@@ -289,3 +289,5 @@ adapts.
     list price (or cost plus markup when it has none). The job then picks it from stock and the
     buying plan orders what is missing. Parts made in house are still priced from their routing.
     Quotes made before 2026-12-28 are not changed: choose the part again to fill the line.
+86. **Deleting a work center** is only for one that no part, quote, job or nest uses; the message
+    names the parts that use it. A used one can be made inactive instead.
