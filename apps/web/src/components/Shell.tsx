@@ -149,8 +149,8 @@ function useTheme() {
 }
 
 type Hit = { kind: string; id: string; title: string; sub: string | null };
-const HIT_PATH: Record<string, string> = { customer: "customers", item: "items", quote: "quotes", sales_order: "sales-orders", job: "jobs", invoice: "invoices" };
-const HIT_LABEL: Record<string, string> = { customer: "Customer", item: "Part", quote: "Quote", sales_order: "Order", job: "Job", invoice: "Invoice" };
+const HIT_PATH: Record<string, string> = { customer: "customers", item: "items", quote: "quotes", sales_order: "sales-orders", job: "jobs", invoice: "invoices", vendor: "purchasing/vendors", purchase_order: "purchasing/orders" };
+const HIT_LABEL: Record<string, string> = { customer: "Customer", item: "Part", quote: "Quote", sales_order: "Order", job: "Job", invoice: "Invoice", vendor: "Vendor", purchase_order: "Purchase order", work_center: "Work center" };
 
 function GlobalSearch() {
   const [q, setQ] = useState("");
@@ -158,12 +158,22 @@ function GlobalSearch() {
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const nav = useNavigate();
+  // Ask the server once the typing pauses, not on every letter.
+  const typed = q.trim();
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(typed), 180);
+    return () => clearTimeout(t);
+  }, [typed]);
   const hits = useQuery({
-    queryKey: ["search", q],
-    queryFn: () => api<Hit[]>(`/search?q=${encodeURIComponent(q)}`),
-    enabled: q.trim().length >= 2,
+    queryKey: ["search", term],
+    queryFn: () => api<Hit[]>(`/search?q=${encodeURIComponent(term)}`),
+    enabled: term.length >= 2,
     staleTime: 5_000,
   });
+  const waiting = typed !== term || hits.isFetching;
+  // Enter pressed before the answer is in: open the first result when it comes.
+  const enter = useRef(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -175,49 +185,58 @@ function GlobalSearch() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const list = hits.data ?? [];
+  const list = typed === term ? hits.data ?? [] : [];
   const go = (h: Hit) => {
-    nav(`/${HIT_PATH[h.kind]}/${h.id}`);
+    enter.current = false;
+    nav(h.kind === "work_center" ? `/work-centers?open=${h.id}` : `/${HIT_PATH[h.kind]}/${h.id}`);
     setQ("");
     setOpen(false);
     input.current?.blur();
   };
+  useEffect(() => {
+    if (waiting || !enter.current) return;
+    enter.current = false;
+    if (list[0]) go(list[0]);
+  }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="relative w-full max-w-md">
+    // On a phone the box is small until it is used; then it takes the whole header.
+    <div className="relative w-full max-w-md max-sm:focus-within:absolute max-sm:focus-within:inset-x-2 max-sm:focus-within:z-50 max-sm:focus-within:w-auto max-sm:focus-within:max-w-none">
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
       <input
         ref={input}
         type="search"
         value={q}
-        placeholder={tr("Search customers, parts, quotes, orders, jobs")}
+        placeholder={tr("Search customers, parts, orders, jobs, vendors")}
         aria-label={tr("Search")}
-        onChange={(e) => (setQ(e.target.value), setOpen(true), setActive(0))}
+        onChange={(e) => (setQ(e.target.value), setOpen(true), setActive(0), (enter.current = false))}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => ((enter.current = false), setTimeout(() => setOpen(false), 150))}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") (e.preventDefault(), setActive((a) => Math.min(a + 1, list.length - 1)));
           if (e.key === "ArrowUp") (e.preventDefault(), setActive((a) => Math.max(a - 1, 0)));
           if (e.key === "Enter" && list[active]) go(list[active]);
+          else if (e.key === "Enter" && waiting && typed.length >= 2) enter.current = true;
           if (e.key === "Escape") input.current?.blur();
         }}
         className="w-full rounded-lg border border-line bg-panel-2 py-2 pl-9 pr-10 text-sm placeholder:text-muted focus:border-accent focus:bg-panel focus:outline-none focus:ring-3 focus:ring-accent/15"
       />
       <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-line px-1.5 text-[11px] text-muted">/</kbd>
-      {open && q.trim().length >= 2 && (
+      {open && typed.length >= 2 && (
         <div className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-xl bg-panel shadow-xl ring-1 ring-line">
           {list.length === 0 ? (
-            <div className="px-4 py-3 text-sm text-muted">{hits.isFetching ? tr("Searching…") : tr("Nothing matches “{q}”.", { q })}</div>
+            <div className="px-4 py-3 text-sm text-muted">{waiting ? tr("Searching…") : hits.error ? <span className="text-bad">{(hits.error as Error).message}</span> : tr("Nothing matches “{q}”.", { q: typed })}</div>
           ) : (
             <ul className="max-h-96 overflow-y-auto py-1">
               {list.map((h, i) => (
                 <li key={`${h.kind}-${h.id}`}>
                   <button
                     type="button"
+                    ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => go(h)}
                     className={cx("flex w-full items-center gap-3 px-4 py-2 text-left", i === active ? "bg-accent-soft" : "hover:bg-panel-2")}
                   >
-                    <span className="w-12 shrink-0 text-xs text-muted">{HIT_LABEL[h.kind] ? tr(HIT_LABEL[h.kind]!) : h.kind}</span>
+                    <span className="w-24 shrink-0 text-xs text-muted">{HIT_LABEL[h.kind] ? tr(HIT_LABEL[h.kind]!) : h.kind}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{h.title}</span>
                       {h.sub && <span className="block truncate text-xs text-muted">{h.sub}</span>}
@@ -456,7 +475,7 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-line bg-panel px-4 py-2.5 sm:px-6">
+        <header className="relative flex items-center gap-3 border-b border-line bg-panel px-4 py-2.5 sm:px-6">
           <button type="button" onClick={() => setOpen((o) => !o)} aria-label={tr("Menu")} className="rounded-lg p-1.5 hover:bg-panel-2 lg:hidden">
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>

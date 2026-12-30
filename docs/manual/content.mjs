@@ -38,7 +38,7 @@ export const MANUAL = {
         steps: [
           "Use the menu on the left to move between modules: Sales, Production, Quality, Supply, Work centers.",
           "Use “Create” (top) to start a quote, customer, part or order from anywhere.",
-          "Use the search box (key “/”) to find any customer, part, quote, order or job by number or name.",
+          "Use the search box (key “/”) to find any customer, part, quote, order, job, invoice, vendor, purchase order or work center by number or name. Dashes, accents and capitals do not matter: “lb001” finds LB-001.",
           "A red bar on “Shop load” means late work at that work center. Click “Open schedule” to see it.",
         ],
       },
@@ -354,7 +354,7 @@ export const MANUAL = {
         steps: [
           "Utilisez le menu de gauche pour passer d'un module à l'autre : Ventes, Production, Qualité, Achats et stock, Postes de travail.",
           "Utilisez « Créer » (en haut) pour lancer un devis, un client, une pièce ou une commande depuis n'importe quel écran.",
-          "Utilisez la recherche (touche « / ») pour retrouver un client, une pièce, un devis, une commande ou un OF par numéro ou par nom.",
+          "Utilisez la recherche (touche « / ») pour retrouver un client, une pièce, un devis, une commande, un OF, une facture, un fournisseur, un bon de commande ou un poste par numéro ou par nom. Tirets, accents et majuscules ne comptent pas : « lb001 » trouve LB-001.",
           "Une barre rouge dans « Charge atelier » signale du travail en retard sur ce poste. Cliquez sur « Ouvrir le planning » pour le voir.",
         ],
       },

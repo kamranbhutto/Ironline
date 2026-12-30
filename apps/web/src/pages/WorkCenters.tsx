@@ -13,6 +13,8 @@ type Form = { code: string; name: string; kind: string; hourlyRate: string; capa
 const blank: Form = { code: "", name: "", kind: "machine", hourlyRate: "", capacityHoursPerDay: "8", atPlannedTime: "continue", active: true };
 const AT_PLANNED: Record<string, string> = { continue: "Keeps running", stop: "Timer stops", complete: "Step finishes" };
 
+const formOf = (w: WorkCenter): Form => ({ code: w.code, name: w.name, kind: w.kind, hourlyRate: String(w.hourlyRate), capacityHoursPerDay: String(w.capacityHoursPerDay), atPlannedTime: w.atPlannedTime ?? "continue", active: w.active });
+
 export function WorkCentersPage() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["work-centers"], queryFn: () => api<WorkCenter[]>("/work-centers") });
@@ -30,6 +32,14 @@ export function WorkCentersPage() {
   useEffect(() => {
     if (params.get("new") === "1") (setEdit({ form: blank }), setParams({}, { replace: true }));
   }, [params, setParams]);
+  // Opened from the search box.
+  const wanted = params.get("open");
+  useEffect(() => {
+    if (!wanted || !list.data) return;
+    const w = list.data.find((x) => x.id === wanted);
+    if (w) setEdit({ id: w.id, form: formOf(w) });
+    setParams({}, { replace: true });
+  }, [wanted, list.data, setParams]);
   const save = useMutation({
     mutationFn: () => {
       const f = edit!.form;
@@ -83,7 +93,7 @@ export function WorkCentersPage() {
                 <div key={w.id} className={cx("flex flex-col rounded-xl bg-panel shadow-panel ring-1 ring-line/70 transition hover:ring-2 hover:ring-accent", !w.active && "opacity-60")}>
                 <button
                   type="button"
-                  onClick={() => (save.reset(), setEdit({ id: w.id, form: { code: w.code, name: w.name, kind: w.kind, hourlyRate: String(w.hourlyRate), capacityHoursPerDay: String(w.capacityHoursPerDay), atPlannedTime: w.atPlannedTime ?? "continue", active: w.active } }))}
+                  onClick={() => (save.reset(), setEdit({ id: w.id, form: formOf(w) }))}
                   className="flex flex-1 flex-col rounded-xl p-4 pb-2 text-left"
                 >
                   <div className="flex items-start justify-between gap-2">
