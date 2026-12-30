@@ -59,7 +59,7 @@ type OpView = {
   };
   /** Good parts this step can still count. */
   left: number;
-  workCenter: { id: string; code: string; name: string; atPlannedTime?: "continue" | "stop" | "complete" } | null;
+  workCenter: { id: string; code: string; name: string; atPlannedTime?: "continue" | "stop" | "complete"; countByClock?: boolean } | null;
   job: { id: string; number: string; description: string; quantity: number; dueDate: string | null; status: string; notes: string | null };
   part: { partNumber: string; revision: string; name: string } | null;
   customerName: string | null;
@@ -118,7 +118,7 @@ export function OperatorPage() {
   const qc = useQueryClient();
   const nav = useNavigate();
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me"), staleTime: Infinity });
-  const v = useQuery({ queryKey: ["floor-op", id], queryFn: () => api<OpView>(`/floor/operations/${id}`), refetchInterval: 20_000 });
+  const v = useQuery({ queryKey: ["floor-op", id], queryFn: () => api<OpView>(`/floor/operations/${id}`), refetchInterval: (q) => (q.state.data?.workCenter?.countByClock && q.state.data.operation.status === "running" ? 5_000 : 20_000) });
   const jobId = v.data?.job.id;
   const files = useQuery({
     queryKey: ["files", "job", jobId],
@@ -164,7 +164,7 @@ export function OperatorPage() {
   const rework = useMutation({ mutationFn: (b: { quantity: number; reason: string }) => api<OpView>(`/floor/operations/${id}/rework`, "POST", b), onSuccess: refresh });
   const pick = useMutation({ mutationFn: ({ mid, qty }: { mid: string; qty: number }) => api(`/floor/materials/${mid}/pick`, "POST", { quantity: qty }), onSuccess: () => refresh() });
   const complete = useMutation({
-    mutationFn: (quantityGood: number) => api<{ nextOperationId: string | null; jobComplete: boolean }>(`/floor/operations/${id}/complete`, "POST", { quantityGood }),
+    mutationFn: (quantityGood: number) => api<{ nextOperationId: string | null; jobComplete: boolean }>(`/floor/operations/${id}/complete`, "POST", { quantityGood, ...(v.data?.workCenter?.countByClock ? { seen: v.data.operation.quantityGood } : {}) }),
     onSuccess: () => {
       refresh();
       nav(v.data?.workCenter ? `/floor?wc=${v.data.workCenter.id}` : "/floor");
@@ -347,6 +347,11 @@ export function OperatorPage() {
           </div>
         )}
         {needSetup && canWork && !needPick && <p className="-mt-1 rounded-lg bg-accent-soft px-2 py-1 text-center text-xs text-accent">{tr("Setup first, then labor or machine")}</p>}
+        {d.workCenter?.countByClock && d.estimate.runSeconds > 0 && canWork && (
+          <p className="-mt-1 rounded-lg bg-accent-soft px-2 py-1 text-center text-xs text-accent">
+            {tr("Parts are counted automatically: 1 every {time}", { time: clock(d.operation.runHoursPerUnit * 3600) })}
+          </p>
+        )}
         {running && <div className="num -mt-2 text-center text-sm text-muted">{tr("{time} this session", { time: clock((now - new Date(d.openEntry!.startedAt).getTime()) / 1000) })}</div>}
         {running && atPlanned !== "continue" && (
           <p className="-mt-1 rounded-lg bg-accent-soft px-2 py-1 text-center text-xs text-accent">
@@ -894,7 +899,9 @@ function CompletePanel({ d, setupSecs, laborSecs, machineSecs, canWork, hasWork,
   // Nobody counted parts yet: offer them all, so a finished step never books 0 by accident.
   const counted = d.operation.quantityGood + d.operation.quantityScrap > 0;
   const [typed, setTyped] = useState<string | null>(null);
-  const add = typed === null ? (counted ? 0 : d.left) : Number(typed) || 0;
+  // Where the clock counts the parts, what is missing was not made yet: nothing is offered.
+  const byClock = !!d.workCenter?.countByClock && d.actual.runSeconds > 0;
+  const add = typed === null ? (counted || byClock ? 0 : d.left) : Number(typed) || 0;
   const missing = Math.max(0, d.left - add);
   const canClose = canWork && (hasWork || add > 0) && add >= 0 && add <= d.left;
   const qc = useQueryClient();

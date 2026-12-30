@@ -162,7 +162,7 @@ function stageDates(j: JobDetail) {
 export function JobDetailPage() {
   const { id = "" } = useParams();
   const qc = useQueryClient();
-  const job = useQuery({ queryKey: ["job", id], queryFn: () => api<JobDetail>(`/jobs/${id}`) });
+  const job = useQuery({ queryKey: ["job", id], queryFn: () => api<JobDetail>(`/jobs/${id}`), refetchInterval: (q) => (["released", "in_progress"].includes(q.state.data?.status ?? "") ? 10_000 : false) });
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me"), staleTime: Infinity });
   const [tab, setTab] = useState<Tab>("files");
   const [fileCount, setFileCount] = useState<number | undefined>();
@@ -477,7 +477,8 @@ function PieceJobs({ j }: { j: JobDetail }) {
       </header>
       <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
         {j.children.map((c) => {
-          const pct = c.operationsTotal ? Math.round((c.operationsDone / c.operationsTotal) * 100) : 0;
+          // Steps done, or parts made when that is further along (a one-step piece job counts part by part).
+          const pct = Math.min(100, Math.round(Math.max(c.operationsTotal ? c.operationsDone / c.operationsTotal : 0, c.quantity > 0 ? c.quantityCompleted / c.quantity : 0) * 100));
           return (
             <Link key={c.id} to={`/jobs/${c.id}`} className="rounded-xl p-3 ring-1 ring-line transition hover:ring-2 hover:ring-accent">
               <div className="flex items-center justify-between gap-2">

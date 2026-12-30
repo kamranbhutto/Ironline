@@ -27,13 +27,18 @@ export async function createWorkCenter(db: Db, ctx: Ctx, input: WorkCenterInput)
 export async function updateWorkCenter(db: Db, ctx: Ctx, id: string, input: Partial<WorkCenterInput>) {
   requireRole(ctx, EDITORS);
   if (input.code && (await wcCodeTaken(db, ctx, input.code, id))) throw conflict("Work center {code} already exists", { code: input.code });
-  const [row] = await db
-    .update(workCenters)
-    .set({ ...input, updatedAt: new Date() })
-    .where(and(eq(workCenters.orgId, ctx.orgId), eq(workCenters.id, id)))
-    .returning();
-  if (!row) throw notFound("Work center");
-  return row;
+  return db.transaction(async (tx) => {
+    const mine = and(eq(workCenters.orgId, ctx.orgId), eq(workCenters.id, id));
+    const [before] = await tx.select().from(workCenters).where(mine).for("update");
+    if (!before) throw notFound("Work center");
+    if (input.countByClock && !before.countByClock) {
+      // Switched on while steps already have time on them: count from now on, not the time before.
+      const { rebaseClock } = await import("./floor.ts");
+      for (const o of await tx.select({ id: jobOperations.id }).from(jobOperations).where(and(eq(jobOperations.workCenterId, id), inArray(jobOperations.status, ["ready", "running"])))) await rebaseClock(tx, o.id);
+    }
+    const [row] = await tx.update(workCenters).set({ ...input, updatedAt: new Date() }).where(mine).returning();
+    return row!;
+  });
 }
 
 /** Delete a work center created by mistake. One that a part, quote, job or nest uses stays. */

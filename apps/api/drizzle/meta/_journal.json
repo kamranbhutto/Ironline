@@ -127,6 +127,13 @@
       "when": 1798208139854,
       "tag": "0017_invoicing",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798651681581,
+      "tag": "0018_live_counting",
+      "breakpoints": true
     }
   ]
 }

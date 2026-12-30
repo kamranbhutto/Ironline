@@ -212,6 +212,8 @@ export const workCenters = pgTable(
     capacityHoursPerDay: hrs("capacity_hours_per_day").notNull().default(8),
     /** When a timer reaches the planned time: keep running, stop the timer, or finish the step. */
     atPlannedTime: text("at_planned_time").notNull().default("continue"),
+    /** Count one good part each time the running timer passes the planned time per part. */
+    countByClock: boolean("count_by_clock").notNull().default(false),
     active: boolean("active").notNull().default(true),
     createdAt: created(),
     updatedAt: updated(),
@@ -524,6 +526,8 @@ export const jobOperations = pgTable(
     quantityScrap: qty("quantity_scrap").notNull().default(0),
     /** Parts sent back for rework at this operation (they are neither good nor scrap yet). */
     quantityRework: qty("quantity_rework").notNull().default(0),
+    /** Work centers that count by the clock: parts the clock shows but must not count (corrections, time from before). */
+    clockSkip: qty("clock_skip").notNull().default(0),
   },
   (t) => [
     index("job_ops_job").on(t.orgId, t.jobId),

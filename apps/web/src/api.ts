@@ -76,6 +76,8 @@ export interface WorkCenter {
   capacityHoursPerDay: number;
   /** When a timer reaches the planned time: keep running, stop the timer, or finish the step. */
   atPlannedTime: "continue" | "stop" | "complete";
+  /** Count one good part each time the timer passes the planned time per part. */
+  countByClock: boolean;
   active: boolean;
 }
 export interface Item {

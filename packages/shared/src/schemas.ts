@@ -82,6 +82,8 @@ export const workCenterSchema = z.object({
   hourlyRate: money,
   capacityHoursPerDay: hours.default(8),
   atPlannedTime: z.enum(AT_PLANNED_TIME).default("continue"),
+  /** Count one good part each time the timer passes the planned time per part. */
+  countByClock: z.boolean().optional(),
   active: z.boolean().default(true),
 });
 

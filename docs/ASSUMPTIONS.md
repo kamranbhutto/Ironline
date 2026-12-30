@@ -299,3 +299,13 @@ adapts.
 89. **Unsaved work**: leaving a part, quote, order, invoice, job, report, inspection plan or the
     company settings with unsaved changes asks first (menu, search, Back, language, closing the tab).
 90. **Parts cannot contain each other**, at any level.
+91. **Semi-finished parts reach stock as they are counted**: a piece job of an assembly adds the good
+    parts of its last step to stock at once, in one lot per job, at the estimated cost each; when the
+    job finishes the lot takes the real cost (parts already used keep the estimate). Correcting the
+    count takes parts back out, unless they are already used. Parts of the order's own job are not
+    put into stock: they go to shipping. The assembly still waits until its piece jobs are finished.
+92. **Counting by the clock** is a choice per work center, off by default. Each time the run and labor
+    time (everyone's timers together) passes the planned time per part, one good part is counted. It
+    never counts more than the job needs, never counts time from before it was switched on, and
+    carries on from a corrected count. Setup time counts nothing. With "Finish the step", the step
+    finishes once every part is counted.

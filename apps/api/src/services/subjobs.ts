@@ -3,17 +3,18 @@
  *
  * When a job's materials include a part made in house, that part gets its own linked job
  * ("J-00012-1") with the part's routing and bill of materials, recursively. The assembly's
- * operations wait until every piece job is complete; a finished piece job puts its good parts
- * into stock, so the assembly picks them like any other material (at what they cost to make).
+ * operations wait until every piece job is complete. A piece job puts its good parts into stock
+ * as its last step counts them, so the assembly picks them like any other material (at what
+ * they cost to make).
  */
 import { materialCost, operationCost } from "@ironline/shared";
-import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { Tx } from "../db/client.ts";
-import { bomLines, items, jobMaterials, jobOperations, jobs, laborEntries, routingOperations, stockTransactions, workCenters } from "../db/schema.ts";
+import { bomLines, items, jobMaterials, jobOperations, jobs, laborEntries, routingOperations, workCenters } from "../db/schema.ts";
 import { badRequest, conflict, EDITORS, notFound, requireRole, type Ctx } from "../ctx.ts";
 import type { Db } from "../db/client.ts";
 import { logEvent } from "./common.ts";
-import { receiveStock } from "./inventory.ts";
+import { syncMadeStock } from "./inventory.ts";
 
 type Job = typeof jobs.$inferSelect;
 const MAX_DEPTH = 6;
@@ -133,28 +134,29 @@ export async function cascadeStatus(tx: Tx, ctx: Ctx, parentId: string, to: "rel
 }
 
 /**
- * A job just finished: if it makes a piece for an assembly, put its good parts into stock and,
- * when it was the last piece outstanding, let the assembly's first operation start.
+ * Keep a job's "made" number equal to the good parts counted at its last step, while it runs.
+ * A job that makes a piece for an assembly also puts those parts into stock as they are counted.
+ */
+export async function syncMade(tx: Tx, ctx: Ctx, jobId: string, opts: { final?: boolean; strict?: boolean } = {}) {
+  // The lock on the last step makes two people counting at once take turns here.
+  const [last] = await tx.select({ good: jobOperations.quantityGood }).from(jobOperations).where(eq(jobOperations.jobId, jobId)).orderBy(desc(jobOperations.sequence)).limit(1).for("update");
+  const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId));
+  if (!job || !last) return 0;
+  if (job.quantityCompleted !== last.good) await tx.update(jobs).set({ quantityCompleted: last.good, updatedAt: new Date() }).where(eq(jobs.id, jobId));
+  if (!job.parentJobId || !job.itemId) return 0;
+  const each = opts.final ? (last.good > 0 ? (job.actualCost || job.estimatedCost) / last.good : 0) : job.quantity > 0 ? job.estimatedCost / job.quantity : 0;
+  return syncMadeStock(tx, ctx, { id: job.id, number: job.number, itemId: job.itemId }, last.good, r4(each), { ...opts, final: opts.final && last.good > 0 });
+}
+
+/**
+ * A job just finished: if it makes a piece for an assembly, its good parts are in stock at what
+ * they really cost and, when it was the last piece outstanding, the assembly's first step can start.
  */
 export async function onJobComplete(tx: Tx, ctx: Ctx, jobId: string) {
+  await syncMade(tx, ctx, jobId, { final: true });
   const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId));
   if (!job?.parentJobId || !job.itemId) return;
-  // Receive only what this job has not put into stock before (a job can be reopened and finished again).
-  const [prev] = await tx
-    .select({ q: sql<number>`coalesce(sum(${stockTransactions.quantity}), 0)::float` })
-    .from(stockTransactions)
-    .where(and(eq(stockTransactions.orgId, ctx.orgId), eq(stockTransactions.kind, "receive"), eq(stockTransactions.sourceType, "job"), eq(stockTransactions.sourceId, job.id)));
-  const good = r4(job.quantityCompleted - (prev?.q ?? 0));
-  if (good > 0) {
-    await receiveStock(tx, ctx, {
-      itemId: job.itemId,
-      quantity: good,
-      unitCost: r4((job.actualCost || job.estimatedCost) / good),
-      note: `Made on ${job.number}`,
-      sourceType: "job",
-      sourceId: job.id,
-    });
-  }
+  const good = job.quantityCompleted;
   await logEvent(tx, ctx, "job", job.parentJobId, "piece_job_done", { job: job.number, good });
   if ((await openChildren(tx, job.parentJobId)).length) return;
   const [parent] = await tx.select().from(jobs).where(eq(jobs.id, job.parentJobId));
@@ -183,7 +185,8 @@ export async function rebuildJob(db: Db, ctx: Ctx, jobId: string) {
       .innerJoin(jobOperations, eq(jobOperations.id, laborEntries.jobOperationId))
       .where(inArray(jobOperations.jobId, tree));
     const [picked] = await tx.select({ n: sql<number>`count(*)::int` }).from(jobMaterials).where(and(inArray(jobMaterials.jobId, tree), sql`${jobMaterials.quantityIssued} > 0`));
-    if ((work?.n ?? 0) > 0 || (picked?.n ?? 0) > 0) throw conflict("Time or material is already booked on this job, so its routing can no longer be replaced");
+    const [counted] = await tx.select({ n: sql<number>`count(*)::int` }).from(jobOperations).where(and(inArray(jobOperations.jobId, tree), sql`${jobOperations.quantityGood} > 0`));
+    if ((work?.n ?? 0) > 0 || (picked?.n ?? 0) > 0 || (counted?.n ?? 0) > 0) throw conflict("Time or material is already booked on this job, so its routing can no longer be replaced");
     const { plannedNestFor } = await import("./nests.ts");
     const nest = await plannedNestFor(tx, { jobIds: tree });
     if (nest) throw conflict("This job is in nest {nest}: cancel the nest first", { nest });

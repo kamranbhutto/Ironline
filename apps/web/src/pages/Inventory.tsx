@@ -36,7 +36,7 @@ export function InventoryPage() {
   const [view, setView] = useState("all");
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [locOpen, setLocOpen] = useState(false);
-  const list = useQuery({ queryKey: ["inventory", q], queryFn: () => api<StockRow[]>(`/inventory${qs({ q })}`) });
+  const list = useQuery({ queryKey: ["inventory", q], queryFn: () => api<StockRow[]>(`/inventory${qs({ q })}`), refetchInterval: 15_000 });
   const rows = list.data ?? [];
   const low = (r: StockRow) => r.reorderPoint != null && r.onHand <= r.reorderPoint;
   const short = (r: StockRow) => r.available < 0;
@@ -309,7 +309,7 @@ function LocationsModal({ open, onClose }: { open: boolean; onClose: () => void 
 
 export function ItemStockPage() {
   const { id = "" } = useParams();
-  const s = useQuery({ queryKey: ["item-stock", id], queryFn: () => api<ItemStock>(`/inventory/items/${id}`) });
+  const s = useQuery({ queryKey: ["item-stock", id], queryFn: () => api<ItemStock>(`/inventory/items/${id}`), refetchInterval: 10_000 });
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [tab, setTab] = useState("lots");
   if (s.error) return <ErrorNote error={s.error} />;

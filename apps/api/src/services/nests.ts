@@ -28,6 +28,7 @@ import { assertOwned, logEvent, nextNumber } from "./common.ts";
 import { UPLOAD_DIR } from "./files.ts";
 import { consumeForJob, postRemnantShare } from "./inventory.ts";
 import { finishStep, refreshJobActual } from "./floor.ts";
+import { syncMade } from "./subjobs.ts";
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
 
@@ -600,8 +601,10 @@ export async function cutNest(db: Db, ctx: Ctx, id: string, input: z.infer<typeo
         })
         .where(eq(jobOperations.id, o.id));
       await logEvent(tx, ctx, "job", j.id, "nest_cut", { nest: nest.number, quantity: l.quantity, operation: o.sequence, hours: r4(h) });
-      if (o.quantityGood + l.quantity >= j.quantity - 1e-9) await finishStep(tx, ctx, o.id, { quantityGood: 0, quantityScrap: 0 });
+      // Costs first: a job that finishes here puts its parts into stock at what they cost.
       await refreshJobActual(tx, j.id);
+      if (o.quantityGood + l.quantity >= j.quantity - 1e-9) await finishStep(tx, ctx, o.id, { quantityGood: 0, quantityScrap: 0 });
+      else await syncMade(tx, ctx, j.id);
     }
     await tx.update(nests).set({ status: "cut", cutAt: new Date(), actualHours: r4(booked), layout: layout as unknown as Record<string, unknown>[] }).where(eq(nests.id, id));
     await logEvent(tx, ctx, "nest", id, "cut", { sheets: layout.length, hours: r4(booked), remnants: remnantLots.join(", ") || undefined });

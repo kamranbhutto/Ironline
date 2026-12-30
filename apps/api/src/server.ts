@@ -17,5 +17,5 @@ await refreshAllOpenOrders(db).catch((e) => app.log.error(e, "order status refre
 // Timers at work centers set to stop or finish at the planned time end on time, even with no screen open.
 setInterval(() => {
   autoFinish(db).catch((e) => app.log.error(e, "auto-finish of timers failed"));
-}, 15_000).unref();
+}, 5_000).unref();
 await app.listen({ host: process.env.HOST ?? "127.0.0.1", port });

@@ -9,11 +9,11 @@ import { tr, trn } from "../i18n/index.ts";
 
 const KIND: Record<string, string> = { machine: "Machine", labor: "Labor / bench", outside: "Outside process" };
 
-type Form = { code: string; name: string; kind: string; hourlyRate: string; capacityHoursPerDay: string; atPlannedTime: string; active: boolean };
-const blank: Form = { code: "", name: "", kind: "machine", hourlyRate: "", capacityHoursPerDay: "8", atPlannedTime: "continue", active: true };
+type Form = { code: string; name: string; kind: string; hourlyRate: string; capacityHoursPerDay: string; atPlannedTime: string; countByClock: boolean; active: boolean };
+const blank: Form = { code: "", name: "", kind: "machine", hourlyRate: "", capacityHoursPerDay: "8", atPlannedTime: "continue", countByClock: false, active: true };
 const AT_PLANNED: Record<string, string> = { continue: "Keeps running", stop: "Timer stops", complete: "Step finishes" };
 
-const formOf = (w: WorkCenter): Form => ({ code: w.code, name: w.name, kind: w.kind, hourlyRate: String(w.hourlyRate), capacityHoursPerDay: String(w.capacityHoursPerDay), atPlannedTime: w.atPlannedTime ?? "continue", active: w.active });
+const formOf = (w: WorkCenter): Form => ({ code: w.code, name: w.name, kind: w.kind, hourlyRate: String(w.hourlyRate), capacityHoursPerDay: String(w.capacityHoursPerDay), atPlannedTime: w.atPlannedTime ?? "continue", countByClock: w.countByClock ?? false, active: w.active });
 
 export function WorkCentersPage() {
   const qc = useQueryClient();
@@ -104,6 +104,7 @@ export function WorkCentersPage() {
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <Badge tone={w.kind === "outside" ? "accent" : "muted"}>{KIND[w.kind] ? tr(KIND[w.kind]!) : w.kind}</Badge>
                       {w.atPlannedTime && w.atPlannedTime !== "continue" && <Badge tone="accent">{tr("At planned time: {action}", { action: AT_PLANNED[w.atPlannedTime] ? tr(AT_PLANNED[w.atPlannedTime]!) : w.atPlannedTime })}</Badge>}
+                      {w.countByClock && <Badge tone="ok">{tr("Counts parts by the clock")}</Badge>}
                       {!w.active ? <Status value="inactive" /> : running ? <Status value="running" /> : null}
                     </div>
                   </div>
@@ -172,6 +173,13 @@ export function WorkCentersPage() {
                   </Select>
                 </Field>
               </div>
+              <label className="flex items-start gap-2 text-sm sm:col-span-2">
+                <input type="checkbox" className="mt-0.5" checked={edit.form.countByClock} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, countByClock: e.target.checked } })} />
+                <span>
+                  {tr("Count parts automatically while the timer runs")}
+                  <span className="block text-xs text-muted">{tr("One good part each time the planned run time per part passes (30 s per part = 1 part every 30 s). Pause the timer when work stops.")}</span>
+                </span>
+              </label>
               <label className="flex items-center gap-2 text-sm sm:col-span-2">
                 <input type="checkbox" checked={edit.form.active} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, active: e.target.checked } })} />
                 {tr("Active (can be used on new quotes and jobs)")}

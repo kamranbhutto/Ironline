@@ -121,6 +121,58 @@ export async function receiveStock(tx: Tx, ctx: Ctx, input: ReceiveInput) {
   return lot!;
 }
 
+/** Counts of a job within this time share one line in the stock history (200 parts are not 200 lines). */
+const SAME_LINE_MS = 60 * 60_000;
+
+/**
+ * Bring what a job has put into stock in line with the good parts it has made: one lot per job
+ * that grows as parts are counted, and shrinks when a count is corrected. While the job runs,
+ * parts come in at the estimated cost each; `final` sets the lot to what they really cost.
+ * Parts already used from stock cannot be taken back: `strict` refuses, otherwise what is left goes.
+ */
+export async function syncMadeStock(tx: Tx, ctx: Ctx, job: { id: string; number: string; itemId: string }, made: number, unitCost: number, opts: { final?: boolean; strict?: boolean } = {}) {
+  const mine = and(eq(stockTransactions.orgId, ctx.orgId), eq(stockTransactions.sourceType, "job"), eq(stockTransactions.sourceId, job.id));
+  const [prev] = await tx.select({ q: sql<number>`coalesce(sum(${stockTransactions.quantity}), 0)::float` }).from(stockTransactions).where(mine);
+  const lots = await tx
+    .select()
+    .from(stockLots)
+    .where(and(eq(stockLots.orgId, ctx.orgId), sql`${stockLots.id} in (select lot_id from stock_transactions where org_id = ${ctx.orgId} and source_type = 'job' and source_id = ${job.id} and kind = 'receive')`))
+    .orderBy(desc(stockLots.receivedAt))
+    .for("update");
+  const delta = r4(made - prev!.q);
+  const source = { sourceType: "job", sourceId: job.id };
+  if (delta > 0 && !lots.length) {
+    await receiveStock(tx, ctx, { itemId: job.itemId, quantity: delta, unitCost, note: `Made on ${job.number}`, ...source });
+  } else if (delta > 0) {
+    const lot = lots[0]!;
+    await bumpLot(tx, lot.id, delta);
+    const [last] = await tx.select().from(stockTransactions).where(eq(stockTransactions.lotId, lot.id)).orderBy(desc(stockTransactions.createdAt)).limit(1);
+    if (last?.kind === "receive" && last.sourceId === job.id && Date.now() - last.createdAt.getTime() < SAME_LINE_MS) {
+      const quantity = r4(last.quantity + delta);
+      await tx.update(stockTransactions).set({ quantity, value: r4(quantity * last.unitCost) }).where(eq(stockTransactions.id, last.id));
+    } else {
+      await post(tx, ctx, { itemId: job.itemId, lotId: lot.id, kind: "receive", quantity: delta, unitCost: lot.unitCost, note: `Made on ${job.number}`, ...source });
+    }
+  } else if (delta < 0) {
+    let back = -delta;
+    const onHand = r4(lots.reduce((a, l) => a + l.quantity, 0));
+    if (opts.strict && onHand + 1e-9 < back) throw conflict("{used} of these parts are already used from stock, so the count cannot go below that", { used: r4(prev!.q - onHand) });
+    for (const lot of lots) {
+      const take = r4(Math.min(back, lot.quantity));
+      if (take <= 0) continue;
+      await bumpLot(tx, lot.id, -take);
+      await post(tx, ctx, { itemId: job.itemId, lotId: lot.id, kind: "adjust", quantity: -take, unitCost: lot.unitCost, note: `Count corrected on ${job.number}`, ...source });
+      back = r4(back - take);
+    }
+  }
+  if (opts.final) {
+    const cost = r4(unitCost);
+    await tx.execute(sql`update stock_lots set unit_cost = ${cost} where org_id = ${ctx.orgId} and id in (select lot_id from stock_transactions where org_id = ${ctx.orgId} and source_type = 'job' and source_id = ${job.id} and kind = 'receive')`);
+    await tx.update(stockTransactions).set({ unitCost: cost, value: sql`round((${stockTransactions.quantity} * ${cost})::numeric, 4)` }).where(mine);
+  }
+  return delta;
+}
+
 export async function receive(db: Db, ctx: Ctx, input: z.infer<typeof receiveSchema>) {
   requireRole(ctx, STOCK_ROLES);
   return db.transaction((tx) => receiveStock(tx, ctx, input));
