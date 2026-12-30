@@ -293,3 +293,6 @@ adapts.
     names the parts that use it. A used one can be made inactive instead.
 87. **An operation without setup or run time** is allowed (outside work, or not timed yet), but the
     part warns about it and the operator screen says "No planned time" instead of 00:00:00.
+88. **Setup before labor**: on a step with a planned setup time, labor and machine timers start only
+    after someone has run the setup timer. It need not reach the planned time (a quick setup is
+    fine), and one setup is enough for the whole team. Steps without setup time start directly.

@@ -129,6 +129,20 @@ type Bom = { componentItemId: string; quantityPer: string; scrapPct: string };
 type Form = { partNumber: string; revision: string; description: string; type: string; uom: string; unitCost: string; salePrice: string; active: boolean; routing: Op[]; bom: Bom[] };
 const blank: Form = { partNumber: "", revision: "A", description: "", type: "manufactured", uom: "ea", unitCost: "0", salePrice: "0", active: true, routing: [], bom: [] };
 
+/** The part as the form holds it; also tells whether something is not saved yet. */
+const formOf = (d: ItemDetail): Form => ({
+  partNumber: d.partNumber,
+  revision: d.revision,
+  description: d.description,
+  type: d.type,
+  uom: d.uom,
+  unitCost: String(d.unitCost),
+  salePrice: String(d.salePrice),
+  active: d.active,
+  routing: d.routing.map((r) => ({ workCenterId: r.workCenterId, description: r.description ?? "", setupHours: String(r.setupHours), runHoursPerUnit: String(r.runHoursPerUnit) })),
+  bom: d.bom.map((b) => ({ componentItemId: b.componentItemId, quantityPer: String(b.quantityPer), scrapPct: String(b.scrapPct) })),
+});
+
 export function ItemEditorPage() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -148,18 +162,7 @@ export function ItemEditorPage() {
   useEffect(() => {
     const d = item.data;
     if (!d) return;
-    setForm({
-      partNumber: d.partNumber,
-      revision: d.revision,
-      description: d.description,
-      type: d.type,
-      uom: d.uom,
-      unitCost: String(d.unitCost),
-      salePrice: String(d.salePrice),
-      active: d.active,
-      routing: d.routing.map((r) => ({ workCenterId: r.workCenterId, description: r.description ?? "", setupHours: String(r.setupHours), runHoursPerUnit: String(r.runHoursPerUnit) })),
-      bom: d.bom.map((b) => ({ componentItemId: b.componentItemId, quantityPer: String(b.quantityPer), scrapPct: String(b.scrapPct) })),
-    });
+    setForm(formOf(d));
   }, [item.data]);
 
   const save = useMutation({
@@ -193,6 +196,13 @@ export function ItemEditorPage() {
   });
 
   const [deleting, setDeleting] = useState(false);
+  const dirty = !!item.data && JSON.stringify(form) !== JSON.stringify(formOf(item.data));
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   if (id && !item.data) return item.error ? <ErrorNote error={item.error} /> : <Loading />;
   const fields = save.error instanceof ApiError ? save.error.fields ?? {} : {};
@@ -222,7 +232,7 @@ export function ItemEditorPage() {
         sub={id ? form.description : tr("Part number, routing and bill of material")}
         actions={
           <>
-            {save.isSuccess && <span className="text-sm text-ok">{tr("Saved")}</span>}
+            {dirty ? <span className="text-sm text-warn">{tr("Unsaved changes")}</span> : save.isSuccess && <span className="text-sm text-ok">{tr("Saved")}</span>}
             <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? (queued.length ? tr("Saving and uploading…") : tr("Saving…")) : tr("Save part")}</Button>
             {id && <Button variant="danger" onClick={() => setDeleting(true)}><Trash2 className="h-4 w-4" /> {tr("Delete part")}</Button>}
           </>
@@ -380,6 +390,10 @@ export function ItemEditorPage() {
             workCenters={wcs.data}
             parts={parts.data ?? []}
             unitCost={made ? (has ? setupCost / 10 + laborPerPiece + matPerPiece : null) : Number(form.unitCost || 0)}
+            dirty={dirty}
+            saving={save.isPending}
+            error={save.error}
+            onSave={async () => !!formRef.current?.reportValidity() && save.mutateAsync(undefined).then(() => true, () => false)}
           />
         ) : (
           <p className="mt-5 rounded-xl bg-panel p-4 text-sm text-muted shadow-panel ring-1 ring-line/70">{tr("Add work centers first under Setup → Work centers, then build this part's routing here.")}</p>

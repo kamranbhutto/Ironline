@@ -248,6 +248,12 @@ export async function startTimer(db: Db, ctx: Ctx, opId: string, kind: "setup" |
         throw conflict("Pick the material before starting: {materials}", { materials: short.map((m) => `${m.description} (${m.issued} of ${m.required} picked)`).join(", ") });
       }
     }
+    // A step with planned setup time is set up first: labor and machine time wait until someone
+    // has run the setup timer on it.
+    if (kind !== "setup" && op.setupHours > 0) {
+      const [setup] = await tx.select({ id: laborEntries.id }).from(laborEntries).where(and(eq(laborEntries.jobOperationId, opId), eq(laborEntries.kind, "setup"))).limit(1);
+      if (!setup) throw conflict("Do the setup first: this step has a planned setup time");
+    }
     // One person may run several machines or jobs at once (each timer costs its own work
     // center). Only this person's open timer on this same operation is closed, e.g. when
     // switching from setup to run.

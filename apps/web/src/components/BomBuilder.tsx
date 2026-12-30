@@ -8,7 +8,7 @@ import { PartThumb } from "./PartThumb.tsx";
 import { NewComponentModal, NewOperationModal } from "./QuickCreate.tsx";
 import { RunTimeInput, runTimeText } from "./RunTimeInput.tsx";
 import { Link } from "react-router";
-import { Button, cx } from "./ui.tsx";
+import { Button, cx, ErrorNote } from "./ui.tsx";
 
 export type BuilderOp = { workCenterId: string; description: string; setupHours: string; runHoursPerUnit: string };
 export type BuilderBom = { componentItemId: string; quantityPer: string; scrapPct: string };
@@ -214,6 +214,12 @@ export function BomBuilder(p: {
   workCenters: WorkCenter[];
   parts: Item[];
   unitCost: number | null;
+  /** Something on the part is not saved yet. */
+  dirty: boolean;
+  saving: boolean;
+  error: unknown;
+  /** Saves the whole part; true when it worked. */
+  onSave: () => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
   const [expandAll, setExpandAll] = useState(true);
@@ -267,16 +273,19 @@ export function BomBuilder(p: {
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-panel-2/60 px-4 py-2.5">
         <h2 className="text-lg font-semibold">{tr("Bill of materials & routing")}</h2>
         <span className="hidden text-sm text-muted lg:inline">{editing ? tr("Click or drag from the library. Drag operation chips to reorder.") : tr("Changes apply to new quotes and jobs; existing jobs keep their own copy.")}</span>
-        <div className="ml-auto flex flex-wrap gap-1">
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {p.dirty && <span className="mr-2 text-sm text-warn">{tr("Unsaved changes")}</span>}
           <Button variant="ghost" onClick={() => (setExpandAll(false), setTree(tree + 1))}><ChevronUp className="h-4 w-4" /> {tr("Collapse all")}</Button>
           <Button variant="ghost" onClick={() => (setExpandAll(true), setTree(tree + 1))}><ChevronDown className="h-4 w-4" /> {tr("Expand all")}</Button>
           {editing ? (
-            <Button variant="primary" onClick={() => (setEditing(false), setSel(null))}><Check className="h-4 w-4" /> {tr("Done editing")}</Button>
+            <Button variant="primary" disabled={p.saving} onClick={async () => { if (await p.onSave()) (setEditing(false), setSel(null)); }}><Check className="h-4 w-4" /> {p.saving ? tr("Saving…") : tr("Save part")}</Button>
           ) : (
             <Button onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> {tr("Edit")}</Button>
           )}
         </div>
       </header>
+
+      {editing && !!p.error && <div className="px-4 pt-3"><ErrorNote error={p.error} /></div>}
 
       <div className={cx("grid min-w-0", editing && "lg:grid-cols-[300px_minmax(0,1fr)]")}>
         {editing && (

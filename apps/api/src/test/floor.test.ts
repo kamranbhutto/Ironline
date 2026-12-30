@@ -235,6 +235,13 @@ describe("files", () => {
     const { call } = await shop(env.app);
     const { jobId, ops, mats } = await releasedJob(call);
     await call("POST", `/floor/materials/${mats[0].id}/pick`, { quantity: 10 });
+    // This step has planned setup time: labor and machine wait for the setup.
+    for (const kind of ["labor", "run"]) {
+      const early = await call("POST", `/floor/operations/${ops[0].id}/start`, { kind });
+      expect(early.status).toBe(409);
+      expect(early.body.error.message).toMatch(/Do the setup first/);
+    }
+    expect((await call("POST", `/floor/operations/${ops[0].id}/start`, { kind: "setup" })).status).toBe(200);
     await call("POST", `/floor/operations/${ops[0].id}/start`, { kind: "labor" });
     const counted = await call("POST", `/floor/operations/${ops[0].id}/count`, { quantityGood: 3 });
     expect(counted.status).toBe(200);

@@ -9,6 +9,8 @@ export default {
   "Op {seq}": "Op. {seq}",
   Op: "Op.",
   "Setup time": "Temps de réglage",
+  "Do the setup first: this step has a planned setup time": "Faites d'abord le réglage : cette étape a un temps de réglage prévu",
+  "Setup first, then labor or machine": "D'abord le réglage, puis la main-d'œuvre ou la machine",
   "No planned time": "Aucun temps prévu",
   "Step {n} of {total}": "Étape {n} sur {total}",
   "Run time": "Temps de cycle",

@@ -296,7 +296,6 @@ export default {
   "Changes apply to new quotes and jobs; existing jobs keep their own copy.": "Les modifications s'appliquent aux nouveaux devis et OF ; les OF existants gardent leur propre copie.",
   "Collapse all": "Tout replier",
   "Expand all": "Tout déplier",
-  "Done editing": "Terminer",
   "Edit": "Modifier",
   "Operation {n}": "Opération {n}",
   "No setup or run time on: {ops}. Click the operation above to enter its time, or remove it.": "Aucun temps de réglage ni de cycle sur : {ops}. Cliquez sur l'opération ci-dessus pour saisir son temps, ou retirez-la.",

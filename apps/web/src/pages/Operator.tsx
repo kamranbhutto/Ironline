@@ -145,7 +145,7 @@ export function OperatorPage() {
   }, []);
   useEffect(() => {
     if (v.data?.openEntry) setMode(v.data.openEntry.kind as Mode);
-    else if (v.data && v.data.actual.setupSeconds > 0) setMode("labor");
+    else if (v.data?.entries.some((e) => e.kind === "setup")) setMode("labor");
   }, [v.data?.openEntry?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = (d?: OpView) => {
@@ -213,6 +213,8 @@ export function OperatorPage() {
   const firstStep = d.route[0]?.id === d.operation.id;
   const unpicked = firstStep ? d.materials.filter((m) => m.kind === "material" && m.quantityIssued < m.quantityRequired) : [];
   const needPick = unpicked.length > 0 && !running;
+  // A step with planned setup time is set up before labor or machine time (the server checks too).
+  const needSetup = d.estimate.setupSeconds > 0 && !d.entries.some((e) => e.kind === "setup");
   const wcLink = d.workCenter ? `/floor?wc=${d.workCenter.id}` : "/floor";
   const stepChars = stepCharacteristics(insp.data, d.operation.sequence);
   const results = insp.data?.results ?? [];
@@ -295,13 +297,14 @@ export function OperatorPage() {
             <button
               key={m.key}
               type="button"
-              disabled={running}
+              disabled={running || (needSetup && m.key !== "setup")}
+              title={needSetup && m.key !== "setup" ? tr("Do the setup first: this step has a planned setup time") : undefined}
               onClick={() => setMode(m.key)}
               aria-pressed={mode === m.key}
               className={cx(
                 "flex aspect-square flex-col items-center justify-center gap-1 rounded-2xl text-xs font-medium shadow-[0_2px_8px_rgba(23,34,48,0.08)] transition",
                 mode === m.key ? "bg-[#23272e] text-white" : "bg-panel text-ink hover:ring-2 hover:ring-accent",
-                running && mode !== m.key && "opacity-40",
+                (running || needSetup) && mode !== m.key && "opacity-40",
               )}
             >
               <m.icon className="h-5 w-5" />
@@ -343,6 +346,7 @@ export function OperatorPage() {
             </button>
           </div>
         )}
+        {needSetup && canWork && !needPick && <p className="-mt-1 rounded-lg bg-accent-soft px-2 py-1 text-center text-xs text-accent">{tr("Setup first, then labor or machine")}</p>}
         {running && <div className="num -mt-2 text-center text-sm text-muted">{tr("{time} this session", { time: clock((now - new Date(d.openEntry!.startedAt).getTime()) / 1000) })}</div>}
         {running && atPlanned !== "continue" && (
           <p className="-mt-1 rounded-lg bg-accent-soft px-2 py-1 text-center text-xs text-accent">

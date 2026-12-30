@@ -130,8 +130,7 @@ await scene("03_routing", async () => {
 });
 
 await scene("04_save_piece", async () => {
-  await click(btn("Done editing"));
-  await click(btn("Save part"));
+  await click(btn("Save part").first());
   await page.waitForURL(/\/items\/[0-9a-f-]{36}/);
   await sleep(1200);
   await moveTo(page.getByRole("heading", { name: /Bill of materials/ }));
@@ -173,8 +172,7 @@ await scene("07_asm_ops", async () => {
   await sleep(300);
   await step("ASM", "Fit frame, shell, plate and brackets; torque bolts", "0.25", "12");
   await step("Final inspection", "Check fit, fasteners and finish", "", "5");
-  await click(btn("Done editing"));
-  await click(btn("Save part"));
+  await click(btn("Save part").first());
   await page.waitForURL(/\/items\/[0-9a-f-]{36}/);
 });
 
