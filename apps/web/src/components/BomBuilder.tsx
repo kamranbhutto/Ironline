@@ -258,6 +258,8 @@ export function BomBuilder(p: {
     p.onBom(next);
   };
   const op = sel != null ? p.routing[sel] : undefined;
+  // A step without any time gives the operator no plan and costs nothing: often one added by mistake.
+  const noTime = p.routing.flatMap((r, i) => (Number(r.setupHours || 0) || Number(r.runHoursPerUnit || 0) || wc(r.workCenterId)?.kind === "outside" ? [] : [`${i + 1} ${r.description || wc(r.workCenterId)?.code || "?"}`]));
   const total = (p.unitCost ?? 0) * 1;
 
   return (
@@ -433,6 +435,14 @@ export function BomBuilder(p: {
             onMove={editing ? moveOp : undefined}
             onDropWorkCenter={editing ? addOp : undefined}
           />
+
+          {noTime.length > 0 && (
+            <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+              {editing
+                ? tr("No setup or run time on: {ops}. Click the operation above to enter its time, or remove it.", { ops: noTime.join(", ") })
+                : tr("No setup or run time on: {ops}. Press Edit to enter its time, or remove it.", { ops: noTime.join(", ") })}
+            </p>
+          )}
 
           <div key={tree} className="space-y-2 pl-3">
             {p.bom.map((b, i) => {

@@ -9,6 +9,8 @@ export default {
   "Op {seq}": "Op. {seq}",
   Op: "Op.",
   "Setup time": "Temps de réglage",
+  "No planned time": "Aucun temps prévu",
+  "Step {n} of {total}": "Étape {n} sur {total}",
   "Run time": "Temps de cycle",
   "Parts done": "Pièces faites",
   Panels: "Panneaux",

@@ -291,3 +291,5 @@ adapts.
     Quotes made before 2026-12-28 are not changed: choose the part again to fill the line.
 86. **Deleting a work center** is only for one that no part, quote, job or nest uses; the message
     names the parts that use it. A used one can be made inactive instead.
+87. **An operation without setup or run time** is allowed (outside work, or not timed yet), but the
+    part warns about it and the operator screen says "No planned time" instead of 00:00:00.

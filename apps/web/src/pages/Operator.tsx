@@ -255,7 +255,9 @@ export function OperatorPage() {
         </Link>
         <div className={cx(card, "pointer-events-auto flex h-[92px] min-w-56 flex-col justify-center px-4 leading-snug")}>
           <Link to={`/jobs/${d.job.id}`} className="text-xl hover:text-accent">{tr("Job {number}", { number: d.job.number })}</Link>
-          <div className="text-xl">{tr("Item {part}", { part: d.part?.partNumber ?? "—" })}</div>
+          <div className="text-xl">{tr("Item {part}", { part: d.part?.partNumber ?? "—" })}
+            {d.route.length > 1 && <span className="ml-2 text-sm text-muted">{tr("Step {n} of {total}", { n: d.route.findIndex((r) => r.id === d.operation.id) + 1, total: d.route.length })}</span>}
+          </div>
           <div className="text-xl font-semibold">{d.workCenter ? `${d.workCenter.code} ${d.workCenter.name}` : tr("Op {seq}", { seq: d.operation.sequence })}</div>
         </div>
         <div className="pointer-events-auto mx-auto flex w-full max-w-[440px] flex-col gap-1.5 lg:w-auto lg:flex-1">
@@ -465,9 +467,10 @@ function Meter({ icon: Icon, label, value, total, qty = false }: { icon?: Lucide
   const pct = total > 0 ? Math.round((value / total) * 100) : 0;
   const over = !qty && pct > 100;
   const started = value > 0;
+  const noPlan = !qty && !(total > 0);
   return (
     <div className="flex items-center gap-2" title={label}>
-      <span className="flex w-6 justify-center text-ink">{Icon ? <Icon className="h-5 w-5" aria-hidden /> : null}</span>
+      <span className="flex w-6 justify-center text-[#1b2430]">{Icon ? <Icon className="h-5 w-5" aria-hidden /> : null}</span>
       <div className={cx("relative h-[30px] flex-1 overflow-hidden rounded-full bg-panel ring-2", over ? "ring-[#f0a35e]" : started ? "ring-[#8fdc6a]" : "ring-[#cfd4da]")}>
         {started && (
           <div
@@ -487,9 +490,9 @@ function Meter({ icon: Icon, label, value, total, qty = false }: { icon?: Lucide
             >
               <span>
                 {!onFill && <span className="sr-only">{label}: </span>}
-                {qty ? `${num(value, 4)} / ${num(total, 4)}` : `${clock(value)} / ${clock(total)}`}
+                {qty ? `${num(value, 4)} / ${num(total, 4)}` : noPlan ? clock(value) : `${clock(value)} / ${clock(total)}`}
               </span>
-              <span className={cx(over && "font-semibold")}>{pct}%</span>
+              <span className={cx(over && "font-semibold")}>{noPlan ? tr("No planned time") : `${pct}%`}</span>
             </div>
           ),
         )}

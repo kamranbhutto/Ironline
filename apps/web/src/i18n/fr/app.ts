@@ -299,6 +299,8 @@ export default {
   "Done editing": "Terminer",
   "Edit": "Modifier",
   "Operation {n}": "Opération {n}",
+  "No setup or run time on: {ops}. Click the operation above to enter its time, or remove it.": "Aucun temps de réglage ni de cycle sur : {ops}. Cliquez sur l'opération ci-dessus pour saisir son temps, ou retirez-la.",
+  "No setup or run time on: {ops}. Press Edit to enter its time, or remove it.": "Aucun temps de réglage ni de cycle sur : {ops}. Appuyez sur Modifier pour saisir son temps, ou retirez-la.",
   "Close operation settings": "Fermer les réglages de l'opération",
   "Instructions for the operator": "Instructions pour l'opérateur",
   "Setup (hours, once)": "Réglage (heures, une fois)",
