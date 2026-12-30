@@ -1,4 +1,5 @@
 /** Shop settings: the shop's details, its people, and your own password. */
+import { useUnsaved } from "../components/Unsaved.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, UserPlus } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -54,6 +55,7 @@ function ShopForm({ me }: { me: Me }) {
   const o = me.org;
   const [f, setF] = useState({ name: o.name, currency: o.currency, address: o.address, phone: o.phone, email: o.email, taxId: o.taxId, taxRate: String(o.taxRate), paymentInfo: o.paymentInfo, invoiceFooter: o.invoiceFooter });
   const save = useMutation({ mutationFn: () => api<Me>("/org", "PUT", { ...f, taxRate: Number(f.taxRate || 0) }), onSuccess: (m) => (qc.setQueryData(["me"], m), qc.invalidateQueries()) });
+  useUnsaved(!save.isSuccess && (Object.keys(f) as (keyof typeof f)[]).some((k) => String(f[k] ?? "") !== String(o[k] ?? "")));
   const e = fieldsOf(save.error);
   const set = (k: keyof typeof f) => (ev: { target: { value: string } }) => (save.reset(), setF({ ...f, [k]: ev.target.value }));
   return (

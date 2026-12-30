@@ -2,6 +2,7 @@
  * Reports: saved reports and starters, and the report builder (pick a dataset, then chart or
  * tabulate it in one or more views; save, pin to the dashboard, export CSV).
  */
+import { useUnsaved } from "../components/Unsaved.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, ChevronDown, Copy, Download, Filter, LayoutDashboard, Pin, Plus, Star, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -404,6 +405,7 @@ export function ReportEditorPage() {
   const [draft, setDraft] = useState<Saved | null>(null);
   const [vi, setVi] = useState(0);
   const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   const [showRows, setShowRows] = useState(false);
   useEffect(() => {
     if (rep.data && !dirty) setDraft(rep.data);

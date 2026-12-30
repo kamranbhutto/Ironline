@@ -1,3 +1,4 @@
+import { useUnsaved } from "../components/Unsaved.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -196,13 +197,8 @@ export function ItemEditorPage() {
   });
 
   const [deleting, setDeleting] = useState(false);
-  const dirty = !!item.data && JSON.stringify(form) !== JSON.stringify(formOf(item.data));
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  const dirty = id ? !!item.data && JSON.stringify(form) !== JSON.stringify(formOf(item.data)) : JSON.stringify({ ...form, type: "" }) !== JSON.stringify({ ...blank, type: "" });
+  useUnsaved(dirty && !deleting);
 
   if (id && !item.data) return item.error ? <ErrorNote error={item.error} /> : <Loading />;
   const fields = save.error instanceof ApiError ? save.error.fields ?? {} : {};

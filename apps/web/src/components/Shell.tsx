@@ -39,6 +39,7 @@ import { api, type Me } from "../api.ts";
 import { label } from "../format.ts";
 import { tr, trc } from "../i18n/index.ts";
 import { LangSwitch } from "./LangSwitch.tsx";
+import { leave, UnsavedGuard } from "./Unsaved.tsx";
 import { cx } from "./ui.tsx";
 
 type NavItem = { to: string; label: string; icon: LucideIcon; soon?: boolean; hideFrom?: string };
@@ -188,7 +189,7 @@ function GlobalSearch() {
   const list = typed === term ? hits.data ?? [] : [];
   const go = (h: Hit) => {
     enter.current = false;
-    nav(h.kind === "work_center" ? `/work-centers?open=${h.id}` : `/${HIT_PATH[h.kind]}/${h.id}`);
+    leave(() => nav(h.kind === "work_center" ? `/work-centers?open=${h.id}` : `/${HIT_PATH[h.kind]}/${h.id}`));
     setQ("");
     setOpen(false);
     input.current?.blur();
@@ -475,6 +476,7 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
+        <UnsavedGuard />
         <header className="relative flex items-center gap-3 border-b border-line bg-panel px-4 py-2.5 sm:px-6">
           <button type="button" onClick={() => setOpen((o) => !o)} aria-label={tr("Menu")} className="rounded-lg p-1.5 hover:bg-panel-2 lg:hidden">
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -502,7 +504,7 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
                 <Link to="/settings?view=password" className="flex w-full items-center gap-2 border-t border-line px-4 py-2 text-sm hover:text-accent">
                   <Cog className="h-4 w-4" /> {tr("Settings")}
                 </Link>
-                <button type="button" onClick={logout} className="flex w-full items-center gap-2 border-t border-line px-4 pt-2 text-sm hover:text-accent">
+                <button type="button" onClick={() => leave(logout)} className="flex w-full items-center gap-2 border-t border-line px-4 pt-2 text-sm hover:text-accent">
                   <LogOut className="h-4 w-4" /> {tr("Log out")}
                 </button>
               </div>

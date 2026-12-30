@@ -1,4 +1,5 @@
 /** Invoices: what is left to invoice, what customers owe, and one invoice or credit note. */
+import { useUnsaved } from "../components/Unsaved.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, Plus, Printer, Trash2, Wallet } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -152,6 +153,7 @@ function Invoice({ v, me }: { v: InvoiceDetail; me: Me }) {
   const take = (next: InvoiceDetail) => (qc.setQueryData(["invoice", next.id], next), refresh());
   const body = toBody(f);
   const dirty = edit && JSON.stringify(body) !== JSON.stringify(toBody(toDraft(v)));
+  useUnsaved(dirty);
   const totals = draft ? invoiceTotals(body.lines, body.taxRate) : v;
 
   const save = useMutation({ mutationFn: () => api<InvoiceDetail>(`/invoices/${v.id}`, "PUT", body), onSuccess: (n) => (take(n), setF(toDraft(n))) });

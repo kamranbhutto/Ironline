@@ -1,5 +1,6 @@
 import { Languages } from "lucide-react";
 import { getLang, LANGS, setLang, tr, type Lang } from "../i18n/index.ts";
+import { leave } from "./Unsaved.tsx";
 
 /** English / Français switch. The choice is kept in this browser. */
 export function LangSwitch({ className = "" }: { className?: string }) {
@@ -9,7 +10,10 @@ export function LangSwitch({ className = "" }: { className?: string }) {
       <span className="sr-only">{tr("Language")}</span>
       <select
         value={getLang()}
-        onChange={(e) => setLang(e.target.value as Lang)}
+        onChange={(e) => {
+          const next = e.target.value as Lang;
+          leave(() => setLang(next));
+        }}
         className="cursor-pointer bg-transparent py-2 text-xs font-medium outline-none"
       >
         {LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}

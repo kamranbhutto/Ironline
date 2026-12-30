@@ -2,6 +2,7 @@
  * Purchasing: the buying plan (what to buy, from whom, by when), purchase orders with
  * receiving, and vendors.
  */
+import { useUnsaved } from "../components/Unsaved.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CalendarClock, CheckCircle2, Plus, Printer, ShoppingCart, Star, Trash2, Truck, X, Zap } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -602,6 +603,7 @@ const PO_STAGES = [
 ];
 
 type LineForm = { itemId: string; description: string; quantity: string; unitCost: string; dueDate: string; free?: boolean };
+const linesOf = (d: PoDetail): LineForm[] => d.lines.map((l) => ({ itemId: l.itemId ?? "", description: l.itemId ? "" : l.description, quantity: String(l.quantity), unitCost: String(l.unitCost), dueDate: l.dueDate ?? "", free: !l.itemId }));
 
 export function PurchaseOrderPage() {
   const { id = "" } = useParams();
@@ -618,11 +620,17 @@ export function PurchaseOrderPage() {
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const d = po.data;
+  useUnsaved(
+    editing &&
+      (d
+        ? vendorId !== d.vendor.id || notes !== (d.notes ?? "") || JSON.stringify(lines) !== JSON.stringify(linesOf(d))
+        : isNew && (!!notes || lines.length > 1 || lines.some((l) => l.itemId || l.description || l.quantity))),
+  );
   const startEdit = () => {
     if (!d) return;
     setVendorId(d.vendor.id);
     setNotes(d.notes ?? "");
-    setLines(d.lines.map((l) => ({ itemId: l.itemId ?? "", description: l.itemId ? "" : l.description, quantity: String(l.quantity), unitCost: String(l.unitCost), dueDate: l.dueDate ?? "", free: !l.itemId })));
+    setLines(linesOf(d));
     setEditing(true);
   };
   const refresh = (x: PoDetail) => {

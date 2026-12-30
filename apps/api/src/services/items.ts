@@ -119,10 +119,32 @@ export async function getItem(db: Db | Tx, ctx: Ctx, id: string) {
   return { ...item, routing, bom };
 }
 
+/** A part cannot contain one that already contains it, at any level: costs and jobs would go round in circles. */
+async function assertNoLoop(tx: Tx, ctx: Ctx, itemId: string, components: string[]) {
+  // Each part below remembers which of the chosen components it came through, to name it.
+  const via = new Map(components.map((c) => [c, c]));
+  let level = [...via.keys()];
+  while (level.length) {
+    const below = await tx
+      .select({ parent: bomLines.parentItemId, id: bomLines.componentItemId })
+      .from(bomLines)
+      .where(and(eq(bomLines.orgId, ctx.orgId), inArray(bomLines.parentItemId, level)));
+    level = [];
+    for (const b of below) {
+      if (b.id === itemId) {
+        const [part] = await tx.select({ partNumber: items.partNumber }).from(items).where(eq(items.id, via.get(b.parent)!));
+        throw conflict("{part} already contains this part, so it cannot be put inside it.", { part: part!.partNumber });
+      }
+      if (!via.has(b.id)) (via.set(b.id, via.get(b.parent)!), level.push(b.id));
+    }
+  }
+}
+
 async function writeStructure(tx: Tx, ctx: Ctx, itemId: string, input: Pick<ItemInput, "routing" | "bom">) {
   await assertOwned(tx, workCenters, input.routing.map((r) => r.workCenterId), ctx.orgId, "work center");
   await assertOwned(tx, items, input.bom.map((b) => b.componentItemId), ctx.orgId, "component item");
   if (input.bom.some((b) => b.componentItemId === itemId)) throw badRequest("An item cannot be a component of itself");
+  await assertNoLoop(tx, ctx, itemId, input.bom.map((b) => b.componentItemId));
   await tx.delete(routingOperations).where(eq(routingOperations.itemId, itemId));
   await tx.delete(bomLines).where(eq(bomLines.parentItemId, itemId));
   if (input.routing.length) {

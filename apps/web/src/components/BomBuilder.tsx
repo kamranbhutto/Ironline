@@ -8,7 +8,7 @@ import { PartThumb } from "./PartThumb.tsx";
 import { NewComponentModal, NewOperationModal } from "./QuickCreate.tsx";
 import { RunTimeInput, runTimeText } from "./RunTimeInput.tsx";
 import { Link } from "react-router";
-import { Button, cx, ErrorNote } from "./ui.tsx";
+import { Button, cx, ErrorNote, Modal } from "./ui.tsx";
 
 export type BuilderOp = { workCenterId: string; description: string; setupHours: string; runHoursPerUnit: string };
 export type BuilderBom = { componentItemId: string; quantityPer: string; scrapPct: string };
@@ -77,6 +77,7 @@ function OpChain({
           {i > 0 && <ChevronRight className="h-3 w-3 text-muted" aria-hidden />}
           <button
             type="button"
+            tabIndex={onSelect ? undefined : -1}
             draggable={editable}
             onDragStart={(e) => e.dataTransfer.setData(DRAG_OP, String(i))}
             onDragOver={(e) => editable && e.dataTransfer.types.includes(DRAG_OP) && e.preventDefault()}
@@ -91,7 +92,7 @@ function OpChain({
             title={o.title}
             className={cx(
               "inline-flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 font-medium",
-              selected === i ? "bg-accent text-white" : onSelect ? "hover:bg-panel" : "cursor-default",
+              selected === i ? "bg-accent text-white" : onSelect ? "hover:bg-panel" : "cursor-default!",
               editable && "cursor-grab",
             )}
           >
@@ -135,7 +136,7 @@ function TreeRow(p: {
   seen: string[];
   expandAll: boolean;
   uom?: string;
-  edit?: { quantityPer: string; scrapPct: string; onQty: (v: string) => void; onScrap: (v: string) => void; onRemove: () => void; onMove?: (dir: -1 | 1) => void };
+  edit?: { quantityPer: string; scrapPct: string; onQty: (v: string) => void; onScrap: (v: string) => void; onRemove: () => void; onMove?: (dir: -1 | 1) => void; first?: boolean; last?: boolean };
 }) {
   const [open, setOpen] = useState<boolean | null>(null);
   const expanded = open ?? p.expandAll;
@@ -176,8 +177,8 @@ function TreeRow(p: {
         <div className="flex items-center">
           {p.edit?.onMove && (
             <>
-              <button type="button" aria-label={tr("Move up")} onClick={() => p.edit!.onMove!(-1)} className="rounded p-1 text-muted hover:bg-panel-2"><ChevronUp className="h-4 w-4" /></button>
-              <button type="button" aria-label={tr("Move down")} onClick={() => p.edit!.onMove!(1)} className="rounded p-1 text-muted hover:bg-panel-2"><ChevronDown className="h-4 w-4" /></button>
+              <button type="button" aria-label={tr("Move up")} disabled={p.edit.first} onClick={() => p.edit!.onMove!(-1)} className="rounded p-1 text-muted hover:bg-panel-2 disabled:opacity-30"><ChevronUp className="h-4 w-4" /></button>
+              <button type="button" aria-label={tr("Move down")} disabled={p.edit.last} onClick={() => p.edit!.onMove!(1)} className="rounded p-1 text-muted hover:bg-panel-2 disabled:opacity-30"><ChevronDown className="h-4 w-4" /></button>
             </>
           )}
           {p.edit && (
@@ -230,6 +231,7 @@ export function BomBuilder(p: {
   const [make, setMake] = useState(true);
   const [sel, setSel] = useState<number | null>(null);
   const [dropOver, setDropOver] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [creating, setCreating] = useState<null | "op" | "part" | "material">(null);
 
   const wc = (id: string) => p.workCenters.find((w) => w.id === id);
@@ -285,6 +287,24 @@ export function BomBuilder(p: {
         </div>
       </header>
 
+      <Modal open={adding} title={tr("Add operation")} onClose={() => setAdding(false)}>
+        <p className="text-sm text-muted">{tr("Which machine, bench or outside service does this step? You then set its time.")}</p>
+        <ul className="mt-3 max-h-80 space-y-1.5 overflow-y-auto p-0.5">
+          {p.workCenters.filter((w) => w.active).map((w) => (
+            <li key={w.id}>
+              <button type="button" onClick={() => (setAdding(false), addOp(w.id))} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left ring-1 ring-line hover:bg-accent-soft">
+                <span className="h-3 w-3 shrink-0 rounded-full bg-ok" aria-hidden />
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{w.code}</span><span className="block truncate text-xs text-muted">{w.name}</span></span>
+                <span className="num text-xs text-muted">{money(w.hourlyRate)}/h</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 flex justify-between gap-2">
+          <Button onClick={() => (setAdding(false), setCreating("op"))}><Plus className="h-4 w-4" /> {tr("New operation")}</Button>
+          <Button onClick={() => setAdding(false)}>{tr("Cancel")}</Button>
+        </div>
+      </Modal>
       {editing && !!p.error && <div className="px-4 pt-3"><ErrorNote error={p.error} /></div>}
 
       <div className={cx("grid min-w-0", editing && "lg:grid-cols-[300px_minmax(0,1fr)]")}>
@@ -440,7 +460,7 @@ export function BomBuilder(p: {
             ops={p.routing.map((r) => ({ code: r.description || wc(r.workCenterId)?.code || "?", title: tr("{code} · setup {setup} h · {run}/pc", { code: wc(r.workCenterId)?.code ?? "", setup: r.setupHours || 0, run: runTimeText(Number(r.runHoursPerUnit || 0)) }) }))}
             selected={editing ? sel : null}
             onSelect={editing ? setSel : undefined}
-            onAdd={editing ? () => (setLib("ops"), setSel(null)) : undefined}
+            onAdd={editing ? () => setAdding(true) : undefined}
             onMove={editing ? moveOp : undefined}
             onDropWorkCenter={editing ? addOp : undefined}
           />
@@ -479,6 +499,8 @@ export function BomBuilder(p: {
                           onScrap: (v) => setBom(i, { scrapPct: v }),
                           onRemove: () => p.onBom(p.bom.filter((_, j) => j !== i)),
                           onMove: (dir) => moveBom(i, dir),
+                          first: i === 0,
+                          last: i === p.bom.length - 1,
                         }
                       : undefined
                   }

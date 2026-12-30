@@ -1,3 +1,4 @@
+import { useUnsaved } from "../components/Unsaved.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Copy, Plus, Printer, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -158,6 +159,7 @@ export function QuoteEditorPage() {
   const [header, setHeader] = useState<HeaderF>(() => ({ customerId: search.get("customer") ?? "", contactId: "", validUntil: "", leadTimeDays: "14", notes: "", terms: tr(DEFAULT_TERMS) }));
   const [lines, setLines] = useState<LineF[]>([emptyLine()]);
   const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   const [convertOpen, setConvertOpen] = useState(false);
   const [tab, setTab] = useState<QuoteTab>("lines");
   const [fileCount, setFileCount] = useState<number | undefined>();

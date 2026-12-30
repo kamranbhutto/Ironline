@@ -296,3 +296,6 @@ adapts.
 88. **Setup before labor**: on a step with a planned setup time, labor and machine timers start only
     after someone has run the setup timer. It need not reach the planned time (a quick setup is
     fine), and one setup is enough for the whole team. Steps without setup time start directly.
+89. **Unsaved work**: leaving a part, quote, order, invoice, job, report, inspection plan or the
+    company settings with unsaved changes asks first (menu, search, Back, language, closing the tab).
+90. **Parts cannot contain each other**, at any level.

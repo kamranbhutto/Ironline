@@ -3,6 +3,7 @@
  * one checks, how tight it is, at which routing step and how often. Saved as one plan; each new
  * job takes a copy.
  */
+import { useUnsaved } from "./Unsaved.tsx";
 import { CHARACTERISTIC_KINDS, DEFAULT_TOLERANCES, defaultTolerance, toleranceText, type CharacteristicKind } from "@ironline/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Crosshair, ListPlus, Minus, Plus, Save, Star, Trash2, Undo2 } from "lucide-react";
@@ -78,6 +79,7 @@ export function InspectionPlan({ itemId, files, operations }: { itemId: string; 
   const drawings = files.filter((f) => f.kind === "pdf" || f.kind === "image");
   const [rows, setRows] = useState<Characteristic[]>([]);
   const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   const [sel, setSel] = useState<number | null>(null);
   const [fileId, setFileId] = useState<string | null>(null);
   const [page, setPage] = useState(1);

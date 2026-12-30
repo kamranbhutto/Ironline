@@ -1,3 +1,4 @@
+import { useUnsaved } from "../components/Unsaved.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Box, Boxes, RefreshCw, ChevronDown, ChevronRight, ChevronUp, HardHat, Lock, Pencil, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -167,6 +168,7 @@ export function JobDetailPage() {
   const [fileCount, setFileCount] = useState<number | undefined>();
   const [form, setForm] = useState({ dueDate: "", priority: "50", notes: "" });
   const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   useEffect(() => {
     if (!job.data || dirty) return;
     setForm({ dueDate: job.data.dueDate ?? "", priority: String(job.data.priority), notes: job.data.notes ?? "" });

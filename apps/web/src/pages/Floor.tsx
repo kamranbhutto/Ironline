@@ -130,7 +130,8 @@ export function BoardPage() {
         <div className="flex flex-wrap items-center gap-2">
           <span className={cx("num rounded-lg px-3 py-2 text-sm font-semibold", b.data.latePct ? "bg-bad text-white" : "bg-ok-soft text-ok")}>{tr("Late {pct}%", { pct: b.data.latePct })}</span>
           <Input type="search" placeholder={tr("Search job, customer, part")} aria-label={tr("Find on the board")} value={q} onChange={(e) => setQ(e.target.value)} className="w-64!" />
-          <Button variant="primary" onClick={() => b.refetch()}><RefreshCw className="h-4 w-4" /> {tr("Refresh")}</Button>
+          <Button variant="primary" disabled={b.isFetching} onClick={() => b.refetch()}><RefreshCw className={cx("h-4 w-4", b.isFetching && "animate-spin")} /> {tr("Refresh")}</Button>
+          <span className="num text-xs text-muted" title={tr("Last update")}>{new Date(b.dataUpdatedAt).toLocaleTimeString(locale())}</span>
         </div>
       </div>
       {b.data.columns.length === 0 && (
