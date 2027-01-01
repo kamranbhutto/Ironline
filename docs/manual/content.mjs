@@ -52,7 +52,7 @@ export const MANUAL = {
           ["Job → material", "The job page lists every material: needed, in stock, on order and short, with links to the buying plan and to receiving stock."],
           ["Purchasing → stock", "The buying plan lists what the jobs need and is not in stock. Order it, then press “Receive” when it arrives: the stock goes up. A line not due yet asks you to confirm it really arrived early."],
           ["Stock → shop floor", "Material can only be picked from stock. The first step cannot start until all its material is picked. Stock is kept for the jobs released first: a job released later cannot take it."],
-          ["Shop floor → job", "Each step is closed on the shop floor with its good and scrap parts. The job is complete only when every step is done."],
+          ["Shop floor → job", "Each step is closed on the shop floor with its good and scrap parts. Good parts pass to the next step as they are counted. The job is complete only when every step is done."],
           ["Job → shipping", "Only the good parts of finished jobs can ship. The “Ship” button stays off until something is made."],
         ],
         steps: [
@@ -187,7 +187,8 @@ export const MANUAL = {
           "First step of a job: press “Pick” and pick the material. The timer cannot start until the material is picked, and material can only be picked from stock: if it says “Not in stock”, receive or buy it first.",
           "Choose Setup, Labor or Machine and press the big green button to start the timer. A step with a planned setup time starts with Setup. You can run jobs at several work centers at the same time.",
           "Count good parts with the + button; record scrap or rework with their buttons and a reason. “Label” prints a part label.",
-          "When the step is done, open “Complete” (Terminer), check the quantities and press “Close operation”. The next step becomes ready.",
+          "When the step is done, open “Complete” (Terminer), check the quantities and press “Close operation”. Steps are closed in order.",
+          "Parts flow from step to step: as soon as a step has counted its first good part, the next step can start, without waiting for the whole quantity. Count with + as you go, or let the work center count by the clock. A step can only count parts the step before has passed on.",
         ],
         tip: "If the work center is set to “Finish the step”, the step closes by itself at the planned time.",
       },

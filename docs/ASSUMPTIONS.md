@@ -309,3 +309,9 @@ adapts.
     never counts more than the job needs, never counts time from before it was switched on, and
     carries on from a corrected count. Setup time counts nothing. With "Finish the step", the step
     finishes once every part is counted.
+93. **Parts flow from step to step**: a step can start as soon as the step before has counted one
+    good part, in every job. It can never count more than it was passed, and steps still close in
+    order. While an earlier step is open, run and labor timers do not stop or finish at the planned
+    time, and time spent waiting for parts counts nothing by the clock. A nest is cut only once the
+    steps before it are finished. Delivery promises still plan the steps one after another, so
+    their dates are on the safe side.

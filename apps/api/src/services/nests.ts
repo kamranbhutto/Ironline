@@ -28,7 +28,7 @@ import { assertOwned, logEvent, nextNumber } from "./common.ts";
 import { UPLOAD_DIR } from "./files.ts";
 import { consumeForJob, postRemnantShare } from "./inventory.ts";
 import { finishStep, refreshJobActual } from "./floor.ts";
-import { syncMade } from "./subjobs.ts";
+import { earlierOpen, syncMade } from "./subjobs.ts";
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
 
@@ -486,6 +486,7 @@ export async function cutNest(db: Db, ctx: Ctx, id: string, input: z.infer<typeo
       if (!["released", "in_progress"].includes(j.status)) throw conflict("Release {job} before cutting this nest", { job: j.number });
       if (o.status === "done") throw conflict("Step {step} of {job} is already complete, so its parts cannot be counted again. Cancel this nest and plan a new one.", { step: o.sequence, job: j.number });
       if (o.status === "pending") throw conflict("Step {step} of {job} is not ready yet: the steps or pieces before it are not finished", { step: o.sequence, job: j.number });
+      if (await earlierOpen(tx, o)) throw conflict("Step {step} of {job} is not ready yet: the steps or pieces before it are not finished", { step: o.sequence, job: j.number });
     }
 
     const layout = nest.layout as unknown as (NestedSheet & { lotNumber?: string; remnantLot?: string })[];

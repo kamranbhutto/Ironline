@@ -49,7 +49,17 @@ export default {
   Scrap: "Rebut",
   Rework: "Retouche",
   "This operation is complete.": "Cette opération est terminée.",
-  "Waiting for the previous operation.": "En attente de l'opération précédente.",
+  "This step can start when step {step} has counted its first good part.": "Cette étape peut démarrer dès que l'étape {step} a compté sa première pièce bonne.",
+  "Waiting for the pieces of this job.": "En attente des pièces de cet OF.",
+  "{n} part from step {step} is ready for you": "{n} pièce de l'étape {step} est prête pour vous",
+  "{n} parts from step {step} are ready for you": "{n} pièces de l'étape {step} sont prêtes pour vous",
+  "Waiting for the next part from step {step}": "En attente de la prochaine pièce de l'étape {step}",
+  "Count each finished part with +, so the next step can start": "Comptez chaque pièce finie avec + pour que l'étape suivante puisse démarrer",
+  "The timer goes on while step {step} is making parts": "Le chrono continue tant que l'étape {step} produit des pièces",
+  "Step {step} is still making parts for this step. Count your parts with +, and close this step after step {step}.": "L'étape {step} produit encore des pièces pour cette étape. Comptez vos pièces avec + et clôturez cette étape après l'étape {step}.",
+  "{n} part waiting here": "{n} pièce en attente ici",
+  "{n} parts waiting here": "{n} pièces en attente ici",
+  "Waiting for the next part": "En attente de la prochaine pièce",
   "This job is not released to the shop yet.": "Cet OF n'est pas encore lancé en atelier.",
   "Show {name}": "Afficher {name}",
 
@@ -176,8 +186,8 @@ export default {
   "{n} in queue": "{n} en file",
   "No work centers yet. Add them under Setup → Work centers.":
     "Aucun poste de travail. Ajoutez-en dans Paramétrage → Postes de travail.",
-  "Nothing to run here. Released jobs appear when their previous step is done.":
-    "Rien à produire ici. Les OF lancés apparaissent quand leur étape précédente est terminée.",
+  "Nothing to run here. A job appears when the step before has counted its first good part.":
+    "Rien à produire ici. Un OF apparaît dès que l'étape précédente a compté sa première pièce bonne.",
   "{done} / {total} pcs": "{done} / {total} pcs",
   "{n} h planned": "{n} h prévues",
 

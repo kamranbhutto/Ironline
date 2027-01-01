@@ -614,6 +614,7 @@ container, and truck loading of mixed pallets.
 | Shop settings: name, currency, address and tax number printed on quotes | ✅ |
 | People: invite link, nine roles, new-password link, remove; change my password | ✅ |
 | First steps on the home page of a new shop | ✅ |
+| Parts flow from step to step: the next step starts after the first good part, not after the whole quantity | ✅ |
 | Good parts asked when a step is closed; counts capped by the step before; steps close in order | ✅ |
 | Nesting inside the parts' real shape, lead-ins, cutting order, machine code (NC) | P3 / the machine's own software |
 

@@ -6,12 +6,12 @@ import { api } from "../api.ts";
 import { runTimeText } from "../components/RunTimeInput.tsx";
 import { Button, ButtonLink, Card, cx, ErrorNote, Input, Loading, PageHeader, Status } from "../components/ui.tsx";
 import { date, isPast, num } from "../format.ts";
-import { locale, tr } from "../i18n/index.ts";
+import { locale, tr, trn } from "../i18n/index.ts";
 
 // ── Types ───────────────────────────────────────────────────────────────────
 type FloorWc = { id: string; code: string; name: string; kind: string; queued: number; running: number };
 type QueueRow = {
-  id: string; sequence: number; description: string | null; status: string; setupHours: number; runHoursPerUnit: number; quantityGood: number;
+  id: string; sequence: number; description: string | null; status: string; setupHours: number; runHoursPerUnit: number; quantityGood: number; partsHere?: number | null;
   jobId: string; jobNumber: string; jobDescription: string; quantity: number; dueDate: string | null; priority: number; customerName: string | null; partNumber: string | null;
 };
 
@@ -61,7 +61,7 @@ export function FloorPage() {
       ) : (
         <div className="space-y-3">
           {!(queue.data ?? []).length && (
-            <Card><p className="py-8 text-center text-sm text-muted">{tr("Nothing to run here. Released jobs appear when their previous step is done.")}</p></Card>
+            <Card><p className="py-8 text-center text-sm text-muted">{tr("Nothing to run here. A job appears when the step before has counted its first good part.")}</p></Card>
           )}
           {(queue.data ?? []).map((o, i) => (
             <button
@@ -82,6 +82,7 @@ export function FloorPage() {
               </div>
               <div className="num text-right text-sm">
                 <div>{tr("{done} / {total} pcs", { done: num(o.quantityGood, 4), total: num(o.quantity, 4) })}</div>
+                {o.partsHere != null && <div className={cx("text-xs font-medium", o.partsHere > 0 ? "text-ok" : "text-warn")}>{o.partsHere > 0 ? trn(o.partsHere, "{n} part waiting here", "{n} parts waiting here", { n: num(o.partsHere, 4) }) : tr("Waiting for the next part")}</div>}
                 <div className="text-xs text-muted">{tr("{n} h planned", { n: num(o.setupHours + o.runHoursPerUnit * o.quantity, 2) })}</div>
               </div>
               <div className={cx("num w-28 text-right text-sm", isPast(o.dueDate) ? "font-semibold text-bad" : "")}>{tr("Due {date}", { date: date(o.dueDate) })}</div>

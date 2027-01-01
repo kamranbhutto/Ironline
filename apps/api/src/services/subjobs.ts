@@ -8,7 +8,7 @@
  * they cost to make).
  */
 import { materialCost, operationCost } from "@ironline/shared";
-import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import type { Tx } from "../db/client.ts";
 import { bomLines, items, jobMaterials, jobOperations, jobs, laborEntries, routingOperations, workCenters } from "../db/schema.ts";
 import { badRequest, conflict, EDITORS, notFound, requireRole, type Ctx } from "../ctx.ts";
@@ -129,15 +129,50 @@ export async function cascadeStatus(tx: Tx, ctx: Ctx, parentId: string, to: "rel
       if (to === "planned") await tx.update(jobOperations).set({ status: "pending" }).where(and(eq(jobOperations.jobId, k.id), eq(jobOperations.status, "ready")));
     }
     await tx.update(jobs).set({ status: to, ...(to === "released" ? { releasedAt: new Date() } : to === "planned" ? { releasedAt: null } : {}), updatedAt: new Date() }).where(eq(jobs.id, k.id));
+    if (to === "released") await passPartsOn(tx, k.id);
     await logEvent(tx, ctx, "job", k.id, "status", { from: k.status, to, withJob: true });
+  }
+}
+
+/** The first step before this one that is not finished yet, if any. */
+export async function earlierOpen(tx: Tx | Db, op: { jobId: string; sequence: number }) {
+  const [o] = await tx
+    .select({ id: jobOperations.id, sequence: jobOperations.sequence })
+    .from(jobOperations)
+    .where(and(eq(jobOperations.jobId, op.jobId), sql`${jobOperations.sequence} < ${op.sequence}`, ne(jobOperations.status, "done")))
+    .orderBy(asc(jobOperations.sequence))
+    .limit(1);
+  return o ?? null;
+}
+
+/**
+ * Parts flow from step to step: a step can start as soon as the step before has counted its first
+ * good part (or is finished). If that count is corrected back to nothing and no work was done
+ * here yet, the step waits again.
+ */
+export async function passPartsOn(tx: Tx, jobId: string) {
+  const ops = await tx
+    .select({ id: jobOperations.id, status: jobOperations.status, good: jobOperations.quantityGood, scrap: jobOperations.quantityScrap, timers: sql<number>`(select count(*)::int from labor_entries l where l.job_operation_id = ${jobOperations.id})` })
+    .from(jobOperations)
+    .innerJoin(jobs, eq(jobs.id, jobOperations.jobId))
+    .where(and(eq(jobOperations.jobId, jobId), inArray(jobs.status, ["released", "in_progress"])))
+    .orderBy(asc(jobOperations.sequence));
+  for (const [i, o] of ops.entries()) {
+    const before = ops[i - 1];
+    if (!before) continue; // the first step waits for the release and the pieces, not for a step
+    const fed = before.status === "done" || before.good > 0;
+    const to = o.status === "pending" && fed ? "ready" : o.status === "ready" && !fed && !o.timers && !(o.good + o.scrap > 0) ? "pending" : null;
+    if (to) await tx.update(jobOperations).set({ status: to }).where(and(eq(jobOperations.id, o.id), eq(jobOperations.status, o.status)));
   }
 }
 
 /**
  * Keep a job's "made" number equal to the good parts counted at its last step, while it runs.
  * A job that makes a piece for an assembly also puts those parts into stock as they are counted.
+ * Called after every change of a count, so the next step opens here too.
  */
 export async function syncMade(tx: Tx, ctx: Ctx, jobId: string, opts: { final?: boolean; strict?: boolean } = {}) {
+  await passPartsOn(tx, jobId); // first: steps are always locked in their order
   // The lock on the last step makes two people counting at once take turns here.
   const [last] = await tx.select({ good: jobOperations.quantityGood }).from(jobOperations).where(eq(jobOperations.jobId, jobId)).orderBy(desc(jobOperations.sequence)).limit(1).for("update");
   const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId));

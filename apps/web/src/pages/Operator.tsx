@@ -104,6 +104,8 @@ const clock = (s: number) => {
   const t = Math.max(0, Math.round(s));
   return `${String(Math.floor(t / 3600)).padStart(2, "0")}:${String(Math.floor((t % 3600) / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 };
+/** The first step before this one that is not finished: it is still making parts for this step. */
+const stepBefore = (d: OpView) => d.route.find((r) => r.sequence < d.operation.sequence && r.status !== "done");
 const initials = (name: string | null | undefined) =>
   (name ?? "?")
     .split(/\s+/)
@@ -118,7 +120,7 @@ export function OperatorPage() {
   const qc = useQueryClient();
   const nav = useNavigate();
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me"), staleTime: Infinity });
-  const v = useQuery({ queryKey: ["floor-op", id], queryFn: () => api<OpView>(`/floor/operations/${id}`), refetchInterval: (q) => (q.state.data?.workCenter?.countByClock && q.state.data.operation.status === "running" ? 5_000 : 20_000) });
+  const v = useQuery({ queryKey: ["floor-op", id], queryFn: () => api<OpView>(`/floor/operations/${id}`), refetchInterval: (q) => (q.state.data && (stepBefore(q.state.data) || (q.state.data.workCenter?.countByClock && q.state.data.operation.status === "running")) ? 5_000 : 20_000) });
   const jobId = v.data?.job.id;
   const files = useQuery({
     queryKey: ["files", "job", jobId],
@@ -215,6 +217,8 @@ export function OperatorPage() {
   const needPick = unpicked.length > 0 && !running;
   // A step with planned setup time is set up before labor or machine time (the server checks too).
   const needSetup = d.estimate.setupSeconds > 0 && !d.entries.some((e) => e.kind === "setup");
+  const before = stepBefore(d);
+  const nextWaits = d.route.find((r) => r.sequence > d.operation.sequence)?.status === "pending";
   const wcLink = d.workCenter ? `/floor?wc=${d.workCenter.id}` : "/floor";
   const stepChars = stepCharacteristics(insp.data, d.operation.sequence);
   const results = insp.data?.results ?? [];
@@ -352,10 +356,18 @@ export function OperatorPage() {
             {tr("Parts are counted automatically: 1 every {time}", { time: clock(d.operation.runHoursPerUnit * 3600) })}
           </p>
         )}
+        {before && canWork && (
+          <p className={cx("-mt-1 rounded-lg px-2 py-1 text-center text-xs", d.left > 0 ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn")}>
+            {d.left > 0 ? trn(d.left, "{n} part from step {step} is ready for you", "{n} parts from step {step} are ready for you", { n: num(d.left, 4), step: before.sequence }) : tr("Waiting for the next part from step {step}", { step: before.sequence })}
+          </p>
+        )}
+        {nextWaits && running && d.openEntry!.kind !== "setup" && !d.workCenter?.countByClock && (
+          <p className="-mt-1 rounded-lg bg-accent-soft px-2 py-1 text-center text-xs text-accent">{tr("Count each finished part with +, so the next step can start")}</p>
+        )}
         {running && <div className="num -mt-2 text-center text-sm text-muted">{tr("{time} this session", { time: clock((now - new Date(d.openEntry!.startedAt).getTime()) / 1000) })}</div>}
         {running && atPlanned !== "continue" && (
           <p className="-mt-1 rounded-lg bg-accent-soft px-2 py-1 text-center text-xs text-accent">
-            {atPlanned === "complete" && d.openEntry!.kind !== "setup" ? tr("This step finishes by itself at the planned time") : tr("This timer stops by itself at the planned time")}
+            {before && d.openEntry!.kind !== "setup" ? tr("The timer goes on while step {step} is making parts", { step: before.sequence }) : atPlanned === "complete" && d.openEntry!.kind !== "setup" ? tr("This step finishes by itself at the planned time") : tr("This timer stops by itself at the planned time")}
           </p>
         )}
         {d.othersRunning.length > 0 && <p className="text-center text-xs text-muted">{tr("Also working: {names}", { names: d.othersRunning.join(", ") })}</p>}
@@ -410,7 +422,7 @@ export function OperatorPage() {
         <ErrorNote error={start.error ?? stop.error ?? count.error} />
         {!canWork && (
           <p className="rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn">
-            {d.operation.status === "done" ? tr("This operation is complete.") : d.operation.status === "pending" ? tr("Waiting for the previous operation.") : tr("This job is not released to the shop yet.")}
+            {d.operation.status === "done" ? tr("This operation is complete.") : d.operation.status === "pending" && ["released", "in_progress"].includes(d.job.status) ? before ? tr("This step can start when step {step} has counted its first good part.", { step: d.route.filter((r) => r.sequence < d.operation.sequence).at(-1)!.sequence }) : tr("Waiting for the pieces of this job.") : tr("This job is not released to the shop yet.")}
           </p>
         )}
       </aside>
@@ -902,8 +914,9 @@ function CompletePanel({ d, setupSecs, laborSecs, machineSecs, canWork, hasWork,
   // Where the clock counts the parts, what is missing was not made yet: nothing is offered.
   const byClock = !!d.workCenter?.countByClock && d.actual.runSeconds > 0;
   const add = typed === null ? (counted || byClock ? 0 : d.left) : Number(typed) || 0;
-  const missing = Math.max(0, d.left - add);
-  const canClose = canWork && (hasWork || add > 0) && add >= 0 && add <= d.left;
+  const before = stepBefore(d);
+  const missing = before ? 0 : Math.max(0, d.left - add);
+  const canClose = !before && canWork && (hasWork || add > 0) && add >= 0 && add <= d.left;
   const qc = useQueryClient();
   const [fix, setFix] = useState<{ good: string; scrap: string } | null>(null);
   const correct = useMutation({
@@ -980,12 +993,13 @@ function CompletePanel({ d, setupSecs, laborSecs, machineSecs, canWork, hasWork,
             className="num h-12 w-32 rounded-2xl bg-panel text-center text-xl ring-1 ring-line outline-none focus:ring-2 focus:ring-accent"
           />
         </label>
+        {before && <p className="text-sm text-warn">{tr("Step {step} is still making parts for this step. Count your parts with +, and close this step after step {step}.", { step: before.sequence })}</p>}
         {missing > 0 && <p className="text-sm text-warn">{trn(missing, "{n} part is not counted as made. It cannot go to the next step or be shipped.", "{n} parts are not counted as made. They cannot go to the next step or be shipped.", { n: num(missing, 4) })}</p>}
         <button
           type="button"
           disabled={!canClose || busy}
           onClick={() => onClose(add)}
-          title={canClose ? undefined : tr("Log time or parts first")}
+          title={canClose || before ? undefined : tr("Log time or parts first")}
           className="h-14 w-full rounded-2xl bg-[#1f7ae0] text-lg font-semibold uppercase tracking-wide text-white shadow-sm transition hover:brightness-110 disabled:opacity-40"
         >
           {tr("Close operation")}

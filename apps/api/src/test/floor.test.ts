@@ -79,6 +79,8 @@ describe("shop floor", () => {
 
     // A "stop" work center stops the timer but leaves the step open.
     await call("POST", `/floor/operations/${ops[1].id}/start`, { kind: "run" });
+    // The step before ended earlier still (only the open timer is moved back by backdate).
+    await env.db.execute(sql`update labor_entries set started_at = started_at - interval '2 hours', ended_at = ended_at - interval '2 hours' where job_operation_id = ${ops[0].id}`);
     await backdate(ops[1].id, 30);
     await call("GET", "/floor/board");
     v = (await call("GET", `/floor/operations/${ops[1].id}`)).body;

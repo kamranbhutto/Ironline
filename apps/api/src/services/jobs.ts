@@ -22,7 +22,7 @@ import { badRequest, conflict, EDITORS, notFound, requireRole, type Ctx } from "
 import { like, logEvent, nextNumber } from "./common.ts";
 import { copyPlanToJob } from "./quality.ts";
 import { materialAvailability } from "./inventory.ts";
-import { cascadeStatus, childrenOf, onJobComplete, openChildren, spawnChildren } from "./subjobs.ts";
+import { cascadeStatus, childrenOf, onJobComplete, openChildren, passPartsOn, spawnChildren } from "./subjobs.ts";
 import { missingForLine, refreshOrderForJob, refreshOrderStatus } from "./salesOrders.ts";
 
 /** Orders that still take work; a cancelled, shipped or closed order gets no new or released jobs. */
@@ -356,6 +356,7 @@ export async function setJobStatus(db: Db, ctx: Ctx, id: string, status: JobStat
     // The release time sets the job's place in the queue for stock (material reservation).
     const released = status === "released" && from === "planned" ? { releasedAt: new Date() } : status === "planned" ? { releasedAt: null } : {};
     await tx.update(jobs).set({ status, ...released, ...(completed !== undefined ? { quantityCompleted: completed } : {}), updatedAt: new Date() }).where(eq(jobs.id, id));
+    if (status === "released") await passPartsOn(tx, id);
     await logEvent(tx, ctx, "job", id, "status", { from, to: status });
     if (status === "complete") await onJobComplete(tx, ctx, id);
     await refreshOrderForJob(tx, ctx, id);

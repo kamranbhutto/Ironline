@@ -4,7 +4,7 @@ import type { Db, Tx } from "../db/client.ts";
 import { customers, items, jobMaterials, jobOperations, jobs, laborEntries, salesOrderLines, salesOrders, users, workCenters } from "../db/schema.ts";
 import { badRequest, conflict, HttpError, notFound, type Ctx } from "../ctx.ts";
 import { consumeForJob, lotsForItems, materialAvailability, returnFromJob } from "./inventory.ts";
-import { onJobComplete, openChildren, syncMade } from "./subjobs.ts";
+import { earlierOpen, onJobComplete, openChildren, syncMade } from "./subjobs.ts";
 import { logEvent } from "./common.ts";
 import { refreshOrderForJob } from "./salesOrders.ts";
 
@@ -60,7 +60,7 @@ export async function floorWorkCenters(db: Db, ctx: Ctx) {
 /** Operations an operator can work on at a work center: ready or running, soonest due first. */
 export async function queue(db: Db, ctx: Ctx, workCenterId: string) {
   await autoFinish(db, ctx.orgId);
-  return db
+  const rows = await db
     .select({
       id: jobOperations.id,
       sequence: jobOperations.sequence,
@@ -69,6 +69,7 @@ export async function queue(db: Db, ctx: Ctx, workCenterId: string) {
       setupHours: jobOperations.setupHours,
       runHoursPerUnit: jobOperations.runHoursPerUnit,
       quantityGood: jobOperations.quantityGood,
+      quantityScrap: jobOperations.quantityScrap,
       jobId: jobs.id,
       jobNumber: jobs.number,
       jobDescription: jobs.description,
@@ -93,6 +94,10 @@ export async function queue(db: Db, ctx: Ctx, workCenterId: string) {
       ),
     )
     .orderBy(asc(jobs.dueDate), sql`${jobs.priority} desc`, asc(jobOperations.sequence));
+  // While the step before is still making parts: how many it has passed on that are waiting here.
+  return Promise.all(
+    rows.map(async (o) => ({ ...o, partsHere: (await earlierOpen(db, { jobId: o.jobId, sequence: o.sequence })) ? (await leftToCount(db, o, { id: o.jobId, quantity: o.quantity })).left : null })),
+  );
 }
 
 async function loadOp(tx: Tx, ctx: Ctx, opId: string) {
@@ -218,8 +223,9 @@ export async function rebaseClock(tx: Tx, opId: string) {
 /**
  * At a work center that counts by the clock: count the good parts due by now. The total is worked
  * out from the time on the step, under a lock, so checking often or twice never counts a part twice.
+ * `dropWaiting`: time spent waiting for the step before makes no parts, so it is not made up later.
  */
-async function countDue(tx: Tx, ctx: Ctx, opId: string) {
+async function countDue(tx: Tx, ctx: Ctx, opId: string, dropWaiting = false) {
   const [row] = await tx
     .select({ op: jobOperations, job: jobs, on: workCenters.countByClock })
     .from(jobOperations)
@@ -231,10 +237,13 @@ async function countDue(tx: Tx, ctx: Ctx, opId: string) {
   const { op, job } = row;
   const parts = await clockParts(tx, op);
   if (parts === null) return 0;
-  const n = r4(Math.min(parts - op.quantityGood - op.quantityScrap - op.clockSkip, (await leftToCount(tx, op, job)).left));
-  if (n <= 0) return 0;
+  const due = r4(parts - op.quantityGood - op.quantityScrap - op.clockSkip);
+  if (due <= 0) return 0;
   const { plannedNestFor } = await import("./nests.ts");
   if (await plannedNestFor(tx, { jobOperationId: opId })) return 0; // counted when the nest is cut
+  const n = r4(Math.min(due, (await leftToCount(tx, op, job)).left));
+  if (dropWaiting && n < due && (await earlierOpen(tx, op))) await tx.update(jobOperations).set({ clockSkip: r4(op.clockSkip + due - n) }).where(eq(jobOperations.id, opId));
+  if (n <= 0) return 0;
   await tx.update(jobOperations).set({ quantityGood: r4(op.quantityGood + n) }).where(eq(jobOperations.id, opId));
   await syncMade(tx, ctx, job.id);
   return n;
@@ -243,14 +252,15 @@ async function countDue(tx: Tx, ctx: Ctx, opId: string) {
 /** Count what the clock owes on every running step. One step in trouble does not hold up the others. */
 async function countByClock(db: Db, orgId?: string) {
   const open = await db
-    .selectDistinctOn([laborEntries.jobOperationId], { opId: laborEntries.jobOperationId, orgId: laborEntries.orgId, userId: laborEntries.userId })
+    .selectDistinctOn([laborEntries.jobOperationId], { opId: laborEntries.jobOperationId, orgId: laborEntries.orgId, userId: laborEntries.userId, sequence: jobOperations.sequence })
     .from(laborEntries)
     .innerJoin(jobOperations, eq(jobOperations.id, laborEntries.jobOperationId))
     .innerJoin(workCenters, eq(workCenters.id, jobOperations.workCenterId))
     .where(and(isNull(laborEntries.endedAt), inArray(laborEntries.kind, ["run", "labor"]), eq(workCenters.countByClock, true), orgId ? eq(laborEntries.orgId, orgId) : undefined));
-  for (const o of open) {
+  // Earlier steps first, so the parts they pass on are there for the next ones.
+  for (const o of open.sort((a, b) => a.sequence - b.sequence)) {
     await db
-      .transaction((tx) => countDue(tx, { orgId: o.orgId, userId: o.userId, role: "operator" }, o.opId))
+      .transaction((tx) => countDue(tx, { orgId: o.orgId, userId: o.userId, role: "operator" }, o.opId, true))
       .catch((e) => console.error(`counting by the clock failed on step ${o.opId}`, e));
   }
 }
@@ -294,7 +304,7 @@ export async function startTimer(db: Db, ctx: Ctx, opId: string, kind: "setup" |
     if (!["ready", "running"].includes(op.status)) {
       const waiting = await openChildren(tx, job.id);
       if (waiting.length && op.status === "pending") throw conflict("Waiting for the pieces: {jobs} must be finished first", { jobs: waiting.map((w) => w.number).join(", ") });
-      throw conflict(op.status === "done" ? "This operation is already complete" : "This operation is not ready yet — the previous step is still open");
+      throw conflict(op.status === "done" ? "This operation is already complete" : "This operation is not ready yet: the step before has not counted a good part yet");
     }
     // Work cannot start on the job's first step until its material is picked: every material line
     // fully issued (the same rule as the "Material not picked" mark on the board).
@@ -344,15 +354,16 @@ export async function stopTimer(db: Db, ctx: Ctx, opId: string, input: z.infer<t
 /**
  * How many parts a step can still count. After the first step: the good parts the step before
  * passed on, scrap included. At the first step: good parts up to the job's quantity; scrap does not
- * use it up, because another piece is cut. Steps finished without a count are looked through.
+ * use it up, because another piece is cut. Steps finished without a count are looked through; a
+ * step still open passes on only what it has counted so far, even when that is nothing.
  */
 async function leftToCount(tx: Db | Tx, op: { id: string; sequence: number; quantityGood: number; quantityScrap: number }, job: { id: string; quantity: number }) {
   const before = await tx
-    .select({ good: jobOperations.quantityGood, scrap: jobOperations.quantityScrap })
+    .select({ good: jobOperations.quantityGood, scrap: jobOperations.quantityScrap, status: jobOperations.status })
     .from(jobOperations)
     .where(and(eq(jobOperations.jobId, job.id), sql`${jobOperations.sequence} < ${op.sequence}`))
     .orderBy(sql`${jobOperations.sequence} desc`);
-  const last = before.find((o) => o.good + o.scrap > 0);
+  const last = before.find((o) => o.status !== "done" || o.good + o.scrap > 0);
   return { left: Math.max(0, r4(last ? last.good - op.quantityGood - op.quantityScrap : job.quantity - op.quantityGood)), first: !last };
 }
 
@@ -362,6 +373,7 @@ async function canCount(tx: Tx, op: Parameters<typeof leftToCount>[1], job: Para
   const [now] = await tx.select().from(jobOperations).where(eq(jobOperations.id, op.id)).for("update");
   const { left, first } = await leftToCount(tx, fresh ? op : now!, job);
   const n = (input.quantityGood ?? 0) + (first ? 0 : input.quantityScrap ?? 0);
+  if (n > left + 1e-9 && !first && left === 0) throw conflict("No parts are waiting here: count them at the step before first");
   if (n > left + 1e-9) throw conflict(first ? "Only {left} parts of this job are left to count at this step" : "Only {left} good parts from the step before are left to count here", { left });
 }
 
@@ -381,14 +393,16 @@ export async function completeOperation(db: Db, ctx: Ctx, opId: string, input: z
     if (op.status === "pending" && ["released", "in_progress"].includes(job.status)) {
       const waiting = await openChildren(tx, job.id);
       if (waiting.length) throw conflict("Waiting for the pieces: {jobs} must be finished first", { jobs: waiting.map((w) => w.number).join(", ") });
-      throw conflict("This operation is not ready yet — the previous step is still open");
+      throw conflict("This operation is not ready yet: the step before has not counted a good part yet");
     }
+    const before = op.status !== "done" && (await earlierOpen(tx, op));
+    if (before) throw conflict("Step {step} is still making parts for this step. Pause the timer here, and complete this step after step {step}.", { step: before.sequence });
     if (op.status !== "done") await canCount(tx, op, job, input);
     return finishStep(tx, ctx, opId, input);
   });
 }
 
-/** Close the step's timers, mark it done, make the next step ready, and finish the job after the last step. */
+/** Close the step's timers, mark it done, make the next step ready, and finish the job after the last step. The steps before must be done. */
 export async function finishStep(tx: Tx, ctx: Ctx, opId: string, input: z.infer<typeof stopSchema>) {
   {
     const { op, job } = await loadOp(tx, ctx, opId);
@@ -405,10 +419,7 @@ export async function finishStep(tx: Tx, ctx: Ctx, opId: string, input: z.infer<
     await tx.update(jobOperations).set({ status: "done" }).where(eq(jobOperations.id, opId));
     const [done] = await tx.select().from(jobOperations).where(eq(jobOperations.id, opId));
     const ops = await tx.select().from(jobOperations).where(eq(jobOperations.jobId, job.id)).orderBy(asc(jobOperations.sequence));
-    const next = ops.find((o) => o.sequence > op.sequence && o.status === "pending");
-    if (next) {
-      await tx.update(jobOperations).set({ status: "ready" }).where(eq(jobOperations.id, next.id));
-    }
+    const next = ops.find((o) => o.sequence > op.sequence && o.status !== "done"); // syncMade makes it ready, unless it already runs
     const allDone = ops.every((o) => o.id === opId || o.status === "done");
     if (allDone) {
       await tx.update(jobs).set({ status: "complete", quantityCompleted: done!.quantityGood, updatedAt: new Date() }).where(eq(jobs.id, job.id));
@@ -432,6 +443,7 @@ export async function finishStep(tx: Tx, ctx: Ctx, opId: string, input: z.infer<
  * the step is then finished with the rest of the job's pieces counted good. The timer ends at the
  * exact moment the plan ran out, so it is right even when checked later. Where the clock counts
  * the parts, that is done first, and the plan runs out when every part is counted (scrap included).
+ * While a step before is still making parts, run and labor timers go on: there is more to come.
  * Returns how many ended.
  */
 export async function autoFinish(db: Db, orgId?: string) {
@@ -450,6 +462,7 @@ export async function autoFinish(db: Db, orgId?: string) {
       const ctx: Ctx = { orgId: me.orgId, userId: me.userId, role: "operator" };
       const { op, job } = await loadOp(tx, ctx, r.opId);
       const setup = r.kind === "setup";
+      if (!setup && (await earlierOpen(tx, op))) return;
       const remaining = (await leftToCount(tx, op, job)).left;
       const pieces = r.clock ? op.quantityGood + op.quantityScrap + remaining + op.clockSkip : job.quantity;
       const planned = (setup ? op.setupHours : op.runHoursPerUnit * pieces) * 3600;
@@ -459,7 +472,13 @@ export async function autoFinish(db: Db, orgId?: string) {
       const used = (e: typeof me) => ((e.endedAt ? e.endedAt.getTime() : now) - e.startedAt.getTime()) / 1000;
       const before = all.filter((e) => e.id !== me.id).reduce((a, e) => a + used(e), 0);
       if (before + used(me) < planned) return;
-      const endAt = new Date(Math.min(now, me.startedAt.getTime() + Math.max(0, planned - before) * 1000));
+      // Not before the last work on the steps before: until then this step could not be finished.
+      const [fed] = setup ? [] : await tx
+        .select({ at: sql<number | null>`(extract(epoch from max(${laborEntries.endedAt})) * 1000)::float` })
+        .from(laborEntries)
+        .innerJoin(jobOperations, eq(jobOperations.id, laborEntries.jobOperationId))
+        .where(and(eq(jobOperations.jobId, job.id), sql`${jobOperations.sequence} < ${op.sequence}`));
+      const endAt = new Date(Math.min(now, Math.max(me.startedAt.getTime() + Math.max(0, planned - before) * 1000, fed?.at ?? 0)));
       const finish = r.mode === "complete" && !setup && ["released", "in_progress"].includes(job.status) && op.status !== "done";
       await closeOpen(tx, ctx, eq(laborEntries.id, me.id), finish ? { quantityGood: remaining } : {}, endAt);
       ended++;
